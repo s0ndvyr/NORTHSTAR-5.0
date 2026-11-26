@@ -218,6 +218,30 @@ describe("academic repository", () => {
     expect(after.personalNotes).toBe("My own note");
   });
 
+  it("keeps linked events and grade items valid when an assignment moves to another course", () => {
+    stubAcademicStorage();
+    const snapshot = loadAcademicSnapshot();
+    const linkedGrade = (snapshot.gradeItems ?? []).find(item => item.assignmentId)!;
+    const assignment = snapshot.assignments.find(item => item.id === linkedGrade.assignmentId)!;
+    const target = snapshot.courses.find(course => course.id !== assignment.courseId)!;
+    const withEvent = createAcademicEvent(snapshot, { title: "Work session", kind: "study", startsAt: "2026-12-01T15:00:00.000Z", endsAt: "2026-12-01T16:00:00.000Z", notes: "", courseId: assignment.courseId, assignmentId: assignment.id });
+    expect(withEvent).not.toBe(snapshot);
+
+    const moved = updateAssignment(withEvent, assignment.id, { courseId: target.id });
+    expect(isAcademicSnapshot(moved)).toBe(true);
+    expect(moved.assignments.find(item => item.id === assignment.id)?.courseId).toBe(target.id);
+    const movedGrade = (moved.gradeItems ?? []).find(item => item.id === linkedGrade.id)!;
+    expect(movedGrade.courseId).toBe(target.id);
+    expect(movedGrade.assignmentId).toBe(assignment.id);
+    expect(movedGrade.score).toBe(linkedGrade.score);
+    const movedEvents = (moved.events ?? []).filter(item => item.assignmentId === assignment.id);
+    expect(movedEvents.length).toBeGreaterThan(0);
+    expect(movedEvents.every(item => item.courseId === target.id)).toBe(true);
+    expect((moved.gradeItems ?? []).length).toBe((withEvent.gradeItems ?? []).length);
+    expect((moved.events ?? []).length).toBe((withEvent.events ?? []).length);
+    expect(saveAcademicSnapshot(moved)).toBe(true);
+  });
+
   it("rejects invalid assignment updates and status values without changing the snapshot", () => {
     const snapshot = loadAcademicSnapshot();
     const assignment = snapshot.assignments[0];

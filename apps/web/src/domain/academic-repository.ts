@@ -446,7 +446,13 @@ export function updateAssignment(snapshot: AcademicSnapshot, id: string, patch: 
     personalNotes: next.personalNotes,
   };
   if (!VALID_STATUSES.includes(next.status) || !isValidAssignmentInput(input, new Set(snapshot.courses.map(course => course.id)))) return snapshot;
-  return revise(snapshot, snapshot.assignments.map(assignment => assignment.id === id ? next : assignment));
+  const assignments = snapshot.assignments.map(assignment => assignment.id === id ? next : assignment);
+  if (next.courseId === current.courseId) return revise(snapshot, assignments);
+  // Moving an assignment to another course must keep linked records valid: events and grade items that
+  // reference it carry the same courseId (enforced by isAcademicSnapshot), so they follow it. Nothing is deleted.
+  const events = (snapshot.events ?? []).map(event => event.assignmentId === id ? { ...event, courseId: next.courseId } : event);
+  const gradeItems = (snapshot.gradeItems ?? []).map(item => item.assignmentId === id ? { ...item, courseId: next.courseId } : item);
+  return { ...revise(snapshot, assignments), events, gradeItems };
 }
 
 export function addAssignmentArtifact(snapshot: AcademicSnapshot, input: AssignmentArtifactInput): AcademicSnapshot {
