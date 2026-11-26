@@ -1,0 +1,151 @@
+# NORTHSTAR 5.0 — Seven Workspace Integration Contracts (NSX-014)
+
+**Requirements:** NS-INT-001, NS-INT-002, NS-INT-003 · **Inputs:** NS-ACAD-002/003, NS-DATA-001/003/005/007/008, NS-CAI-001–010, NS-SCOPE-001
+**Date:** 2026-11-26 · **Basis:** actual source at branch `northstar-5.0.0-development` (commit `71dced0` plus the commits listed in the execution plan), not the planning documents alone.
+**Status:** **Specified from implemented behavior.** The contracts describe what the code does today and the target obligations it must meet. Contract acceptance by the owner is pending. Behavior verified locally is limited to the domain tests (see §9); browser/CI evidence is the recorded CI evidence for `d6622c8`, not re-run here.
+
+The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, Gradebook, Resources, Study Lab and AI Workspace**. The Dashboard, Review Center, Settings and the Canvas integration page are **consumers/supporting surfaces**: they are covered in §8 so no behavior is orphaned. Review Center is not in the NS-INT-001 list although it is a persisted workspace (`writingDrafts`); **owner confirmation requested** on whether it should become an eighth contract or stay a supporting surface.
+
+## 0. Common architecture (applies to every workspace)
+
+| Aspect | Actual behavior (source) |
+|---|---|
+| Store | One `AcademicSnapshot` (`schemaVersion: 1`, monotonic `revision`) in `localStorage` key `northstar-5-academic-demo-v1`; binary attachment bytes in IndexedDB (`assignment-artifact-storage.ts`); conflicts in `northstar-5-academic-conflicts-v1` |
+| Commands | Pure functions `(snapshot, input) → snapshot` in `academic-repository.ts`. An invalid or rejected command **returns the same snapshot object** (`toBe(snapshot)`), never throws, never partially applies. Each accepted command increments `revision` by 1 |
+| Wiring | `App.tsx` `handle*` callbacks call `setSnapshot(current => command(current, …))`; `Routed` passes them as props. There is no event bus |
+| Persistence | `saveAcademicSnapshot` refuses an invalid snapshot; on a same/older revision it preserves a two-sided conflict instead of overwriting; explicit restore may force |
+| Events | **Typed events (NS-CAI-002) are specified, not implemented.** The observable change signal today is `revision` plus the `storage` event across tabs. Event names below are the *target* names |
+| Provenance | Record-level `source: "demo" \| "northstar"` (courses optional in v1 data). Field-level authority is specified (NS-CAI-004), not implemented |
+| Provider | No provider connected. `CanvasAdapter` is read-only and returns `not_configured`; AI is a simulation. No workspace may call a provider |
+| Identity | Prefixed IDs: `course-`, `event-`, UUID/time based; demo IDs are fixed strings |
+| Excluded | No quiz/test engine, no submission, no general document editor (NS-SCOPE-001). Legacy-only quiz types remain in `academic.ts` for backup compatibility and are not reachable from the 5.0 UI |
+
+**Referential rules enforced by `isAcademicSnapshot` (apply to all contracts):** unique IDs per collection; `course.termId` = snapshot term; assignment/resource/study card → existing course; event and grade item `courseId` must equal their linked assignment's `courseId`; artifact and draft `assignmentId` must exist; term end after start.
+
+**Cascade rule (assignment → dependents):** `deleteAssignment` detaches drafts, events and grade items (`assignmentId` cleared, record kept) and removes artifact *metadata*; the App layer deletes stored bytes first (`handleDelete`). A course-change on an assignment moves its linked events and grade items to the new course (fix `8ce8fe8`).
+
+---
+
+## 1. Assignments (`/assignments`, `/assignments/:id`)
+
+| | |
+|---|---|
+| **Entities** | `AcademicAssignment` (title, description, dueAt, pointsPossible, priority, estimatedMinutes, personalNotes, status, source), `AssignmentArtifact` (metadata) |
+| **Ownership** | NORTHSTAR owns title/notes/priority/estimate for locally created records. `submitted`/`graded` are **provider-owned (demo today)**; local commands cannot create or change them (`36e0ffa`). Persisted split pending (NSX-030, see `ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md`) |
+| **Commands** | `createAssignment` (status always `not_started`), `updateAssignment` (personal fields; `status` only to a personal value and never on a provider-owned record; changing `courseId` re-links events/grade items), `updateAssignmentStatus` (personal statuses only), `deleteAssignment` (cascade above), `addAssignmentArtifact` / `deleteAssignmentArtifact` (+ IndexedDB bytes via App) |
+| **Rejected inputs** | Unknown course, non-finite/negative points or minutes, invalid priority/status, blank title, duplicate artifact ID, negative file size |
+| **Projections out** | Dashboard counts and priority queue; Calendar deadline entries; Course progress; Notifications; Study guide "open coursework"; AI context summary; global search |
+| **Events (target)** | `assignment.created/updated/deleted`, `assignment.personal-status-changed`, `assignment.artifact-added/removed` |
+| **Permissions** | Local-only. No submission, no provider write. External Canvas link opens via validated HTTPS only |
+| **Offline** | Fully functional offline; attachments limited to 25 MB each (`MAX_ASSIGNMENT_ARTIFACT_BYTES`) |
+| **Conflict** | Whole-snapshot revision guard; losing side preserved in conflict bundle until user acknowledges save |
+| **Freshness** | Provider freshness fields do not exist yet (needs `providerState.observedAt`) |
+| **Acceptance (existing evidence)** | repo tests: create/update/delete, invalid input, personal-status boundary, provider-status immutability (2 new), delete detaches dependents, artifact metadata; browser: "creates an assignment and updates its local workflow status", iPad-portrait journey |
+| **Known gaps** | Binary bytes and metadata are in two stores, not atomic (NSX-029); no personal "completed" state (owner decision O-1) |
+
+## 2. Courses (`/courses`, `/courses/:id`)
+
+| | |
+|---|---|
+| **Entities** | `AcademicCourse` (code, name, instructor, color, progress, termId, source), `AcademicTerm` |
+| **Ownership** | Local. Seeded demo courses are overwritten to `source: "northstar"` when edited |
+| **Commands** | `createCourse` (code unique case-insensitively, upper-cased), `updateCourse`. **No `deleteCourse` exists**; courses cannot be removed |
+| **Projections** | Course hub aggregates the course's assignments, resources, study cards and progress via `selectCourseProgress` (derived from assignment status, not the stored `progress` field) and `buildCourseStudyGuide` |
+| **Events (target)** | `course.created/updated` |
+| **Offline/conflict** | As §0 |
+| **Acceptance** | repo tests: create/duplicate/invalid, "updates course metadata without breaking linked records"; "derives the same course progress from canonical assignment statuses"; browser: "creates a course and exposes its course hub" |
+| **Known gaps** | (a) `course.progress` is editable in the course editor but is used only as a fallback when a course has no assignments; otherwise progress is derived from assignment completion (`selectCourseProgress`). The editor field is therefore misleading for most courses (NSX-008). (b) Course deletion is undefined: if ever added it needs an explicit cascade spec for assignments, resources, study cards, events and grade items (owner decision). (c) The approved course editor exists as create/update only; deeper editor scope is not specified in code |
+
+## 3. Calendar (`/calendar`)
+
+| | |
+|---|---|
+| **Entities** | `AcademicEvent` (kind: class/study/reminder/personal; startsAt < endsAt; optional courseId and assignmentId; source) |
+| **Ownership** | Personal events: local. Seeded demo events are **read-only** (update/delete refuse non-`northstar` source). Assignment deadlines are a **projection** of `AcademicAssignment.dueAt`, not stored events |
+| **Commands** | `createAcademicEvent`, `updateAcademicEvent`, `deleteAcademicEvent` |
+| **Invariants** | End after start; unknown course rejected; if `assignmentId` is set, `courseId` must equal that assignment's course |
+| **Events (target)** | `event.created/updated/deleted`; consumes `assignment.updated` (due date) |
+| **Offline/conflict** | As §0 |
+| **Acceptance** | repo tests: valid create, invalid ranges/courses, update preserving identity and rejecting broken links, demo events protected, assignment delete detaches events, course-move keeps links valid; browser: "creates and edits the connected calendar agenda" |
+| **Known gaps** | No time-zone model (ISO strings; local-day comparisons in UI); no recurrence; no external calendar feed (not authorized) |
+
+## 4. Gradebook (`/gradebook`)
+
+| | |
+|---|---|
+| **Entities** | `GradeItem` (score nullable, pointsPossible, status: graded/pending/missing/excused, optional assignmentId, feedback, source) |
+| **Ownership** | Local, user-entered or demo. There are **no provider-confirmed grades** in the system. A grade is never inferred from assignment status |
+| **Commands** | `createGradeItem`, `updateGradeItem`, `deleteGradeItem` (demo items not editable/deletable); `selectGradeSummary` (sums only `graded` items with a numeric score) |
+| **Invariants** | `graded` requires a finite score ≥ 0; every other status requires `score: null`; linked assignment must share the course |
+| **Events (target)** | `grade.recorded/updated/deleted` |
+| **Naming hazard** | `GradeItem.status = "graded"` means "a score is recorded here" and is not the provider-owned assignment state "Graded". UI must label locally entered scores as personal/demo records. Rename to `recorded` is a candidate change needing a migration (not done) |
+| **Acceptance** | repo tests: create without changing assignment status, invalid combinations, summary only counts graded, demo protection; browser: "records an explicit grade without inferring it from assignment status" |
+| **Known gaps** | No projected/estimated grade labelling beyond the summary; no weighting model; provider-confirmed vs local distinction relies on `source` only |
+
+## 5. Resources (`/resources`)
+
+| | |
+|---|---|
+| **Entities** | `AcademicResource` (kind: note/link/reference; url; content; courseId; source) |
+| **Ownership** | Local. External documents remain external |
+| **Commands** | `createResource`, `updateResource`, `deleteResource` |
+| **Invariants** | URL must be absolute HTTPS (`safeExternalUrl`), no credentials, rendered with `rel="noopener noreferrer"`; course must exist |
+| **Events (target)** | `resource.created/updated/deleted` |
+| **Acceptance** | repo tests: create, non-HTTPS rejection, update/delete; `safeExternalUrl` tests; browser: "creates a course-linked resource" |
+| **Known gaps** | No attachment/file storage for resources; Google Fonts and external links are the only third-party origins (see CSP assessment); resource `content` is plain text, not an editor |
+
+## 6. Study Lab (`/study`)
+
+| | |
+|---|---|
+| **Entities** | `StudyCard` (prompt, answer, nextReviewAt, intervalDays, easeFactor, repetitions, courseId) |
+| **Ownership** | Local |
+| **Commands** | `createStudyCard`, `updateStudyCard`, `deleteStudyCard`, `rateStudyCard` (again/hard/good/easy; interval and ease updated, ease floor 1.3) ; `buildCourseStudyGuide` (read-only projection) |
+| **Scope guard** | No questions bank, timer, score or attempt. Legacy practice types are retained only so old backups still validate (`practiceQuestions`/`practiceAttempts`); the 5.0 UI never creates them |
+| **Events (target)** | `study-card.created/rated/deleted` |
+| **Acceptance** | repo tests: create, interval scheduling, delete, non-assessment seed, legacy backup validation; browser: "self-guided flashcard practice without timed tests" |
+| **Known gaps** | Scheduling algorithm is a simplified SM-2 variant with no review history or retention analytics; "again" uses a 1-hour interval expressed as fractional days; `Date.now()` dependence makes review timing untestable without a clock injection |
+
+## 7. AI Workspace (`/ai`)
+
+| | |
+|---|---|
+| **Entities** | None persisted. Reads the snapshot; returns `PreparedAssistance` |
+| **Ownership** | Output is **simulation**: `mode: "simulation"`, `providerConnected: false` on every response |
+| **Commands** | `createSimulationAssistant().prepare(action, snapshot)`, actions: study-plan, priority-review, course-summary; `summarizeAcademicContext` (counts only) |
+| **Permissions** | Read-only. It cannot create, edit or delete any record and makes no network request. Any future consequential action requires explicit user approval (NS-AI-003) |
+| **Events (target)** | none emitted; consumes `*.updated` to refresh context |
+| **Acceptance** | `ai-assistance` tests (2); browser: "keeps AI and Canvas clearly in their unconnected demo boundaries" |
+| **Known gaps** | No real provider, no source-grounding display, no approval flow: NS-AI-001/002/003 remain Planned. Provider integration needs separate authorization |
+
+---
+
+## 8. Consumer and supporting surfaces
+
+| Surface | Reads | Writes | Notes |
+|---|---|---|---|
+| Dashboard `/` | assignments, courses, events, grade summary, drafts | none | Priority rank: missing → overdue → due today → urgent/high priority. Completion = Submitted/Graded only |
+| Review Center `/review` | drafts, assignments | `saveWritingDraft` (revisioned), `deleteWritingDraft` | Draft survives assignment deletion; heuristic structural feedback only; not an editor suite |
+| Settings `/settings` | snapshot | `createAcademicBackup`, `parseAcademicBackup` → import, `resetAcademicSnapshot`, theme (`northstar-theme`) | Import and reset also clear attachment bytes |
+| Canvas page `/integrations/canvas` | adapter status | none | Static safeguards text; `canRead: false`, `canWrite: false` |
+| Command palette / notifications | `searchWorkspaceResults`, `selectAcademicNotifications` | none | Derived, not push |
+
+## 9. Contract defects found while writing these contracts
+
+| ID | Finding | Resolution |
+|---|---|---|
+| WC-01 | Changing an assignment's course left linked events/grade items on the old course, invalidating the snapshot so later saves failed silently | **Fixed** `8ce8fe8` with regression test |
+| WC-02 | `updateAssignment` allowed local creation of provider-owned Submitted/Graded | **Fixed** `36e0ffa` with regression test |
+| WC-03 | Editable `course.progress` is only a fallback for courses with no assignments; the editor field misleads | Open; owner/design decision, NSX-008 |
+| WC-04 | No course deletion command; cascade undefined | Open; owner decision |
+| WC-05 | `GradeItem.status = "graded"` collides with provider "Graded" wording | Open; rename needs migration authorization |
+| WC-06 | Attachment metadata and bytes in separate stores, non-atomic | Open, NSX-029 |
+| WC-07 | Review Center outside the seven NS-INT-001 workspaces | Open; owner confirmation |
+| WC-08 | No personal "completed" state | Open; owner decision O-1 |
+| WC-09 | `loadAcademicSnapshot` returns a fresh demo snapshot in memory when stored data is invalid (it does not overwrite storage, but the UI then shows demo data without telling the user their stored data failed validation) | Open; needs a visible recovery state. Candidate next code task (NSX-022) |
+
+## 10. Verification performed for this document
+
+- Source read: `academic.ts`, `academic-repository.ts`, `workspace-intelligence.ts`, `ai-assistance.ts`, `canvas-adapter.ts`, `assignment-artifact-storage.ts`, `App.tsx` route table and handlers.
+- Executed locally: strict `tsc` of non-test domain files (0 errors); domain tests through a local vitest-compatible shim, 63/63 including the two new regression tests (each shown to fail on the prior code). **Not run locally:** real Vitest, `tsc -b` of the full app, Vite build, Playwright, dependency audit.
+- Contract acceptance by owner: **pending**.
