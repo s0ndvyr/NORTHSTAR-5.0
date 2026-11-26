@@ -203,6 +203,21 @@ describe("academic repository", () => {
     expect(isAcademicSnapshot(snapshot)).toBe(true);
   });
 
+  it("never lets updateAssignment create, change or clear provider-owned Submitted/Graded status", () => {
+    const snapshot = loadAcademicSnapshot();
+    const open = snapshot.assignments.find(item => item.status === "not_started")!;
+    expect(updateAssignment(snapshot, open.id, { status: "submitted" } as unknown as AssignmentInput)).toBe(snapshot);
+    expect(updateAssignment(snapshot, open.id, { status: "graded" } as unknown as AssignmentInput)).toBe(snapshot);
+    expect(updateAssignment(snapshot, open.id, { status: "in_progress" }).assignments.find(item => item.id === open.id)?.status).toBe("in_progress");
+
+    const providerOwned = snapshot.assignments.find(item => item.status === "submitted" || item.status === "graded")!;
+    expect(updateAssignment(snapshot, providerOwned.id, { status: "in_progress" })).toBe(snapshot);
+    const edited = updateAssignment(snapshot, providerOwned.id, { personalNotes: "My own note" });
+    const after = edited.assignments.find(item => item.id === providerOwned.id)!;
+    expect(after.status).toBe(providerOwned.status);
+    expect(after.personalNotes).toBe("My own note");
+  });
+
   it("rejects invalid assignment updates and status values without changing the snapshot", () => {
     const snapshot = loadAcademicSnapshot();
     const assignment = snapshot.assignments[0];

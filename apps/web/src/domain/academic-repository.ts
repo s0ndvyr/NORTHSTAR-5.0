@@ -10,7 +10,8 @@ const VALID_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type CourseInput = Pick<AcademicCourse, "code" | "name" | "instructor" | "color" | "progress">;
 export type AssignmentArtifactInput = Pick<AssignmentArtifact, "id" | "assignmentId" | "fileName" | "mimeType" | "sizeBytes">;
 export type AssignmentInput = Pick<AcademicAssignment, "courseId" | "title" | "description" | "dueAt" | "pointsPossible" | "priority" | "estimatedMinutes" | "personalNotes">;
-export type AssignmentPatch = Partial<AssignmentInput> & { status?: AssignmentStatus };
+/** Local patches may carry personal planning statuses only; Submitted/Graded are provider-owned (NS-DATA-008). */
+export type AssignmentPatch = Partial<AssignmentInput> & { status?: PersonalAssignmentStatus };
 export type ResourceInput = Pick<AcademicResource, "courseId" | "title" | "kind" | "description" | "url" | "content">;
 export type StudyCardInput = Pick<StudyCard, "courseId" | "prompt" | "answer">;
 export type WritingDraftInput = Pick<WritingDraft, "title" | "body"> & { id?: string; assignmentId?: string };
@@ -436,6 +437,8 @@ export function createAssignment(snapshot: AcademicSnapshot, input: AssignmentIn
 export function updateAssignment(snapshot: AcademicSnapshot, id: string, patch: AssignmentPatch): AcademicSnapshot {
   const current = snapshot.assignments.find(assignment => assignment.id === id);
   if (!current) return snapshot;
+  // Runtime guard (types are erased): a local edit must not create, change or clear provider-owned Submitted/Graded state.
+  if (patch.status !== undefined && (!PERSONAL_STATUSES.includes(patch.status) || current.status === "submitted" || current.status === "graded")) return snapshot;
   const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
   const input: AssignmentInput = {
     courseId: next.courseId, title: next.title, description: next.description, dueAt: next.dueAt,
