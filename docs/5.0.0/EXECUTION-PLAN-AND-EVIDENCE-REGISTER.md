@@ -2,7 +2,7 @@
 
 **Control document:** Execution plan for the existing NORTHSTAR 5.0.0 project  
 **Status:** Active; baseline verified, scope reconciliation and evidence work in progress  
-**Plan revision:** 1.1 — 2026-11-26  
+**Plan revision:** 1.2 — 2026-11-26  
 **Execution branch:** `northstar-5.0.0-development`  
 **Planning baseline branch:** `northstar-5.0.0-phase-0-setup`  
 **Phase 0:** Formally closed; this document does not reopen it  
@@ -53,7 +53,7 @@ Each task record must include task ID; start branch and SHA; inspected/changed p
 | Audited stabilization branch | `northstar-4.4.8.3.1-stabilization` | Branch API |
 | Audited migration-source head | `df0427304e0f03aa822a1c8fe99547355e9c0bfc` | Branch API |
 | Development branch | `northstar-5.0.0-development` | Branch API |
-| Development branch head | `6235833780bc60ced7e043ba9f45e371b7fa9e3f` | Branch API, verified 2026-11-26 02:56 UTC |
+| Development branch head | `71dced09382d8e9edaa304d028f3b32f2d34bc82` | `git ls-remote` and fresh clone of `northstar-5.0.0-development`, verified 2026-11-26 (1063 commits, 112 tracked files). The previously recorded `6235833780bc60ced7e043ba9f45e371b7fa9e3f` is its **parent** commit (stale by one commit); both are valid history, `71dced0` was the head. Ancestry confirmed: `df042730`, `d6622c8`, `4fc4e478`, `4aaa2984`, `a94bafaa`, `6235833`, `65144d5b`, `df8f6c5f`, `ff2f6f63`, `2914e2a3`, `3dcfb231` are all ancestors of the head. `d6622c8..71dced0` is 21 commits changing 8 documentation paths only |
 | Prior successful CI/code checkpoint | `4fc4e4788710c771c6490c9514a70f1c2ca51674` | Ancestor of current development branch; successful run 45695594885, not current branch head |
 | Phase 0 to setup branch | 62 commits ahead, 0 behind | Compare API |
 | Last application-code checkpoint | `d6622c8d9a1d82a45441465a996f591f0f716354` | Latest security-hardening code/test commit; qualified by run 45744506192 |
@@ -86,7 +86,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 | NSX-011 | Complete synchronization, conflict, retry, ambiguous-outcome and recovery state machines | CAI-DEC-04; NS-CAI-005/007/008 | NSX-007, NSX-009, NSX-010 | **Partial — read-only provider sync and local conflict contracts specified; provider checkpoint service not implemented** |
 | NSX-012 | Complete offline cache, freshness, quota, retention, backup, restore and disconnect policy | DAP-DEC-03; NS-DATA-005; NS-OFF-002; NS-CAI-006/007 | NSX-005, NSX-008, NSX-011 | **Partial — shell/cache and local data behavior mapped; artifact backup and platform quota evidence open** |
 | NSX-013 | Complete BFF threat model, permissions, secret lifecycle and provider boundary | Secure BFF decision; NS-SEC-001/002/003; NS-CAI-009 | NSX-006, NSX-007, NSX-009 | **Partial — boundary specified; threat review open** |
-| NSX-014 | Define seven workspace integration contracts | EFP-DEC-19; NS-INT-001/002/003 | NSX-008 through NSX-013 | **Not started as a complete contract set** |
+| NSX-014 | Define seven workspace integration contracts | EFP-DEC-19; NS-INT-001/002/003 | NSX-008 through NSX-013 | **Partial — seven contracts specified from implemented behavior in `WORKSPACE-INTEGRATION-CONTRACTS.md`; owner acceptance, typed event contracts and listed open defects remain** |
 | NSX-015 | Reconcile legacy capabilities/data to approved target scope, parity and rollback | DAP-DEC-04; NS-MIG-001/002/003/005 | NSX-003 through NSX-006, NSX-008 | **Partial — capability map, Worker route/source callsite inventory and storage-key map expanded; per-field transform, parity fixtures and rollback evidence remain** |
 | NSX-016 | Map every requirement to acceptance scenarios, failure cases and evidence artifacts | DAP-DEC-05; NS-QUAL-003/004; NS-CAI-010 | NSX-007 through NSX-015 | **Partial — verification blueprint, threat model and several automated scenarios documented; complete requirement-by-requirement failure matrix remains** |
 | NSX-017 | Reconcile all requirement statuses and historical decision supersession | NS-GOV-001/003/004; traceability policy | NSX-003 through NSX-016, NSX-031 | **In progress — NSX-031 identifier uniqueness/reference audit closed; requirement status and historical decision supersession reconciliation remains** |
@@ -101,7 +101,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 | NSX-026 | Final repository/document reconciliation and close authorized work packages | NS-GOV-001/004; completion criteria | NSX-019 through NSX-025, NSX-031 | **Not started** |
 | NSX-028 | Decide and evidence disposition of legacy Worker/UI write, quiz and document-editor capabilities without silently changing the legacy product | NS-CAN-012; NS-SCOPE-001; NS-MIG-005; legacy preservation rule | NSX-004, NSX-006, NSX-015, NSX-018 | **Blocked — owner decision and separate deployment/retirement authorization required** |
 | NSX-029 | Make local attachment lifecycle, backup/restore, conflict export and cleanup safe across localStorage and IndexedDB | NS-DATA-007; NS-DATA-005; NS-CAI-007; NS-QUAL-003 | NSX-005, NSX-012, NSX-016 | **Partial — conflict export acknowledgement and attachment metadata manifest implemented and browser-qualified; binary archive/restore, cross-store transaction and orphan cleanup remain** |
-| NSX-030 | Enforce separation of personal assignment planning status from provider-owned Submitted/Graded status in schema, domain APIs and UI | NS-DATA-008; NS-SCOPE-001 | NSX-008, NSX-020 | **Partial — type/runtime guard and immutable provider-state check passed CI; full persisted field split and migration remain** |
+| NSX-030 | Enforce separation of personal assignment planning status from provider-owned Submitted/Graded status in schema, domain APIs and UI | NS-DATA-008; NS-SCOPE-001 | NSX-008, NSX-020 | **Partial — domain-API hole in `updateAssignment` closed (`36e0ffa`, local tests only); persisted-model analysis complete (`ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md`); schema split design awaits owner decisions O-1/O-2** |
 | NSX-031 | Reconcile canonical requirement identifiers, aliases and cross-document references | NS-GOV-001/003/004; approved unique-ID traceability rule | NSX-017 | **Complete — 61 canonical requirement rows, 61 unique IDs, zero duplicates; 29 Markdown files scanned with no dangling old/new ID references** |
 
 ### 3.1 Task execution details and completion criteria
@@ -138,7 +138,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 - **Acceptance:** Every tracked file is accounted for; unknown consumers remain explicit; no “unused” or “safe to delete” conclusion is based only on search absence.
 - **Verification:** Recursive tree listing plus per-file inspection, static import/reference search, script-order analysis and test-reference mapping. Record search scope and negative evidence.
 - **Dependencies:** NSX-001.
-- **Status:** Partial. Existing `SOURCE-TREE-AND-PERSISTENCE-INVENTORY.md` and `LEGACY-SOURCE-INVENTORY-INITIAL-REVIEW.md` are initial checkpoints, not complete inventories.
+- **Status:** Partial. Existing `SOURCE-TREE-AND-PERSISTENCE-INVENTORY.md` and `LEGACY-SOURCE-INVENTORY-INITIAL-REVIEW.md` are initial checkpoints, not complete inventories. 2026-11-26: `apps/web/public/service-worker.js` was traced through history (`1b49ff4` draft, superseded by `sw.js` `9e9e39a`; registration switched in `2da255f`), found unreferenced in source, tests, workflows and docs, never deployed (no workflow builds `apps/web` for deployment), and removed in `f5d86bd` (recoverable from history).
 
 #### NSX-005 — Persistence and lifecycle map
 - **Work:** Trace every localStorage/sessionStorage key, IndexedDB database/store/version, Cache Storage/service-worker cache, file/blob path, URL/return context and server-side persistence discovered. Map every reader/writer/deleter/migration/fallback/cleanup call site.
@@ -174,7 +174,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 - **Acceptance:** Personal status updates cannot set Submitted/Graded at type or runtime; provider status cannot be changed by local actions; legacy/demo snapshots remain readable; old data migration is deterministic and reversible.
 - **Verification:** Typecheck, unit tests for rejected status transitions, E2E UI tests for read-only Submitted/Graded states, snapshot migration/backup round trip.
 - **Dependencies:** NSX-008, NSX-020, NS-DATA-008.
-- **Status:** Partial — type/runtime guard, immutable provider-state check and domain tests passed run 45743400167/45744014664; full persisted field split and migration remain.
+- **Status:** Partial — type/runtime guard, immutable provider-state check and domain tests passed run 45743400167/45744014664. 2026-11-26: `updateAssignment` previously let a local patch create/overwrite Submitted/Graded; closed in `36e0ffa` with a regression test (local shim run only). Analysis `ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md` concludes the persisted model must split personal and provider status; additive reversible v1→v2 migration is designed, **not implemented**, pending owner decisions O-1 (personal `completed` state) and O-2 (migration authorization).
 
 #### NSX-031 — Requirement identifier uniqueness and reference reconciliation
 - **Work:** Audit canonical requirement tables across the approved NORTHSTAR 5.0.0 modules; preserve decision history while ensuring each requirement has one unique canonical identifier. Distinguish requirement definitions from implementation-evidence references. Reconcile all renamed/merged IDs across the execution plan, specifications, decision register and traceability table.
@@ -267,7 +267,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 - **Acceptance:** All seven workspaces use canonical identity and clear ownership; no workspace becomes a second source of truth.
 - **Verification:** Cross-workspace consistency and permission-boundary scenarios.
 - **Dependencies:** NSX-008 through NSX-013.
-- **Status:** Not started as a complete set.
+- **Status:** Partial — `WORKSPACE-INTEGRATION-CONTRACTS.md` (`5a17830`) defines all seven contracts and the supporting surfaces from the source, with nine defects recorded; two were fixed with regression tests (`36e0ffa`, `8ce8fe8`). Owner acceptance and typed event contracts (NSX-010) remain; no CI run covers these commits yet.
 
 #### NSX-015 — Legacy capability and migration mapping
 - **Work:** Map each legacy workflow and persisted data class to preserve/refactor/replace/isolate/retire-candidate/unknown. Record parity and rollback conditions.
@@ -352,7 +352,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 - **Deliverables:** Security review, release checklist, known limitations and gated action list.
 - **Acceptance:** No unresolved critical security/data-loss issue; preview and production are separate; production release remains blocked until explicit approval.
 - **Verification:** Static review, automated scans/CI and documented manual checks. Do not claim production readiness from a passing app build.
-- **Status:** Partial — threat model and static source audit documented; HTTPS URL validation and unit tests passed run 45744506192; no full dynamic security audit, CSP validation, penetration test or release sign-off.
+- **Status:** Partial — threat model and static source audit documented; HTTPS URL validation and unit tests passed run 45744506192; CSP assessment and recommended policy documented in `CSP-SECURITY-ASSESSMENT.md` (`6bc5aa2`, not implemented, not browser-tested); no full dynamic security audit, CSP validation, penetration test or release sign-off.
 
 #### NSX-026 — Final reconciliation and closeout
 - **Work:** Recheck branch head, commits, docs, traceability, task statuses and evidence locations after all authorized work.
@@ -383,6 +383,20 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 No live provider work, migration, legacy deletion or production deployment is inserted into this sequence without a separate authorization record.
 
 ## 5. Current implementation and qualification snapshot
+
+**Progress 2026-11-26 (plan revision 1.2), local commits on top of `71dced0`, not yet pushed or CI-qualified:**
+
+| Commit | Task | Change | Verification actually performed |
+|---|---|---|---|
+| `36e0ffa` | NSX-030 | `updateAssignment` can no longer create/alter provider-owned Submitted/Graded | New test fails on old code, passes on new; shim 62/62; strict tsc of non-test domain files 0 errors |
+| `b50c337` | NSX-017 | Stale status board and Phase 0 `VERSION` marker reconciled, old text preserved | Documentation only |
+| `f5d86bd` | NSX-004 | Removed superseded unregistered `service-worker.js` | `git grep` for references: none; build/Playwright **not run** |
+| `6bc5aa2` | NSX-025 | CSP assessment and recommended policy | Static analysis only; **no browser test** |
+| `8ce8fe8` | NSX-014 | Assignment course change keeps linked events/grade items valid (previously made the snapshot invalid so later saves failed) | New test fails on old code, passes on new; shim 63/63; strict tsc 0 errors |
+| `5a17830` | NSX-014/030 | Seven workspace contracts; status-ownership analysis | Documentation only |
+
+Not run in this environment: real Vitest, `tsc -b` for `App.tsx`, Vite build, `npm audit`, Playwright (no installable dependencies). The "shim" is a local vitest-compatible runner outside the repository and is corroboration only; GitHub Actions on these commits is the qualifying evidence and has not run.
+
 
 The development status board records the following as implemented locally: React 19/TypeScript/Vite foundation; versioned local academic snapshot; dashboard; assignment CRUD/tracking; course create/edit and hubs; calendar events; gradebook records; resources; Study Lab flashcards/spaced repetition; Review Center local drafts/heuristic feedback; simulated AI; unconfigured Canvas adapter; Midnight/Light themes; reduced motion; PWA shell; local backup/recovery. These are implementation claims from the board and source, not blanket acceptance.
 
