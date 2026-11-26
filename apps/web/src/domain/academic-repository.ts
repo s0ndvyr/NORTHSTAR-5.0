@@ -3,6 +3,8 @@ import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources
 
 export const ACADEMIC_STORAGE_KEY = "northstar-5-academic-demo-v1";
 export const ACADEMIC_CONFLICTS_KEY = "northstar-5-academic-conflicts-v1";
+/** Byte-for-byte copies of stored academic data that could not be loaded; only the user may delete them. */
+export const ACADEMIC_RECOVERY_KEY = "northstar-5-academic-recovery-v1";
 const VALID_STATUSES: AssignmentStatus[] = ["not_started", "in_progress", "submitted", "graded", "missing"];
 const PERSONAL_STATUSES: PersonalAssignmentStatus[] = ["not_started", "in_progress", "missing"];
 const VALID_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
@@ -259,27 +261,161 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
   return true;
 }
 
-export function loadAcademicSnapshot(): AcademicSnapshot {
-  if (typeof window === "undefined") return initialSnapshot();
+export type AcademicLoadStatus = "loaded" | "seeded" | "unreadable" | "storage-unavailable";
+export type UnreadableReason = "malformed-json" | "unsupported-version" | "invalid-structure";
+export interface AcademicLoadResult {
+  snapshot: AcademicSnapshot;
+  status: AcademicLoadStatus;
+  /** Present only when status is "unreadable". */
+  reason?: UnreadableReason;
+  /** Length of the stored text that could not be loaded; present only when status is "unreadable". */
+  storedLength?: number;
+}
+
+function classifyUnreadable(raw: string): UnreadableReason {
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return "malformed-json"; }
+  if (isRecord(parsed) && parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1) return "unsupported-version";
+  return "invalid-structure";
+}
+
+/**
+ * Loads the saved snapshot and says how it got it. When stored data exists but cannot be loaded, the result is
+ * a temporary demo snapshot with status "unreadable": the stored bytes are never modified here, and
+ * saveAcademicSnapshot will not overwrite them (see archiveUnreadableStoredData).
+ */
+export function loadAcademicSnapshotResult(): AcademicLoadResult {
+  if (typeof window === "undefined") return { snapshot: initialSnapshot(), status: "storage-unavailable" };
   try {
     const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
     if (raw !== null) {
       try {
         const parsed: unknown = JSON.parse(raw);
-        if (isAcademicSnapshot(parsed)) return parsed;
+        if (isAcademicSnapshot(parsed)) return { snapshot: parsed, status: "loaded" };
       } catch {
-        // Preserve malformed/incompatible bytes for recovery; never replace them with demo data.
+        // Fall through: malformed bytes are preserved for recovery and never replaced with demo data.
       }
-      return initialSnapshot();
+      return { snapshot: initialSnapshot(), status: "unreadable", reason: classifyUnreadable(raw), storedLength: raw.length };
     }
     // Seed synchronously before React mounts so a second tab reads the same persisted
     // initial snapshot instead of creating a competing, time-varying demo snapshot.
     const initial = initialSnapshot();
-    try { window.localStorage.setItem(ACADEMIC_STORAGE_KEY, JSON.stringify(initial)); } catch { /* The UI reports unavailable persistence on its first save. */ }
-    return initial;
+    try {
+      window.localStorage.setItem(ACADEMIC_STORAGE_KEY, JSON.stringify(initial));
+    } catch {
+      return { snapshot: initial, status: "storage-unavailable" };
+    }
+    return { snapshot: initial, status: "seeded" };
   } catch {
     // A blocked browser store must not prevent the app from opening.
-    return initialSnapshot();
+    return { snapshot: initialSnapshot(), status: "storage-unavailable" };
+  }
+}
+
+export function loadAcademicSnapshot(): AcademicSnapshot {
+  return loadAcademicSnapshotResult().snapshot;
+}
+
+/** Stored academic text that exists but is not a loadable snapshot; null when absent, loadable or storage is blocked. */
+export function getUnreadableStoredData(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    if (raw === null) return null;
+    try { if (isAcademicSnapshot(JSON.parse(raw))) return null; } catch { /* unreadable */ }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export interface AcademicRecoveryEntry {
+  id: string;
+  archivedAt: string;
+  reason: UnreadableReason;
+  /** The exact stored text, unmodified. */
+  raw: string;
+}
+
+function isRecoveryEntry(value: unknown): value is AcademicRecoveryEntry {
+  return isRecord(value) && typeof value.id === "string" && typeof value.archivedAt === "string"
+    && typeof value.raw === "string" && ["malformed-json", "unsupported-version", "invalid-structure"].includes(String(value.reason));
+}
+
+/** null means the recovery store itself cannot be read safely, so nothing may be written to it. */
+function readRecoveryEntries(): AcademicRecoveryEntry[] | null {
+  try {
+    const raw = window.localStorage.getItem(ACADEMIC_RECOVERY_KEY);
+    if (raw === null) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every(isRecoveryEntry) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadAcademicRecoveryEntries(): AcademicRecoveryEntry[] {
+  if (typeof window === "undefined") return [];
+  return readRecoveryEntries() ?? [];
+}
+
+/** Explicit, user-initiated removal of one archived copy. */
+export function removeAcademicRecoveryEntry(id: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const entries = readRecoveryEntries();
+    if (!entries || !entries.some(entry => entry.id === id)) return false;
+    const remaining = entries.filter(entry => entry.id !== id);
+    if (remaining.length) window.localStorage.setItem(ACADEMIC_RECOVERY_KEY, JSON.stringify(remaining));
+    else window.localStorage.removeItem(ACADEMIC_RECOVERY_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Copies unreadable stored academic data, unchanged, into the recovery store and leaves the original in place.
+ * Returns the entry (an existing one if the same bytes were already archived), or null when there is nothing
+ * unreadable to archive or the copy could not be made.
+ */
+export function archiveUnreadableStoredData(): AcademicRecoveryEntry | null {
+  if (typeof window === "undefined") return null;
+  const raw = getUnreadableStoredData();
+  if (raw === null) return null;
+  try {
+    const entries = readRecoveryEntries();
+    if (!entries) return null;
+    const existing = entries.find(entry => entry.raw === raw);
+    if (existing) return existing;
+    const entry: AcademicRecoveryEntry = {
+      id: "recovery-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)),
+      archivedAt: new Date().toISOString(),
+      reason: classifyUnreadable(raw),
+      raw,
+    };
+    window.localStorage.setItem(ACADEMIC_RECOVERY_KEY, JSON.stringify([...entries, entry]));
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Replaces unreadable stored data with a fresh demo workspace, but only after the original has been archived.
+ * If the archive cannot be written (for example, storage quota), nothing is replaced unless the caller states that
+ * the user has already exported the original (allowWithoutArchive). Returns null when nothing was replaced.
+ */
+export function startFreshAfterArchiving(options: { allowWithoutArchive?: boolean } = {}): AcademicSnapshot | null {
+  if (typeof window === "undefined") return null;
+  const unreadable = getUnreadableStoredData();
+  if (unreadable !== null && !archiveUnreadableStoredData() && !options.allowWithoutArchive) return null;
+  const fresh = initialSnapshot();
+  try {
+    window.localStorage.setItem(ACADEMIC_STORAGE_KEY, JSON.stringify(fresh));
+    return fresh;
+  } catch {
+    return null;
   }
 }
 
@@ -308,10 +444,25 @@ export function loadAcademicConflicts(): AcademicSnapshotConflict[] {
   }
 }
 
+/** Raw stored conflict entries, including any this build cannot validate. null: the stored value is not a JSON array and must not be overwritten. */
+function readConflictEntries(): unknown[] | null {
+  const raw = window.localStorage.getItem(ACADEMIC_CONFLICTS_KEY);
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearAcademicConflict(id: string): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const remaining = loadAcademicConflicts().filter(conflict => conflict.id !== id);
+    const entries = readConflictEntries();
+    if (!entries) return false;
+    // Entries this build cannot read are kept: they may be recoverable by another version.
+    const remaining = entries.filter(entry => !(isAcademicSnapshotConflict(entry) && entry.id === id));
     if (remaining.length) window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify(remaining));
     else window.localStorage.removeItem(ACADEMIC_CONFLICTS_KEY);
     return true;
@@ -323,7 +474,11 @@ export function clearAcademicConflict(id: string): boolean {
 export function clearAllAcademicConflicts(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.removeItem(ACADEMIC_CONFLICTS_KEY);
+    const entries = readConflictEntries();
+    if (!entries) return true; // Not a conflict list this build understands; leave the bytes untouched.
+    const unreadable = entries.filter(entry => !isAcademicSnapshotConflict(entry));
+    if (unreadable.length) window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify(unreadable));
+    else window.localStorage.removeItem(ACADEMIC_CONFLICTS_KEY);
     return true;
   } catch {
     return false;
@@ -332,18 +487,20 @@ export function clearAllAcademicConflicts(): boolean {
 
 function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnapshot: AcademicSnapshot): boolean {
   try {
-    const conflicts = loadAcademicConflicts();
+    const entries = readConflictEntries();
+    if (!entries) return false;
+    const conflicts = entries.filter(isAcademicSnapshotConflict);
     const localJson = JSON.stringify(localSnapshot);
     const persistedJson = JSON.stringify(persistedSnapshot);
     if (conflicts.some(conflict => JSON.stringify(conflict.localSnapshot) === localJson && JSON.stringify(conflict.persistedSnapshot) === persistedJson)) return true;
-    if (conflicts.length >= 10) return false;
+    if (entries.length >= 10) return false;
     const conflict: AcademicSnapshotConflict = {
       id: "conflict-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)),
       detectedAt: new Date().toISOString(),
       localSnapshot,
       persistedSnapshot,
     };
-    window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify([...conflicts, conflict]));
+    window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify([...entries, conflict]));
     return true;
   } catch {
     return false;
@@ -358,7 +515,10 @@ function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnap
 export function saveAcademicSnapshot(snapshot: AcademicSnapshot, force = false): boolean {
   if (typeof window === "undefined" || !isAcademicSnapshot(snapshot)) return false;
   try {
-    if (!force) {
+    if (force) {
+      // A forced replace (restore/reset) must never destroy stored data that could not be loaded.
+      if (getUnreadableStoredData() !== null && !archiveUnreadableStoredData()) return false;
+    } else {
       const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
       if (raw) {
         const persisted: unknown = JSON.parse(raw);
@@ -480,10 +640,10 @@ export function deleteAssignment(snapshot: AcademicSnapshot, id: string): Academ
   return { ...revise(snapshot, snapshot.assignments.filter(assignment => assignment.id !== id)), writingDrafts, events, gradeItems, artifacts };
 }
 
-export function resetAcademicSnapshot(): AcademicSnapshot {
+/** Returns the fresh demo snapshot, or null when it could not be saved (the current data is then left as it was). */
+export function resetAcademicSnapshot(): AcademicSnapshot | null {
   const fresh = initialSnapshot();
-  saveAcademicSnapshot(fresh, true);
-  return fresh;
+  return saveAcademicSnapshot(fresh, true) ? fresh : null;
 }
 
 export function createResource(snapshot: AcademicSnapshot, input: ResourceInput): AcademicSnapshot {
