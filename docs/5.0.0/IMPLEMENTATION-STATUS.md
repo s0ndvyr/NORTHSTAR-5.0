@@ -38,7 +38,9 @@ This page is the durable progress board for the NORTHSTAR 5.0.0 implementation p
 
 ## Qualification evidence
 
-Latest successful workflow: [GitHub Actions #45744014664](https://github.com/s0ndvyr/NORTHSTAR-2.0/actions/runs/45744014664), on application-code commit `4aaa2984cc45e55456097a901b8734b713bfc61d`.
+> **Historical record (reconciled 2026-11-26).** The run below qualified the earlier checkpoint `4aaa2984` and is superseded by run 45744506192 on `d6622c8d9a1d82a45441465a996f591f0f716354` (61 tests across 4 files), as stated at the top of this page. The original text is kept for traceability.
+
+Earlier successful workflow: [GitHub Actions #45744014664](https://github.com/s0ndvyr/NORTHSTAR-2.0/actions/runs/45744014664), on application-code commit `4aaa2984cc45e55456097a901b8734b713bfc61d`.
 
 All 17 workflow steps completed successfully:
 
@@ -49,7 +51,7 @@ All 17 workflow steps completed successfully:
 - Production Vite build passed.
 - All 13 Playwright browser journeys passed in 19.6 seconds, including the 1024 × 1366 Chromium tablet viewport, offline cached-shell reload, two-tab conflict export with explicit save acknowledgement, non-assessment flashcard practice and the current external-link rendering path.
 
-The earlier baseline run #45695594885 also passed 51 domain tests and 13 browser journeys on commit 4fc4e478. The latest run qualifies the current code checkpoint. Six documentation-only commits follow; no application code changed after d6622c8.
+The earlier baseline run #45695594885 also passed 51 domain tests and 13 browser journeys on commit 4fc4e478. This run qualified `4aaa2984` only (superseded; see note above). The documentation-only commits that followed `d6622c8` changed no application code (verified by `git diff --stat d6622c8 HEAD`: 8 documentation paths).
 
 The automated iPad viewport check is Chromium-based. It does not establish physical iPad Safari compatibility, touch/keyboard behavior, assistive-technology acceptance, or long-duration storage/offline reliability. Those remain open manual/device gates.
 
