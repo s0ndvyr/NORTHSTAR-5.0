@@ -16,7 +16,7 @@ declare module "react-dom/client" { const x: any; export default x; }
 declare module "react/jsx-runtime" { export const jsx: any; export const jsxs: any; export const Fragment: any; }
 declare namespace JSX { interface IntrinsicElements { [name: string]: any } interface Element {} interface IntrinsicAttributes { key?: any } }
 declare module "react-router-dom" { export const NavLink: any, Route: any, Routes: any, BrowserRouter: any; export function useLocation(): { pathname: string; search: string }; export function useNavigate(): (to: string) => void; export function useParams(): Record<string, string | undefined>; export function useSearchParams(): [URLSearchParams, (next: Record<string, string>) => void]; }
-declare module "framer-motion" { export const AnimatePresence: any; export const motion: any; }
+declare module "framer-motion" { export const AnimatePresence: any; export const motion: any; export const MotionConfig: any; }
 declare module "lucide-react" { export const Activity,ArrowLeft,ArrowRight,ArrowUpRight,Bell,BookOpen,BookOpenCheck,CalendarDays,ClipboardCheck,CheckCircle2,ChevronRight,Download,FileText,Filter,GraduationCap,LayoutDashboard,Library,Pencil,Plus,Power,RotateCcw,Save,Search,Settings2,Sparkles,Target,Timer,Trash2,Upload,X: any; }
 declare module "*.css" {}
 interface ImportMeta { env: { PROD: boolean; DEV: boolean; BASE_URL: string } }
