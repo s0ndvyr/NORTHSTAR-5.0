@@ -575,3 +575,12 @@ a.course-card:hover{transform:translateY(-2px);border-color:#9ebce34a}
 @media(max-width:740px){.conflict-warning{left:12px;right:12px;bottom:12px;width:auto;max-width:none;align-items:flex-start;flex-direction:column}.conflict-warning button{width:100%}}
 
 .conflict-reload-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:#080f1beF;color:#e3ecf8;text-align:center;font:600 13px var(--display);letter-spacing:.02em}
+
+/* Unreadable saved data: in-flow banner so it cannot be missed or overlap other notices. */
+.recovery-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px;padding:14px 16px;border:1px solid #d7ac6a66;border-radius:8px;background:#2c2419;color:#e6c994}
+.recovery-banner>div:first-child{display:grid;gap:6px;min-width:0}
+.recovery-banner b{font-size:13px;letter-spacing:.01em}
+.recovery-banner span{font-size:11px;line-height:1.55}
+.recovery-actions{display:flex;flex-wrap:wrap;gap:8px;flex:none;justify-content:flex-end}
+.app[data-theme="light"] .recovery-banner{background:#fff7e9;color:#80602f}
+@media(max-width:740px){.recovery-banner{flex-direction:column;align-items:flex-start}.recovery-actions{width:100%;justify-content:stretch}.recovery-actions button{flex:1 1 100%}}

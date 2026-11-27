@@ -226,3 +226,40 @@ test("preserves concurrent edits until the conflict bundle save is acknowledged"
   await expect(secondTab.getByRole("link", { name: secondTitle })).toHaveCount(0);
   await expect(secondTab.getByText("Concurrent academic edit preserved")).toBeHidden();
 });
+
+test("tells the student when saved data cannot be loaded and never replaces it silently", async ({ page }) => {
+  const storageKey = "northstar-5-academic-demo-v1";
+  const recoveryKey = "northstar-5-academic-recovery-v1";
+  const damaged = '{"schemaVersion":1,"revision":7,"courses":[';
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, damaged]);
+  await page.reload();
+
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeVisible();
+  await expect(page.getByText(/has not changed or deleted it/)).toBeVisible();
+
+  // Working in the temporary demo workspace must not overwrite the damaged original.
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Assignments/ }).click();
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("Temporary workspace assignment");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe(damaged);
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeVisible();
+
+  await page.getByRole("button", { name: "Try loading again" }).click();
+  await expect(page.getByText(/still cannot be loaded/)).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe(damaged);
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download original data" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^northstar-original-saved-data-.*\.json$/);
+  expect(await readFile(await download.path(), "utf8")).toBe(damaged);
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Start a fresh workspace" }).click();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeHidden();
+
+  const after = await page.evaluate(([key, recovery]) => ({ saved: JSON.parse(localStorage.getItem(key) || "null"), archived: JSON.parse(localStorage.getItem(recovery) || "[]") }), [storageKey, recoveryKey]);
+  expect(after.saved.schemaVersion).toBe(1);
+  expect(after.archived).toHaveLength(1);
+  expect(after.archived[0].raw).toBe(damaged);
+  expect(after.archived[0].reason).toBe("malformed-json");
+});
