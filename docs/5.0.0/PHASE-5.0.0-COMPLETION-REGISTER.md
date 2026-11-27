@@ -129,6 +129,17 @@ Abbreviations:
 | NS-MIG-004 | Every browser persistence mechanism inventoried | EFP-DEC-17 | Impl/unverif. (5.0 app); In progress (legacy) | — | Inventory plus enforcing check | Inventory matches source | NODE (`f2b2eb5`; found and fixed the missing recovery key) | Legacy call-site lifecycle (U-6) | — |
 | NS-CAN-012 | Legacy Worker routes and UI capabilities mapped and isolated | NSX-028 | In progress | NSX-006 | Legacy files untouched | Complete map and owner disposition | DOC | NSX-028 disposition is the owner's | — |
 
+**§4.1 summary (41 rows; some rows group related IDs):**
+
+| Class | Rows |
+|---|---|
+| Implemented, unverified | 21 (mostly waiting on ENV-1) |
+| In progress | 13 |
+| Blocked by owner decision | 3 (NS-ARCH-004, NS-INT-001..003, NS-GOV-001), plus the owner-blocked parts of NS-DATA-003, NS-DATA-007 and NS-DATA-008 |
+| Blocked by environment | 1 (NS-OFF-002), plus the device and AT parts of NS-UX-002 and NS-UX-003 |
+| Verified (repository evidence) | 3 (NS-GOV-002, NS-GOV-005, NS-GOV-006) |
+| Not started | 0 |
+
 ### 4.2 Outside Phase 5.0.0 (per §1; their foundation slices still take part in 5.0.0 integration checks)
 
 | ID(s) | Phase | Status | Note |
@@ -158,7 +169,7 @@ Abbreviations:
 
 | # | Criterion | Result | Why |
 |---|---|---|---|
-| 1 | Every in-scope requirement has an accurate final disposition | **Unmet** | Dispositions are accurate but not final: 9 are In progress, and the scope rule awaits D-1 |
+| 1 | Every in-scope requirement has an accurate final disposition | **Unmet** | Dispositions are accurate but not final: 13 rows are In progress (§4 summary), and the scope rule awaits D-1 |
 | 2 | All required implementation is present | **Unmet** | The design-token layer (U-7) and the remaining documentation reconciliations (U-3, U-4, U-5, U-8, U-9) are open; the migration (O-2) and attachment archive/restore (O-NSX029) await decisions |
 | 3 | Cross-workspace and system integration verified | **Unmet** | PW-Q only; no CI on HEAD (ENV-1) |
 | 4 | Required automated tests pass | **Unmet** | They pass locally (PW-Q 36 + 1 skipped / 37 with CSP; SHIM 127; NODE), but not as project tests (ENV-1) |
