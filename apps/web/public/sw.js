@@ -4,18 +4,49 @@ const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./northstar-
 // would accumulate forever. Keep the most recent assets (a few builds' worth) and drop the oldest.
 const MAX_ASSET_ENTRIES = 60;
 
+/** Same-origin scripts and stylesheets an index.html loads: the files the app shell cannot start without. */
+function entryAssetUrls(html) {
+  const urls = new Set();
+  for (const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)) {
+    const url = new URL(match[1], self.registration.scope);
+    if (url.origin === self.location.origin && /\.(?:js|css)$/.test(url.pathname)) urls.add(url.href);
+  }
+  return [...urls];
+}
+
+async function pinnedUrls(cache) {
+  const pinned = new Set(APP_SHELL.map(path => new URL(path, self.registration.scope).href));
+  const shell = await cache.match("./index.html");
+  if (shell) for (const url of entryAssetUrls(await shell.text())) pinned.add(url);
+  return pinned;
+}
+
 async function trimAssetCache(cache) {
-  const shell = new Set(APP_SHELL.map(path => new URL(path, self.registration.scope).href));
-  const assets = (await cache.keys()).filter(request => !shell.has(request.url));
+  // The shell and the assets the cached index.html needs are never trimmed, or the next offline launch would be blank.
+  const pinned = await pinnedUrls(cache);
+  const assets = (await cache.keys()).filter(request => !pinned.has(request.url));
   const excess = assets.length - MAX_ASSET_ENTRIES;
   // cache.keys() returns entries in insertion order, so the oldest are first.
   for (let index = 0; index < excess; index += 1) await cache.delete(assets[index]);
 }
 
+/**
+ * Precache the shell AND the hashed entry assets of this deployment's index.html. Activation deletes the previous
+ * cache, so without the entry assets the first offline launch after an update loaded index.html whose script was gone.
+ * Any failure rejects install, which keeps the previous worker and its cache in place.
+ */
+async function precacheShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const response = await fetch(new Request("./index.html", { cache: "reload" }));
+  if (!response.ok) throw new Error("index.html could not be fetched for precaching");
+  const html = await response.clone().text();
+  await cache.addAll([...APP_SHELL.filter(path => path !== "./index.html"), ...entryAssetUrls(html)]);
+  await cache.put("./index.html", response);
+}
+
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_SHELL))
+    precacheShell()
       .then(() => self.skipWaiting())
   );
 });

@@ -17,6 +17,8 @@ Usage (esbuild, react, react-dom and playwright under `$TOOLS_NODE_MODULES`; `ap
     node serve.mjs &              # port 4173, reused by playwright.config.mjs outside CI
     cd ../.. && node node_modules/playwright/cli.js test
 
+Service-worker update and cache-bound cases moved from the former interim harness into `../service-worker.pw.mjs` (2026-11-27); the harness was removed.
+
 Retire this folder once `northstar-web-qualification.yml` runs green on the same commits.
 
 Also here: `run-domain-tests.sh` (domain tests under a vitest-compatible shim, not Vitest) and `typecheck.sh` (strict tsc with stubbed React/router/vitest declarations, not `tsc -b`).
