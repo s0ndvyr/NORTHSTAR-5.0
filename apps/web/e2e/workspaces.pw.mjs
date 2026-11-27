@@ -264,6 +264,170 @@ test("tells the student when saved data cannot be loaded and never replaces it s
   expect(after.archived[0].reason).toBe("malformed-json");
 });
 
+// ---- NSX-022 / NSX-029: Settings storage-health panel, attachment audit and safe cleanup ----
+
+const ARTIFACT_DB = "northstar-5-assignment-artifacts";
+const HOURS_AGO = 3 * 3600_000;
+
+/** Write a file record straight into the attachment store, as a crash between "bytes saved" and "metadata saved" would leave it. */
+async function putStoredFile(page, record) {
+  await page.evaluate(async ([dbName, item, ageMs]) => {
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(dbName, 1);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains("files")) request.result.createObjectStore("files", { keyPath: "id" }); };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = database.transaction("files", "readwrite");
+      tx.objectStore("files").put({ id: item.id, blob: new Blob([item.text], { type: "text/plain" }), fileName: item.fileName, mimeType: "text/plain", sizeBytes: item.text.length, addedAt: new Date(Date.now() - ageMs).toISOString() });
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+  }, [ARTIFACT_DB, record, record.ageMs ?? HOURS_AGO]);
+}
+
+async function storedFileIds(page) {
+  return page.evaluate(async dbName => {
+    const database = await new Promise((resolve, reject) => { const request = indexedDB.open(dbName, 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    if (!database.objectStoreNames.contains("files")) { database.close(); return []; }
+    const ids = await new Promise((resolve, reject) => { const request = database.transaction("files").objectStore("files").getAllKeys(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    database.close();
+    return ids.sort();
+  }, ARTIFACT_DB);
+}
+
+async function openSettings(page) {
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Archived copies of unreadable saved data" })).toBeVisible();
+}
+
+async function attachThroughAssignment(page, fileName, text) {
+  const assignmentId = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments[0].id);
+  await page.goto("/assignments/" + assignmentId);
+  await page.locator('.assignment-artifacts input[type="file"]').setInputFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from(text) });
+  await expect(page.locator(".artifact-row").filter({ hasText: fileName })).toBeVisible();
+  return assignmentId;
+}
+
+test("Settings lists archived recovery copies and downloads or removes them only on confirmation", async ({ page }) => {
+  const damaged = '{"schemaVersion":1,"revision":4,"assignments":[ "é😀 cut off';
+  await page.evaluate(value => localStorage.setItem("northstar-5-academic-demo-v1", value), damaged);
+  await page.reload();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Start a fresh workspace" }).click();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeHidden();
+
+  await openSettings(page);
+  const copies = page.getByRole("list", { name: "Archived copies" }).getByRole("listitem");
+  await expect(copies).toHaveCount(1);
+  await expect(copies.first()).toContainText("Damaged or cut-off text");
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Download archived copy/ }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^northstar-recovery-copy-.*\.json$/);
+  expect(await readFile(await download.path(), "utf8")).toBe(damaged);
+
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("button", { name: /^Remove archived copy/ }).click();
+  await expect(copies).toHaveCount(1);
+
+  // The copy survives a reload and is still exact.
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Archived copies" }).getByRole("listitem")).toHaveCount(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-recovery-v1"))[0].raw)).toBe(damaged);
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: /^Remove archived copy/ }).click();
+  await expect(page.getByText(/^No archived copies/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-recovery-v1"))).toBeNull();
+});
+
+test("attachment check finds a file left by an interrupted attach and removes only that file after confirmation", async ({ page }) => {
+  await attachThroughAssignment(page, "linked-notes.txt", "linked bytes");
+  await putStoredFile(page, { id: "artifact-interrupted", fileName: "never-linked.txt", text: "orphan bytes" });
+
+  await openSettings(page);
+  await page.getByRole("button", { name: "Check attachment files" }).click();
+  const results = page.getByRole("list", { name: "Attachment check results" });
+  await expect(results).toContainText("2 stored files");
+  await expect(results).toContainText("1 not used by any assignment");
+
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("button", { name: "Remove 1 unlinked file" }).click();
+  expect(await storedFileIds(page)).toHaveLength(2);
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Remove 1 unlinked file" }).click();
+  await expect(page.getByText("Removed 1 of 1 unlinked file.")).toBeVisible();
+  await expect(results).toContainText("1 stored file");
+  const remaining = await storedFileIds(page);
+  expect(remaining).toHaveLength(1);
+  expect(remaining).not.toContain("artifact-interrupted");
+
+  // The linked attachment is intact and still downloads with its original bytes.
+  const assignmentId = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments[0].id);
+  await page.goto("/assignments/" + assignmentId);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download linked-notes.txt" }).click()]);
+  expect(await readFile(await download.path(), "utf8")).toBe("linked bytes");
+});
+
+test("attachment cleanup spares recent files, files named by conflict copies, and files another tab links after the check", async ({ page }) => {
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")); localStorage.setItem("northstar-5-academic-demo-v1", JSON.stringify(s)); });
+  await putStoredFile(page, { id: "artifact-old-orphan", fileName: "old.txt", text: "old" });
+  await putStoredFile(page, { id: "artifact-just-added", fileName: "new.txt", text: "new", ageMs: 30_000 });
+  await putStoredFile(page, { id: "artifact-in-conflict", fileName: "conflict.txt", text: "kept" });
+  await page.evaluate(() => localStorage.setItem("northstar-5-academic-conflicts-v1", JSON.stringify([{ id: "c1", note: "refers to artifact-in-conflict" }])));
+
+  await openSettings(page);
+  await page.getByRole("button", { name: "Check attachment files" }).click();
+  const results = page.getByRole("list", { name: "Attachment check results" });
+  await expect(results).toContainText("3 stored files");
+  await expect(results).toContainText("1 not used by any assignment");
+  await expect(results).toContainText("1 added in the last 10 minutes");
+  await expect(results).toContainText("1 kept because a conflict copy or recovery copy refers to it");
+
+  // Another tab links the old orphan after this tab's check, without this tab reloading.
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1"));
+    s.artifacts = [...(s.artifacts ?? []), { id: "artifact-old-orphan", assignmentId: s.assignments[0].id, fileName: "old.txt", mimeType: "text/plain", sizeBytes: 3, addedAt: new Date().toISOString(), source: "northstar" }];
+    s.revision += 1;
+    localStorage.setItem("northstar-5-academic-demo-v1", JSON.stringify(s));
+  });
+  await other.close();
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Remove 1 unlinked file" }).click();
+  await expect(page.getByText("Removed 0 of 0 unlinked files.")).toBeVisible();
+  expect(await storedFileIds(page)).toEqual(["artifact-in-conflict", "artifact-just-added", "artifact-old-orphan"]);
+});
+
+test("attachment check refuses to run while saved data is unreadable and deletes nothing", async ({ page }) => {
+  await putStoredFile(page, { id: "artifact-a", fileName: "a.txt", text: "a" });
+  await page.evaluate(() => localStorage.setItem("northstar-5-academic-demo-v1", "{damaged"));
+  await page.reload();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeVisible();
+  await openSettings(page);
+  await page.getByRole("button", { name: "Check attachment files" }).click();
+  await expect(page.getByText(/could not be loaded, so attachment files cannot be checked safely/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Remove \d+ unlinked/ })).toHaveCount(0);
+  expect(await storedFileIds(page)).toEqual(["artifact-a"]);
+  expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"))).toBe("{damaged");
+});
+
+test("removing an attachment from its assignment removes its stored bytes too", async ({ page }) => {
+  await attachThroughAssignment(page, "to-remove.txt", "bytes");
+  expect(await storedFileIds(page)).toHaveLength(1);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Remove to-remove.txt" }).click();
+  await expect(page.locator(".artifact-row").filter({ hasText: "to-remove.txt" })).toHaveCount(0);
+  await expect.poll(() => storedFileIds(page)).toEqual([]);
+  await openSettings(page);
+  await page.getByRole("button", { name: "Check attachment files" }).click();
+  await expect(page.getByRole("list", { name: "Attachment check results" })).toContainText("0 stored files");
+});
+
 test("opens and reloads deep links directly, online and offline", async ({ page, context }) => {
   const assignment = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments[0]);
   const course = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).courses[0]);
@@ -284,4 +448,29 @@ test("opens and reloads deep links directly, online and offline", async ({ page,
   await page.goto("/assignments/" + assignment.id);
   await expect(page.getByRole("heading", { name: assignment.title })).toBeVisible();
   await context.setOffline(false);
+});
+
+test("when browser storage is full, start-fresh refuses to replace unreadable data, then succeeds once space is freed", async ({ page }) => {
+  const damaged = '{"schemaVersion":1,"revision":9,"courses":[';
+  await page.evaluate(value => localStorage.setItem("northstar-5-academic-demo-v1", value), damaged);
+  await page.reload();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeVisible();
+  const hitQuota = await page.evaluate(() => {
+    let n = 0, quota = false;
+    for (const size of [262144, 16384, 1024, 64, 4, 1]) for (;;) { try { localStorage.setItem("e2e-filler-" + size + "-" + n++, "x".repeat(size)); } catch (error) { quota = quota || error.name === "QuotaExceededError"; break; } }
+    return quota;
+  });
+  expect(hitQuota).toBe(true);
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Start a fresh workspace" }).click();
+  await expect(page.getByText(/could not be copied to the recovery store .* so nothing was replaced/)).toBeVisible();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeVisible();
+  expect(await page.evaluate(() => ({ saved: localStorage.getItem("northstar-5-academic-demo-v1"), archive: localStorage.getItem("northstar-5-academic-recovery-v1") }))).toEqual({ saved: damaged, archive: null });
+
+  await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("e2e-filler-")).forEach(key => localStorage.removeItem(key)));
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Start a fresh workspace" }).click();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-recovery-v1"))[0].raw)).toBe(damaged);
 });
