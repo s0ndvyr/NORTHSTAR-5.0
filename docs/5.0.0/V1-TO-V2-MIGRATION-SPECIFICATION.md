@@ -85,16 +85,16 @@ No v1 record can be provider-sourced because no provider connection has ever exi
 | T-M3 | Lossy downgrades are flagged | **Passing (shim)** |
 | T-M4 | A v2 snapshot is unreadable (`unsupported-version`) to the v1 validator and its bytes are preserved | **Passing (shim)**, `148ae8d` |
 | T-M5 | Loading a v1 snapshot returns migrated data and writes nothing | To write with the implementation |
-| T-M6 | First save archives v1 text exactly, then writes v2 | To write |
-| T-M7 | Archive failure (quota) blocks the v2 write and leaves v1 untouched | To write |
-| T-M8 | Interrupted write between archive and v2 write leaves v1 readable and retries cleanly | To write |
-| T-M9 | Read-back verification failure restores v1 | To write |
+| T-M6 | First save archives v1 text exactly, then writes v2 | **Passing (shim)** for the unwired procedure `migration-procedure.ts` |
+| T-M7 | Archive failure (quota) blocks the v2 write and leaves v1 untouched | **Passing (shim)** for the unwired procedure `migration-procedure.ts` |
+| T-M8 | Interrupted write between archive and v2 write leaves v1 readable and retries cleanly | **Passing (shim)** for the unwired procedure `migration-procedure.ts` |
+| T-M9 | Read-back verification failure restores v1 | **Passing (shim)** for the unwired procedure `migration-procedure.ts` |
 | T-M10 | Same-revision migration save is not misclassified as a conflict; a real conflict still is | To write |
 | T-M11 | Conflict entries from v1 remain valid; clearing does not drop unreadable entries | Partly passing (`148ae8d`) |
 | T-M12 | v1 backup imports; v2 backup imports; lossy v1 export is flagged | To write |
-| T-M13 | Restore-pre-migration action returns the exact original text | To write |
+| T-M13 | Restore-pre-migration action returns the exact original text | **Passing (shim)** for the unwired procedure `migration-procedure.ts` |
 | T-M14 | Browser journeys: open with v1 data, edit, reload, verify v2; old-build simulation shows the banner | Playwright, to write, needs CI |
-| T-M15 | Attachment bytes unchanged across the migration | To write |
+| T-M15 | Attachment bytes unchanged across the migration | Text-store part passing (shim); IndexedDB part needs browser/CI |
 
 Real Vitest and Playwright runs in CI are required before any T-M item is called qualified.
 

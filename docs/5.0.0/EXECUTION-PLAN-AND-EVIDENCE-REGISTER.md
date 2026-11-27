@@ -2,7 +2,7 @@
 
 **Control document:** Execution plan for the existing NORTHSTAR 5.0.0 project  
 **Status:** Active; baseline verified, scope reconciliation and evidence work in progress  
-**Plan revision:** 1.3 — 2026-11-27  
+**Plan revision:** 1.4 — 2026-11-27  
 **Execution branch:** `northstar-5.0.0-development`  
 **Planning baseline branch:** `northstar-5.0.0-phase-0-setup`  
 **Phase 0:** Formally closed; this document does not reopen it  
@@ -94,13 +94,13 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 | NSX-019 | Prepare Cross-Application Intelligence design acceptance package | NS-GOV-001/004; CAI planning sign-off criteria | NSX-007 through NSX-018 | **Blocked pending evidence closure and owner review** |
 | NSX-020 | Align the new app implementation with the no-LMS-replacement scope | NS-SCOPE-001; current owner clarification | NSX-003 | **Complete — new-app scope correction passed full CI/browser qualification; legacy runtime remains separate under NSX-028** |
 | NSX-021 | Complete workspace accessibility qualification | NS-UX-003; NS-QUAL-001/002/004 | Current app implementation | **Partial; manual qualification open** |
-| NSX-022 | Complete offline/recovery and concurrent-edit edge-case qualification | NS-DATA-003/005; NS-STATE-001; NS-CAI-005/006/007/010; NS-QUAL-004 | NSX-005, NSX-012, NSX-016 | **In progress — deterministic seed and explicit conflict-export acknowledgement passed all 13 browser journeys; domain-level storage failure/recovery matrix and unreadable-data recovery (WC-09) implemented 2026-11-27 with local tests; browser journey, offline/service-worker cases and attachment bytes lifecycle remain; no CI run on the new commits** |
+| NSX-022 | Complete offline/recovery and concurrent-edit edge-case qualification | NS-DATA-003/005; NS-STATE-001; NS-CAI-005/006/007/010; NS-QUAL-004 | NSX-005, NSX-012, NSX-016 | **In progress — deterministic seed and explicit conflict-export acknowledgement passed all 13 browser journeys; domain storage failure/recovery matrix, WC-09, service-worker cache bound, IndexedDB listing/orphan audit and Settings recovery panel implemented 2026-11-27; exercised in real Chromium through an interim harness (32/32) but NOT through the project Playwright suite; no CI run on any new commit; physical-iPad and real-Vitest qualification remain** |
 | NSX-023 | Complete physical iPad Safari/PWA acceptance | NS-UX-002; NS-QUAL-002 | NSX-021, NSX-022 | **Blocked — physical device/session required** |
 | NSX-024 | Complete capability parity and legacy preservation reconciliation | NS-MIG-001/002/003/005; Phase 0 preservation rule | NSX-004, NSX-005, NSX-015 | **Partial; no legacy deletion authorized** |
 | NSX-025 | Complete security, privacy and release-readiness review | NS-SEC-001/002/003; NS-REL-001; NS-QUAL-004 | NSX-006, NSX-012, NSX-013, NSX-016, NSX-018 | **Partial — threat model and static source review documented; HTTPS URL validation passed CI/browser qualification; CSP, dynamic security testing and release controls remain** |
 | NSX-026 | Final repository/document reconciliation and close authorized work packages | NS-GOV-001/004; completion criteria | NSX-019 through NSX-025, NSX-031 | **Not started** |
 | NSX-028 | Decide and evidence disposition of legacy Worker/UI write, quiz and document-editor capabilities without silently changing the legacy product | NS-CAN-012; NS-SCOPE-001; NS-MIG-005; legacy preservation rule | NSX-004, NSX-006, NSX-015, NSX-018 | **Blocked — owner decision and separate deployment/retirement authorization required** |
-| NSX-029 | Make local attachment lifecycle, backup/restore, conflict export and cleanup safe across localStorage and IndexedDB | NS-DATA-007; NS-DATA-005; NS-CAI-007; NS-QUAL-003 | NSX-005, NSX-012, NSX-016 | **Partial — conflict export acknowledgement and attachment metadata manifest implemented and browser-qualified; binary archive/restore, cross-store transaction and orphan cleanup remain** |
+| NSX-029 | Make local attachment lifecycle, backup/restore, conflict export and cleanup safe across localStorage and IndexedDB | NS-DATA-007; NS-DATA-005; NS-CAI-007; NS-QUAL-003 | NSX-005, NSX-012, NSX-016 | **Partial — conflict export acknowledgement and attachment metadata manifest implemented and browser-qualified; binary archive/restore, cross-store transaction and orphan cleanup implemented with confirmation and re-audit (`7458063`, `6ececf1`), real-Chromium harness only; binary archive/restore and cross-store transaction remain** |
 | NSX-030 | Enforce separation of personal assignment planning status from provider-owned Submitted/Graded status in schema, domain APIs and UI | NS-DATA-008; NS-SCOPE-001 | NSX-008, NSX-020 | **Partial — domain-API hole in `updateAssignment` closed (`36e0ffa`, local tests only); persisted-model analysis complete (`ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md`); schema split design awaits owner decisions O-1/O-2** |
 | NSX-031 | Reconcile canonical requirement identifiers, aliases and cross-document references | NS-GOV-001/003/004; approved unique-ID traceability rule | NSX-017 | **Complete — 61 canonical requirement rows, 61 unique IDs, zero duplicates; 29 Markdown files scanned with no dangling old/new ID references** |
 
@@ -402,8 +402,15 @@ No live provider work, migration, legacy deletion or production deployment is in
 | `7d96a1d` | NSX-022 | Removed an unused local that would fail `noUnusedLocals` | tsc with repo strictness flags 0 errors |
 | `3d2f4c0` | NSX-030 | Unwired, tested v1/v2 lifecycle conversion and selector | Shim 91/91; strict tsc 0 errors |
 | `15c043a` | NSX-030/012/025 | Completed-state and v1→v2 migration specifications; CSP dev-safe rollout design; owner decisions recorded | Documentation only |
+| `7458063` | NSX-029 | IndexedDB file listing; read-only attachment audit (orphan/recent/protected/missing bytes, blocked when data unreadable) | 6 tests (shim); real IndexedDB in Chromium harness |
+| `ee0174a` | NSX-022 | Service-worker asset cache bounded to 60 entries | Real Chromium: negative control on previous sw.js caches 90/90, fixed version at most 60; shell intact |
+| `6ececf1` | NSX-022/029 | Settings panel: archived recovery copies (download/remove) and attachment check/cleanup | Real DOM in Chromium harness; includes race where a tab links a file after the check (file spared) |
+| `5c4a96d` | NSX-022/029 | Interim real-Chromium harness (`apps/web/e2e/real-browser-harness/`) | 32/32 locally on Chromium 158; not CI, not the app's Playwright suite |
+| `b70671e` | NSX-030 | Unwired archive-first migration procedure; T-M5..T-M9, T-M13, T-M15 | Shim 107/107; strict tsc 0; no caller; migration remains unauthorized |
 
-Local totals on the final tree: domain tests 91/91 through the shim; strict tsc over all domain files and tests (stubbed vitest types) 0 errors. Not run in this environment: real Vitest, `tsc -b` for `App.tsx`, Vite build, `npm audit`, Playwright (no installable dependencies). The "shim" is a local vitest-compatible runner outside the repository and is corroboration only; GitHub Actions on these commits is the qualifying evidence and has not run.
+Real-browser harness coverage: WC-09 byte-for-byte preservation in real localStorage (unicode, U+2028) and real QuotaExceededError (archive failure blocks replace); IndexedDB round trip; audit classification; Settings panel; two tabs (storage event, competing edit preserved as conflict); service-worker install, offline reload, offline deep-route fallback, update deleting the old cache, cache bound. Not covered: Safari/iPad, the full app UI, real Vite output, Playwright suite.
+
+Local totals on the final tree: domain tests 107/107 through the shim; strict tsc over all domain files and tests (stubbed vitest types) 0 errors. Not run in this environment: real Vitest, `tsc -b` for `App.tsx`, Vite build, `npm audit`, Playwright (no installable dependencies). The "shim" is a local vitest-compatible runner outside the repository and is corroboration only; GitHub Actions on these commits is the qualifying evidence and has not run.
 
 
 The development status board records the following as implemented locally: React 19/TypeScript/Vite foundation; versioned local academic snapshot; dashboard; assignment CRUD/tracking; course create/edit and hubs; calendar events; gradebook records; resources; Study Lab flashcards/spaced repetition; Review Center local drafts/heuristic feedback; simulated AI; unconfigured Canvas adapter; Midnight/Light themes; reduced motion; PWA shell; local backup/recovery. These are implementation claims from the board and source, not blanket acceptance.
@@ -487,6 +494,8 @@ Verified log output: 17 workflow steps succeeded; Vitest reported 3 files / 51 t
 - A task is not complete merely because the plan exists.
 
 ## 9. Next execution actions
+
+0. **Next outstanding task: NSX-022** (CI qualification: run real Vitest, `tsc -b`, Vite build, `npm audit` and Playwright on commits `71dced0..HEAD`, add Playwright journeys for the Settings panel and orphan cleanup, then replace the interim harness). Then NSX-029 remainder (binary archive/restore, cross-store transaction; scope needs approval) and NSX-030 (blocked on O-2).
 
 1. Preserve the qualified HTTPS URL validation checkpoint d6622c8d / run 45744506192; continue CSP/response-header design, dynamic security tests and broader recovery qualification under NSX-022/025/029.
 2. Complete NSX-022's offline/recovery matrix: storage quota/corruption, interrupted writes, cross-tab competing edits, reload recovery and safe conflict export acknowledgement.
