@@ -595,9 +595,17 @@ export default function App() {
   };
   const handleArtifactAttach = async (assignmentId:string,file:File) => {
     try{
+      if(unreadable)throw new Error("Attachments are unavailable while your saved data cannot be loaded. Recover or restore your workspace first.");
+      if(!storageAvailable)throw new Error("Browser storage is not saving changes, so the attachment was not stored.");
       if(!snapshot.assignments.some(item=>item.id===assignmentId))throw new Error("This assignment is no longer available.");
       const stored=await saveAssignmentArtifactFile(file);
-      setSnapshot(current=>addAssignmentArtifact(current,{...stored,assignmentId}));
+      const linked={...stored,assignmentId};
+      if(addAssignmentArtifact(snapshot,linked)===snapshot){
+        // Do not leave file bytes behind when the record that owns them was rejected.
+        await deleteAssignmentArtifactFile(stored.id).catch(()=>undefined);
+        throw new Error("The attachment could not be linked to this assignment, so the file was not kept.");
+      }
+      setSnapshot(current=>addAssignmentArtifact(current,linked));
       setArtifactMessage(file.name+" saved in this browser. It was not uploaded to Canvas.");
     }catch(error){setArtifactMessage(error instanceof Error?error.message:"The file could not be saved locally.");}
   };
