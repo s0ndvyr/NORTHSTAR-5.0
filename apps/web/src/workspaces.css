@@ -584,3 +584,12 @@ a.course-card:hover{transform:translateY(-2px);border-color:#9ebce34a}
 .recovery-actions{display:flex;flex-wrap:wrap;gap:8px;flex:none;justify-content:flex-end}
 .app[data-theme="light"] .recovery-banner{background:#fff7e9;color:#80602f}
 @media(max-width:740px){.recovery-banner{flex-direction:column;align-items:flex-start}.recovery-actions{width:100%;justify-content:stretch}.recovery-actions button{flex:1 1 100%}}
+
+/* Settings: recovery copies and attachment files */
+.storage-health{grid-column:1/-1;display:grid;gap:14px}
+.storage-health h4{margin:0 0 6px;font-size:12px;letter-spacing:.02em}
+.storage-health ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.storage-health li{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;line-height:1.5;flex-wrap:wrap}
+.storage-health p{margin:0;font-size:11px;line-height:1.55}
+.storage-health-actions{display:flex;gap:8px}
+.storage-health-group{display:grid;gap:8px;justify-items:start}
