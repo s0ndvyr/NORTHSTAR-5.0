@@ -63,6 +63,17 @@ for (const file of [...productionFiles, join(APP, "public/sw.js")]) {
 }
 for (const name of persistentNames) if (!inventory.includes("`" + name + "`")) fail("NS-MIG-004 persistent name missing from SOURCE-TREE-AND-PERSISTENCE-INVENTORY.md", INVENTORY, name);
 
+// NS-DATA-006: every function in a persistence-owner domain module that touches storage is listed in the inventory's
+// call-site lifecycle table, so the documented lifecycle cannot silently drift from the code.
+for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment-artifact-storage.ts", "src/domain/artifact-audit.ts"]) {
+  const text = code(join(APP, owner));
+  const starts = [...text.matchAll(/(?:export\s+)?(?:async\s+)?function\s+(\w+)/g)].map(match => ({ index: match.index, name: match[1] }));
+  for (const call of text.matchAll(/localStorage\.(?:getItem|setItem|removeItem)|indexedDB\.open|\.objectStore\(STORE_NAME\)\.(?:put|get|delete|openCursor)|objectStore\(STORE_NAME\)/g)) {
+    const enclosing = starts.filter(start => start.index < call.index).pop();
+    if (enclosing && !inventory.includes("`" + enclosing.name + "`")) fail("NS-DATA-006 storage call site missing from the inventory lifecycle table", join(APP, owner), enclosing.name);
+  }
+}
+
 // NS-SCOPE-001: no native submission, quiz/test engine or general document editor in the new app.
 const SCOPE = [
   [/\bsubmitAssignment\b|\bturnIn[A-Z]\w*|\/submissions\b/, "native assignment submission"],

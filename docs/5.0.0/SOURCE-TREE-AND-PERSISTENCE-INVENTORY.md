@@ -314,3 +314,17 @@ The HTTPS-only external link helper/test (`external-links.ts`, `external-links.t
 4. Verify actual deployed Worker/Pages state separately from `release.json`; no live environment was checked.
 5. Complete Safari quota, IndexedDB transaction-abort, app termination, storage eviction, conflict recovery and attachment restore tests.
 6. Reconcile every key and database to the canonical data class, retention, user export, deletion and revocation requirements. Until then, NSX-005/012/015/016 remain partial.
+
+## 5.0 app persistence lifecycle — call-site level (NS-DATA-006 / NS-MIG-004, 2026-11-27)
+
+Every function in `apps/web/src` that reads, writes or deletes browser persistence. `npm run check:architecture` fails if a function that touches storage in a persistence-owner module is missing from this table, or if a module outside the owners touches storage.
+
+| Store / key | Readers | Writers | Deleters | Expiry / retention |
+|---|---|---|---|---|
+| localStorage `northstar-5-academic-demo-v1` | `loadAcademicSnapshotResult`, `getUnreadableStoredData`, `isPersistedSnapshot`, `saveAcademicSnapshot` (revision and conflict check) | `saveAcademicSnapshot` (newer revision, or forced after archive-first), `loadAcademicSnapshotResult` (first-run seed only when no key exists), `startFreshAfterArchiving` | None. Never removed; replaced only after the previous text is archived when unreadable | None. Lives until the browser evicts site data |
+| localStorage `northstar-5-academic-conflicts-v1` | `loadAcademicConflicts`, `readConflictEntries`; read-only in `auditStoredArtifacts`, `releaseArtifactBytes` (attachment protection) | `preserveSnapshotConflict` (capped at 10; unreadable entries preserved), `clearAcademicConflict`, `clearAllAcademicConflicts` | `clearAcademicConflict`, `clearAllAcademicConflicts` (only after explicit bundle acknowledgement in the UI) | User-cleared only |
+| localStorage `northstar-5-academic-recovery-v1` | `readRecoveryEntries`; read-only in `auditStoredArtifacts`, `releaseArtifactBytes` | `archiveUnreadableStoredData`, `removeAcademicRecoveryEntry` | `removeAcademicRecoveryEntry` (Settings, explicit confirmation) | User-removed only |
+| localStorage `northstar-theme` | `App` (initial state) | `App` (theme effect) | None | None |
+| IndexedDB `northstar-5-assignment-artifacts` / `files` (opened and upgraded by `openDatabase`) | `readAssignmentArtifactFile`, `listAssignmentArtifactFiles` | `saveAssignmentArtifactFile` (25 MB per file) | `deleteAssignmentArtifactFile`, called only via `releaseArtifactBytes` (after ownership is settled), the attach rollback and Settings cleanup (confirmed, re-audited) | Orphans are reported by Settings, never removed automatically |
+| Cache Storage `northstar-shell-*` | `sw.js` fetch handler | `sw.js` install (`precacheShell`: shell plus entry assets), navigation and asset caching | `sw.js` activate (other `northstar-shell-*` caches), `trimAssetCache` (60 non-pinned entries) | Per deployment `CACHE_NAME` |
+| BroadcastChannel `northstar-academic-events-v1` | `App` listener | `App` save effect | — | Not persistent (in-memory messages only) |
