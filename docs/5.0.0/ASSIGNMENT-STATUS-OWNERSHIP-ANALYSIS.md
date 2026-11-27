@@ -59,8 +59,8 @@ AcademicAssignment {
 
 ## 6. Owner decisions needed (not assumed)
 
-- **O-1:** Should the personal vocabulary gain a `completed` state meaning "I have finished my work" (clearly labelled personal, never shown as Submitted/Graded and never calling a submit action)? Without it, local assignments cannot be completed. This stays within NS-SCOPE-001, but it adds a product concept, so it is the owner's call.
-- **O-2:** Authorization to ship the additive v1 → v2 read-time migration. It rewrites stored snapshots on the next save (no deletion). Until authorized, only the analysis and the domain-API fix exist.
+- **O-1 (resolved 2026-11-27):** The owner confirmed the student needs a personal `completed` state distinct from provider Submitted/Graded. Exact model and implications: `PERSONAL-COMPLETED-STATE-SPECIFICATION.md`.
+- **O-2 (pending; owner directed on 2026-11-27 not to migrate yet):** Authorization to implement the v1 → v2 migration. Full specification, backup/recovery requirements, compatibility analysis, rollback strategy and test plan: `V1-TO-V2-MIGRATION-SPECIFICATION.md`. The pure record conversion exists unwired with tests (`3d2f4c0`); no stored data has been changed.
 
 ## 7. Verification status
 

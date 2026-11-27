@@ -62,3 +62,16 @@ Moderate/low today: the source has no `innerHTML`/eval sinks and React escapes t
 5. Re-evaluate real response headers once the hosting target is chosen.
 
 **Evidence status:** assessment is static source analysis only. No policy has been executed in a browser.
+
+## 6. Dev-safe rollout design (added 2026-11-27, still not implemented)
+
+The owner asked that CSP work not wait for the hosting decision and that no policy break the Vite development environment or production. Design that satisfies both:
+
+1. **Build-only injection.** A small Vite plugin with `apply: "build"` and a `transformIndexHtml` hook adds the `<meta http-equiv="Content-Security-Policy">` to `dist/index.html`. `vite dev` is never touched, so React Refresh's inline preamble keeps working. The source `index.html` stays policy-free.
+2. **One policy builder, unit-tested.** The policy lives in one pure function (directive map to string) with unit tests that assert: no `unsafe-inline`/`unsafe-eval` in `script-src`, `object-src 'none'`, `base-uri 'none'`, no wildcard sources, and that every origin used by the app is covered. This runs under Vitest with no browser.
+3. **Staged rollout without a report-only mode.** A meta policy cannot be Report-Only, so the first step is a CI-only job that builds with the policy enabled (`NORTHSTAR_CSP=enforce`) and runs the full Playwright suite plus a `securitypolicyviolation` listener that fails on any event. Production builds stay policy-free until that job is green; then the flag default flips in a separate, revertible commit.
+4. **Fonts.** Keep the two Google origins (`style-src` and `font-src`) until fonts are self-hosted; self-hosting is a separate asset change that also fixes offline typography.
+5. **Service worker.** Bump `CACHE_NAME` in the same change as the policy so clients do not pin an older shell, and keep the offline-reload journey in the CSP job.
+6. **Failure containment.** Because injection is build-time and flag-gated, a bad policy can only affect a build that opted in; the app's source, dev server and default production output are unchanged until evidence exists.
+
+**Not done:** the plugin, the builder and the CI job. None can be verified here (Vite and Playwright browsers cannot run against a built app in this environment). They are the next CSP work package once CI is available; the design above is the specification for them.

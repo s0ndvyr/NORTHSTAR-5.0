@@ -4,7 +4,7 @@
 **Date:** 2026-11-26 · **Basis:** actual source at branch `northstar-5.0.0-development` (commit `71dced0` plus the commits listed in the execution plan), not the planning documents alone.
 **Status:** **Specified from implemented behavior.** The contracts describe what the code does today and the target obligations it must meet. Contract acceptance by the owner is pending. Behavior verified locally is limited to the domain tests (see §9); browser/CI evidence is the recorded CI evidence for `d6622c8`, not re-run here.
 
-The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, Gradebook, Resources, Study Lab and AI Workspace**. The Dashboard, Review Center, Settings and the Canvas integration page are **consumers/supporting surfaces**: they are covered in §8 so no behavior is orphaned. Review Center is not in the NS-INT-001 list although it is a persisted workspace (`writingDrafts`); **owner confirmation requested** on whether it should become an eighth contract or stay a supporting surface.
+The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, Gradebook, Resources, Study Lab and AI Workspace**. The Dashboard, Review Center, Settings and the Canvas integration page are **consumers/supporting surfaces**: they are covered in §8 so no behavior is orphaned. Review Center is not in the NS-INT-001 list although it is a persisted workspace (`writingDrafts`); The owner decided on 2026-11-27 that it **stays a supporting surface**; the architecture is not expanded to eight.
 
 ## 0. Common architecture (applies to every workspace)
 
@@ -140,9 +140,9 @@ The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, G
 | WC-04 | No course deletion command; cascade undefined | Open; owner decision |
 | WC-05 | `GradeItem.status = "graded"` collides with provider "Graded" wording | Open; rename needs migration authorization |
 | WC-06 | Attachment metadata and bytes in separate stores, non-atomic | Open, NSX-029 |
-| WC-07 | Review Center outside the seven NS-INT-001 workspaces | Open; owner confirmation |
-| WC-08 | No personal "completed" state | Open; owner decision O-1 |
-| WC-09 | `loadAcademicSnapshot` returns a fresh demo snapshot in memory when stored data is invalid (it does not overwrite storage, but the UI then shows demo data without telling the user their stored data failed validation) | Open; needs a visible recovery state. Candidate next code task (NSX-022) |
+| WC-07 | Review Center outside the seven NS-INT-001 workspaces | **Closed by owner decision 2026-11-27:** the architecture stays at seven workspaces; Review Center remains a documented supporting surface unless a formal architecture decision changes it |
+| WC-08 | No personal "completed" state | Decision made (2026-11-27); model specified in `PERSONAL-COMPLETED-STATE-SPECIFICATION.md`; implementation gated on the v2 migration (O-2) |
+| WC-09 | `loadAcademicSnapshot` returns a fresh demo snapshot in memory when stored data is invalid (it does not overwrite storage, but the UI then shows demo data without telling the user their stored data failed validation) | **Fixed** `148ae8d` (domain) and `4f1ca3c` (UI banner with download, retry and archive-first start-fresh); local domain tests only, Playwright journey written but not yet run |
 
 ## 10. Verification performed for this document
 
