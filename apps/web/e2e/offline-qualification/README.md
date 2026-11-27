@@ -18,3 +18,5 @@ Usage (esbuild, react, react-dom and playwright under `$TOOLS_NODE_MODULES`; `ap
     cd ../.. && node node_modules/playwright/cli.js test
 
 Retire this folder once `northstar-web-qualification.yml` runs green on the same commits.
+
+Also here: `run-domain-tests.sh` (domain tests under a vitest-compatible shim, not Vitest) and `typecheck.sh` (strict tsc with stubbed React/router/vitest declarations, not `tsc -b`).
