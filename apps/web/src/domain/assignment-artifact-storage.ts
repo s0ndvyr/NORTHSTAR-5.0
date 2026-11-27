@@ -56,6 +56,37 @@ export async function saveAssignmentArtifactFile(file: File): Promise<StoredArti
   return { id, fileName: record.fileName, mimeType: record.mimeType, sizeBytes: record.sizeBytes };
 }
 
+export interface StoredArtifactInfo extends StoredArtifactMetadata {
+  addedAt: string;
+}
+
+/** Lists what is stored (metadata only; file bytes are not read into memory). */
+export async function listAssignmentArtifactFiles(): Promise<StoredArtifactInfo[]> {
+  const database = await openDatabase();
+  try {
+    return await new Promise<StoredArtifactInfo[]>((resolve, reject) => {
+      const found: StoredArtifactInfo[] = [];
+      const request = database.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) { resolve(found); return; }
+        const value = cursor.value as Partial<StoredArtifact>;
+        found.push({
+          id: String(cursor.key),
+          fileName: typeof value.fileName === "string" ? value.fileName : "(unnamed file)",
+          mimeType: typeof value.mimeType === "string" ? value.mimeType : "application/octet-stream",
+          sizeBytes: typeof value.sizeBytes === "number" && Number.isFinite(value.sizeBytes) ? value.sizeBytes : 0,
+          addedAt: typeof value.addedAt === "string" ? value.addedAt : "",
+        });
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error ?? new Error("Could not list local files."));
+    });
+  } finally {
+    database.close();
+  }
+}
+
 export async function readAssignmentArtifactFile(id: string): Promise<StoredArtifact | null> {
   const database = await openDatabase();
   try {
