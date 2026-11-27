@@ -60,6 +60,10 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser workflow qualification
         run: npx playwright test
+      - name: Build with the opt-in Content-Security-Policy (NSX-025)
+        run: NORTHSTAR_CSP=enforce npm run build
+      - name: Browser qualification under the enforced policy (fails on any CSP violation)
+        run: npx playwright test
       - name: Upload browser qualification traces
         if: always()
         uses: actions/upload-artifact@v4
