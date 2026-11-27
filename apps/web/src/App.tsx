@@ -10,6 +10,7 @@ import { createSimulationAssistant, summarizeAcademicContext, type AssistanceAct
 import { deleteAssignmentArtifactFile, readAssignmentArtifactFile, saveAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 import { createUnconfiguredCanvasAdapter, type CanvasConnectionStatus } from "./domain/canvas-adapter";
 import { ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createCourse, updateCourse, createAcademicEvent, updateAcademicEvent, createGradeItem, createAssignment, createResource, createStudyCard, deleteAcademicEvent, deleteGradeItem, deleteAssignment, deleteResource, deleteStudyCard, loadAcademicSnapshotResult, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateResource, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AcademicEventInput, type CourseInput, type AssignmentInput, type GradeItemInput, type ResourceInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
+import { releaseArtifactBytes } from "./domain/artifact-audit";
 import { StorageHealthPanel } from "./StorageHealthPanel";
 import { StorageRecoveryBanner } from "./StorageRecoveryBanner";
 
@@ -588,11 +589,19 @@ export default function App() {
   const handleCourseUpdate = (id:string,input:CourseInput) => setSnapshot(current => updateCourse(current,id,input));
   const handleCreate = (input: AssignmentInput) => setSnapshot(current => createAssignment(current,input));
   const handleUpdate = (id: string, input: AssignmentInput) => setSnapshot(current => updateAssignment(current,id,input));
+  /** Frees attachment bytes only after the change that dropped them is saved and nothing persisted still owns them (NSX-029). */
+  const releaseBytes = async (ids:string[], doneMessage?:string) => {
+    const outcome=await releaseArtifactBytes(ids,deleteAssignmentArtifactFile);
+    if(outcome.failed.length)setArtifactMessage((doneMessage?doneMessage+" ":"")+"One or more local file bytes could not be cleared from IndexedDB; Settings can check for them later.");
+    else if(doneMessage)setArtifactMessage(doneMessage);
+  };
   const handleDelete = async (id: string) => {
-    const attached=(snapshot.artifacts??[]).filter(item=>item.assignmentId===id);
-    const cleanup=await Promise.allSettled(attached.map(item=>deleteAssignmentArtifactFile(item.id)));
-    setSnapshot(current=>deleteAssignment(current,id));
-    if(cleanup.some(result=>result.status==="rejected"))setArtifactMessage("Assignment deleted. One or more local file bytes could not be cleared from IndexedDB.");
+    const attached=(snapshot.artifacts??[]).filter(item=>item.assignmentId===id).map(item=>item.id);
+    const next=deleteAssignment(snapshot,id);
+    if(next===snapshot)return;
+    saveAcademicSnapshot(next);
+    setSnapshot(next);
+    await releaseBytes(attached);
   };
   const handleArtifactAttach = async (assignmentId:string,file:File) => {
     try{
@@ -620,11 +629,11 @@ export default function App() {
     }catch(error){setArtifactMessage(error instanceof Error?error.message:"The file could not be downloaded.");}
   };
   const handleArtifactDelete = async (id:string) => {
-    try{
-      await deleteAssignmentArtifactFile(id);
-      setSnapshot(current=>deleteAssignmentArtifact(current,id));
-      setArtifactMessage("Local attachment removed.");
-    }catch(error){setArtifactMessage(error instanceof Error?error.message:"The local file could not be removed.");}
+    const next=deleteAssignmentArtifact(snapshot,id);
+    if(next===snapshot){setArtifactMessage("The local file could not be removed.");return;}
+    saveAcademicSnapshot(next);
+    setSnapshot(next);
+    await releaseBytes([id],"Local attachment removed.");
   };
   const handleResourceCreate = (input: ResourceInput) => setSnapshot(current => createResource(current,input));
   const handleResourceUpdate = (id: string,input: ResourceInput) => setSnapshot(current => updateResource(current,id,input));
@@ -643,14 +652,15 @@ export default function App() {
   const handleImport = async (restored:AcademicSnapshot) => {
     // Save first: attachment bytes are only cleared once the restored workspace is safely stored.
     if(!saveAcademicSnapshot(restored,true)){setArtifactMessage("The backup could not be saved, so nothing was changed. Browser storage may be full or blocked, or unreadable saved data could not be archived first.");return;}
-    await Promise.allSettled((snapshot.artifacts??[]).map(item=>deleteAssignmentArtifactFile(item.id)));
-    setSnapshot(restored); setUnreadable(null); setRemoteUpdateAvailable(false); setArtifactMessage("Backup restored. Binary file attachments are not part of JSON backups.");
+    setSnapshot(restored); setUnreadable(null); setRemoteUpdateAvailable(false);
+    // Bytes still referenced by the restored workspace (a backup from this browser) or by recovery copies are kept.
+    await releaseBytes((snapshot.artifacts??[]).map(item=>item.id),"Backup restored. Binary file attachments are not part of JSON backups.");
   };
   const handleReset = async () => {
     const fresh=resetAcademicSnapshot();
     if(!fresh){setArtifactMessage("The workspace could not be reset because browser storage rejected the change. Nothing was changed.");return;}
-    await Promise.allSettled((snapshot.artifacts??[]).map(item=>deleteAssignmentArtifactFile(item.id)));
-    setSnapshot(fresh); setUnreadable(null); setConflicts(loadAcademicConflicts()); setRemoteUpdateAvailable(false); setArtifactMessage("Demo workspace reset.");
+    setSnapshot(fresh); setUnreadable(null); setConflicts(loadAcademicConflicts()); setRemoteUpdateAvailable(false);
+    await releaseBytes((snapshot.artifacts??[]).map(item=>item.id),"Demo workspace reset.");
   };
   const handleRecoveryDownload = () => {
     const raw=getUnreadableStoredData();

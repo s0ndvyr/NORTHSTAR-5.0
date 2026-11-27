@@ -474,3 +474,31 @@ test("when browser storage is full, start-fresh refuses to replace unreadable da
   await expect(page.getByText("Your saved academic data could not be loaded")).toBeHidden();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-recovery-v1"))[0].raw)).toBe(damaged);
 });
+
+test("removing an attachment while the workspace cannot be saved keeps the file bytes the saved workspace still lists", async ({ page }) => {
+  const assignmentId = await attachThroughAssignment(page, "unsaved-removal.txt", "still needed");
+  // Simulate storage refusing writes (full or blocked) from this point on.
+  await page.evaluate(() => { Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); }; });
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Remove unsaved-removal.txt" }).click();
+  await expect(page.locator(".artifact-row").filter({ hasText: "unsaved-removal.txt" })).toHaveCount(0);
+  await expect.poll(() => storedFileIds(page)).toHaveLength(1);
+
+  // After a reload the saved workspace still lists the attachment, and its bytes still download.
+  await page.reload();
+  await page.goto("/assignments/" + assignmentId);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download unsaved-removal.txt" }).click()]);
+  expect(await readFile(await download.path(), "utf8")).toBe("still needed");
+});
+
+test("resetting the workspace keeps attachment bytes that a preserved conflict copy still names", async ({ page }) => {
+  await attachThroughAssignment(page, "named-by-conflict.txt", "conflict bytes");
+  const [id] = await storedFileIds(page);
+  await page.evaluate(fileId => localStorage.setItem("northstar-5-academic-conflicts-v1", JSON.stringify([{ id: "c1", note: "keeps " + fileId }])), id);
+  await page.reload();
+  await openSettings(page);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: /Reset demo/ }).click();
+  await expect(page.getByText("Demo workspace reset.", { exact: false }).first()).toBeVisible();
+  expect(await storedFileIds(page)).toEqual([id]);
+});

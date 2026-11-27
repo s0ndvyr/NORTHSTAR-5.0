@@ -71,3 +71,45 @@ export async function auditStoredArtifacts(now: number = Date.now()): Promise<Ar
   }
   return { status: "ok", audit: auditArtifactFiles(stored, loaded.snapshot, protectedText, now) };
 }
+
+export interface ReleaseDecision {
+  release: string[];
+  keep: string[];
+}
+
+/**
+ * Pure rule for freeing attachment bytes after a delete, import or reset (NSX-029). A file's bytes may be released
+ * only when the workspace as persisted is trustworthy, does not reference the file, and no conflict or recovery copy
+ * names it. Anything uncertain is kept, so the worst outcome is an orphan the Settings check can find later.
+ */
+export function selectReleasableArtifactIds(candidateIds: string[], persisted: AcademicSnapshot | null, protectedText: string | null): ReleaseDecision {
+  if (persisted === null || protectedText === null) return { release: [], keep: [...candidateIds] };
+  const referenced = new Set((persisted.artifacts ?? []).map(item => item.id));
+  const decision: ReleaseDecision = { release: [], keep: [] };
+  for (const id of new Set(candidateIds)) (referenced.has(id) || protectedText.includes(id) ? decision.keep : decision.release).push(id);
+  return decision;
+}
+
+export interface ReleaseOutcome {
+  deleted: string[];
+  kept: string[];
+  failed: string[];
+}
+
+/** Call only after the change that dropped these references has been saved. Reads the persisted state itself. */
+export async function releaseArtifactBytes(candidateIds: string[], remove: (id: string) => Promise<void>): Promise<ReleaseOutcome> {
+  if (!candidateIds.length) return { deleted: [], kept: [], failed: [] };
+  const loaded = loadAcademicSnapshotResult();
+  let protectedText: string | null = null;
+  try {
+    protectedText = (window.localStorage.getItem(ACADEMIC_CONFLICTS_KEY) ?? "") + "\n" + (window.localStorage.getItem(ACADEMIC_RECOVERY_KEY) ?? "");
+  } catch {
+    protectedText = null;
+  }
+  const decision = selectReleasableArtifactIds(candidateIds, loaded.status === "loaded" ? loaded.snapshot : null, protectedText);
+  const outcome: ReleaseOutcome = { deleted: [], kept: decision.keep, failed: [] };
+  for (const id of decision.release) {
+    try { await remove(id); outcome.deleted.push(id); } catch { outcome.failed.push(id); }
+  }
+  return outcome;
+}
