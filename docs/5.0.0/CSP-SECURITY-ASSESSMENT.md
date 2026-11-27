@@ -1,7 +1,7 @@
 # NORTHSTAR 5.0 — Content-Security-Policy Assessment (apps/web)
 
 **Task:** NSX-025 (security review) · **Requirements:** NS-SEC-001/002 · **Date:** 2026-11-26
-**Status:** Assessment complete and policy specified. **Not implemented.** Nothing in `apps/web` was changed by this document, and the policy has **not** been run against a real build or browser (no installable dependencies in the authoring environment). Implementation is gated on CI/browser evidence below.
+**Status (updated 2026-11-27):** Policy implemented as **opt-in and build-only** (`345f8f6`): `src/domain/content-security-policy.ts` builder with safety audit, a Vite plugin active only with `NORTHSTAR_CSP=enforce`, `e2e/csp.pw.mjs`, and a CI step (`41618db`, not run). Default production output carries no policy. Local evidence: with the policy enforced, all 24 journeys pass against the offline qualification bundle, and a deliberately broken policy makes the CSP journey fail. The real framer-motion, lucide-react and react-router-dom were not exercised, so CI evidence is required before the default flips. Original status line: Assessment complete and policy specified. **Not implemented.** Nothing in `apps/web` was changed by this document, and the policy has **not** been run against a real build or browser (no installable dependencies in the authoring environment). Implementation is gated on CI/browser evidence below.
 
 ## 1. Finding
 
@@ -74,4 +74,4 @@ The owner asked that CSP work not wait for the hosting decision and that no poli
 5. **Service worker.** Bump `CACHE_NAME` in the same change as the policy so clients do not pin an older shell, and keep the offline-reload journey in the CSP job.
 6. **Failure containment.** Because injection is build-time and flag-gated, a bad policy can only affect a build that opted in; the app's source, dev server and default production output are unchanged until evidence exists.
 
-**Not done:** the plugin, the builder and the CI job. None can be verified here (Vite and Playwright browsers cannot run against a built app in this environment). They are the next CSP work package once CI is available; the design above is the specification for them.
+**Done 2026-11-27:** the plugin, the builder and the CI job (see status). **Previously recorded as not done:** the plugin, the builder and the CI job. None can be verified here (Vite and Playwright browsers cannot run against a built app in this environment). They are the next CSP work package once CI is available; the design above is the specification for them.

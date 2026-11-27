@@ -139,10 +139,13 @@ The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, G
 | WC-03 | Editable `course.progress` is only a fallback for courses with no assignments; the editor field misleads | Open; owner/design decision, NSX-008 |
 | WC-04 | No course deletion command; cascade undefined | Open; owner decision |
 | WC-05 | `GradeItem.status = "graded"` collides with provider "Graded" wording | Open; rename needs migration authorization |
-| WC-06 | Attachment metadata and bytes in separate stores, non-atomic | Open, NSX-029 |
+| WC-06 | Attachment metadata and bytes in separate stores, non-atomic | **Mitigated, not closed:** bytes are freed only after the persisted workspace no longer owns them (`4e833b7`) and drift is reported and cleanable in Settings (`7458063`, `6ececf1`). True cross-store atomicity and binary archive/restore remain approval-gated (NSX-029) |
 | WC-07 | Review Center outside the seven NS-INT-001 workspaces | **Closed by owner decision 2026-11-27:** the architecture stays at seven workspaces; Review Center remains a documented supporting surface unless a formal architecture decision changes it |
 | WC-08 | No personal "completed" state | Decision made (2026-11-27); model specified in `PERSONAL-COMPLETED-STATE-SPECIFICATION.md`; implementation gated on the v2 migration (O-2) |
-| WC-09 | `loadAcademicSnapshot` returns a fresh demo snapshot in memory when stored data is invalid (it does not overwrite storage, but the UI then shows demo data without telling the user their stored data failed validation) | **Fixed** `148ae8d` (domain) and `4f1ca3c` (UI banner with download, retry and archive-first start-fresh); local domain tests only, Playwright journey written but not yet run |
+| WC-09 | `loadAcademicSnapshot` returns a fresh demo snapshot in memory when stored data is invalid (it does not overwrite storage, but the UI then shows demo data without telling the user their stored data failed validation) | **Fixed** `148ae8d` (domain) and `4f1ca3c` (UI banner with download, retry and archive-first start-fresh); journey now passes in the real Playwright runner against the offline qualification bundle (PW-Q, not CI) |
+| WC-10 | Deep links and reloads on two-segment routes (`/assignments/:id`, `/courses/:id`, `/integrations/canvas`) rendered a blank page, online and offline, because of a relative Vite `base` | **Fixed** `eff63db`; journey 20 (PW-Q) |
+| WC-11 | Assignment and attachment deletes removed IndexedDB bytes before the metadata change was saved; import/reset deleted bytes that conflict or recovery copies name | **Fixed** `4e833b7`; journeys 22–23 (PW-Q) with negative controls |
+| WC-12 | Study Lab scheduling read `Date.now()` directly and was untestable | **Fixed** `b78e584` (injectable clock; invalid clock refused) |
 
 ## 10. Verification performed for this document
 

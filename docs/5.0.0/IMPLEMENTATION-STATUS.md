@@ -111,3 +111,13 @@ A static review found two new-app resource links directly bound stored URLs to h
 - Legacy mapping: added a source-to-target call-site and Worker route/method inventory for Canvas reads, assignment submission, file upload, Classic/New Quizzes, discussions, LTI/session-token handoff, PDF/document storage, StudentVUE, Gemini and release diagnostics. This remains static planning evidence; no live Worker/Canvas request or migration was performed.
 - Persistence mapping: expanded the repository inventory to 112 tracked files and documented new 5.0 localStorage/IndexedDB/CacheStorage plus legacy localStorage/sessionStorage/vault/document databases and native WKWebView boundary. Full dynamic writer/reader/expiry/deletion graph and attachment lifecycle remain open.
 - Security: threat model and 21-file static review documented; HTTPS-only resource URL validation passed run 45744506192. CSP/response headers, local data-at-rest policy, dynamic security testing and release sign-off remain open.
+
+## Work package 4 checkpoint — 2026-11-27
+
+Base `59501d9`. The new commits are listed in the execution plan §5. Status words follow the plan's vocabulary; nothing listed here is CI-qualified.
+
+- Implemented and locally browser-tested (PW-Q): deep-link/base-path fix; Settings recovery copies and attachment audit journeys; safe attachment byte release; real-quota recovery; opt-in build-only CSP with violation journey.
+- Implemented, SHIM-tested only: centralized v1 provider/closed rules; Study Lab clock injection; CSP builder audit.
+- Unchanged and still blocked: v1→v2 migration and personal `completed` (O-2); binary attachment archive/restore and cross-store transactions (scope approval); Canvas/AI providers (authorization); physical iPad (NSX-023).
+- Not run in this environment: Vitest, `tsc -b`, `vite build`, `npm audit`, bundle budget, CI.
+

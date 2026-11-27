@@ -53,7 +53,7 @@ AcademicAssignment {
 
 1. `academic.ts`: new types; `AcademicSnapshot.schemaVersion: 1 | 2` during transition.
 2. `isAcademicSnapshot`, `parseAcademicBackup`, `createAcademicBackup`: accept v1 and v2; export v2 with `version` bump only after a round-trip test.
-3. One shared selector `selectAssignmentLifecycle(assignment)` returning `{ provider, personal, isProviderComplete }`, replacing the eight scattered `status` checks.
+3. One shared selector `selectAssignmentLifecycle(assignment)` returning `{ provider, personal, isProviderComplete }`, replacing the eight scattered `status` checks. **Progress 2026-11-27 (`f05a41c`):** for v1, the scattered checks now go through `isProviderOwnedStatus`/`isAssignmentClosed` in `academic.ts`, so the v2 switch changes one place; the v2 selector exists unwired in `assignment-lifecycle.ts`.
 4. UI: show provider state and personal state as two labelled badges with provenance.
 5. Tests: v1 fixture → v2 → v1 identity for all demo and sample records; rejection tests retained; a backup exported before the change imports after it.
 

@@ -1,0 +1,69 @@
+# NORTHSTAR 5.0 — Requirement-to-Test and Evidence Map (NSX-016)
+
+**Date:** 2026-11-27 · **Source:** `apps/web/e2e/*.pw.mjs` and `apps/web/src/domain/*.test.ts` at the commit that adds this file.
+**Status:** Partial. It maps every automated test that exists today. It does not claim that every requirement has a test. Requirements with no row below have **no automated evidence**.
+
+## Evidence classes (strongest first)
+
+| Class | Meaning | Qualifies a requirement? |
+|---|---|---|
+| **CI** | GitHub Actions `northstar-web-qualification.yml` on the exact commit: `npm ci`, `tsc -b`, `npm audit`, Vitest, `vite build`, Playwright | Yes, for automated scope |
+| **PW-Q** | Real Playwright Test runner and real Chromium running the repository's journeys against the **offline qualification bundle** (`e2e/offline-qualification/`): real `src/`, `public/sw.js` and `index.html`; esbuild instead of Vite; stand-ins for react-router-dom, framer-motion and lucide-react; static server instead of `vite preview` | No. Strong corroboration only |
+| **SHIM** | Domain tests under the vitest-compatible shim (`run-domain-tests.sh`) | No. Corroboration only |
+| **HARNESS** | Interim Chromium harness (`e2e/real-browser-harness/`) | No. Service-worker update and cache bound only |
+| **STATIC** | Source review, typecheck with stubbed declarations (`typecheck.sh`) | No |
+| **DEVICE** | Physical iPad Safari | Required for NS-UX-002/NS-QUAL-002; none yet (NSX-023 blocked) |
+
+Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 45744014664) and `d6622c8d` (run 45744506192). **No commit after `71dced0` has CI evidence.**
+
+## Browser journeys (24) — latest local result: 24/24 PW-Q, twice without the CSP and once with `NORTHSTAR_CSP=enforce`
+
+| # | Journey | Requirements | Task | Failure case covered | Negative control |
+|---|---|---|---|---|---|
+| 1 | Dashboard, skip link, command palette, navigation | NS-ACAD-001, NS-UX-003 | NSX-021 | Focus return after Escape | — |
+| 2 | Create assignment, personal status, reload | NS-ACAD-002, NS-STATE-001, NS-DATA-008 | NSX-030 | Persistence across reload | — |
+| 3 | Calendar create and edit | NS-ACAD-003 | NSX-014 | — | — |
+| 4 | Course create and hub | NS-ACAD-003, NS-INT-001 | NSX-014 | — | — |
+| 5 | Course-linked resource | NS-ACAD-003 | NSX-014 | — | — |
+| 6 | Explicit grade not inferred from status | NS-ACAD-003, NS-DATA-002 | NSX-014 | Status ≠ grade | — |
+| 7 | Writing draft and structural review | NS-ACAD-003 | NSX-014 | — | — |
+| 8 | Self-guided flashcards, no timed tests | NS-SCOPE-001, NS-ACAD-003 | NSX-020 | Quiz engine absent | — |
+| 9 | Theme persists | NS-UX-001 | NSX-021 | — | — |
+| 10 | AI and Canvas shown as unconnected | NS-AI-001, NS-CAN-001, NS-SCOPE-001 | NSX-020 | No false "connected" claim | — |
+| 11 | iPad Pro portrait viewport | NS-UX-002 (emulated only) | NSX-021 | — | — |
+| 12 | Cached shell after network loss | NS-CAI-006, NS-OFF-002 | NSX-022 | Offline reload | — |
+| 13 | Concurrent edits preserved until bundle acknowledged | NS-CAI-005, NS-CAI-007 | NSX-022/029 | Two tabs, same revision | — |
+| 14 | Unreadable data reported, never replaced silently | NS-DATA-005, NS-DATA-003 | NSX-022 (WC-09) | Malformed JSON; retry; download exact bytes; archive-first start-fresh | — |
+| 15 | Settings archived copies: list, download exact, decline, remove | NS-DATA-005 | NSX-022 | Declined confirmation keeps copy; survives reload | — |
+| 16 | Interrupted attach leaves orphan; removed only after confirmation | NS-DATA-007 | NSX-029 | Crash between bytes and metadata | — |
+| 17 | Cleanup spares recent, conflict-named and later-linked files | NS-DATA-007, NS-CAI-005 | NSX-029 | Race: other tab links after check | Deleting from stale list fails it |
+| 18 | Check blocked while data unreadable | NS-DATA-005/007 | NSX-029 | Untrustworthy persisted state | — |
+| 19 | Removing an attachment removes its bytes | NS-DATA-007 | NSX-029 | — | — |
+| 20 | Deep links open and reload, online and offline | NS-ARCH-001, NS-CAI-006 | NSX-022 | Two-segment routes; offline deep link | Fails with previous `base: "./"` |
+| 21 | Full storage: start-fresh refuses, then succeeds | NS-DATA-005 | NSX-022 | Real `QuotaExceededError` | — |
+| 22 | Attachment removal while save fails keeps bytes | NS-DATA-007, NS-CAI-007 | NSX-029 | Storage refuses writes | Fails on previous App.tsx |
+| 23 | Reset keeps bytes a conflict copy names | NS-DATA-007, NS-CAI-005 | NSX-029 | Reset with preserved conflict | Fails on previous App.tsx |
+| 24 | Enforced CSP: no violations on any workspace or core action | NS-SEC-001 | NSX-025 | Inline style props, downloads, attachments, offline | `style-src 'none'` makes it fail |
+
+## Domain tests (12 files, 122 cases under the shim)
+
+| File | Cases | Requirements | Task |
+|---|---|---|---|
+| `academic-repository.test.ts` | 48 | NS-DATA-001/003, NS-STATE-001, NS-ACAD-002/003, NS-DATA-008 | NSX-014/030 |
+| `academic-recovery.test.ts` | 18 | NS-DATA-005, NS-CAI-005/007 | NSX-022 |
+| `artifact-audit.test.ts` | 6 | NS-DATA-007 | NSX-029 |
+| `artifact-release.test.ts` | 6 | NS-DATA-007 | NSX-029 |
+| `assignment-lifecycle.test.ts` | 10 | NS-DATA-008 (v2, unwired) | NSX-030 |
+| `assignment-lifecycle-v1.test.ts` | 2 | NS-DATA-008 | NSX-030 |
+| `migration-procedure.test.ts` | 10 | NS-DATA-003/005 (unwired) | NSX-030 |
+| `study-schedule.test.ts` | 3 | NS-ACAD-003 | NSX-014 |
+| `content-security-policy.test.ts` | 4 | NS-SEC-001 | NSX-025 |
+| `external-links.test.ts` | 2 | NS-SEC-001 | NSX-025 |
+| `ai-assistance.test.ts` | 2 | NS-AI-001 | — |
+| `canvas-adapter.test.ts` | 2 | NS-CAN-001, NS-SCOPE-001 | — |
+
+## Requirements with no automated evidence (non-exhaustive, highest priority first)
+
+NS-UX-002 and NS-QUAL-002 (device), NS-CAN-002/003/004/011 (no provider), NS-AI-002/003 (no provider), NS-CAI-002/003/008/009, NS-SEC-002/003, NS-REL-001, NS-MIG-001..005 (legacy runtime not exercised).
+
+**Reconciliation finding (NSX-017):** `NS-SCOPE-001` is cited in 16 documents (including the plan, NSX-020 and the verification blueprint) but has no row in the `REQUIREMENTS-TRACEABILITY.md` catalogue. Its source is the owner's no-LMS-replacement clarification. Adding the row is left to the NSX-017 reconciliation and has not been done here.

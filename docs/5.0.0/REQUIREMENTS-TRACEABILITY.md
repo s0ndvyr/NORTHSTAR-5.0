@@ -135,7 +135,7 @@ The following is a progress annotation, not an acceptance update. Existing requi
 
 | Requirement | Current implementation evidence | Remaining acceptance evidence |
 |---|---|---|
-| NS-DATA-005 (recovery) / NSX-022 | WC-09: unreadable stored data is reported with a reason, never replaced silently, archived byte-for-byte before any forced replace, and shown to the student through a recovery banner (`148ae8d`, `4f1ca3c`; guide `UNREADABLE-DATA-RECOVERY.md`). 18 domain tests plus mutation checks (local shim only) | CI on real Vitest; app Playwright journeys; Safari/iPad. Done locally: Settings recovery listing, orphan audit/cleanup, service-worker bound/update/offline (real Chromium harness, `5c4a96d`) |
+| NS-DATA-005 (recovery) / NSX-022 | WC-09: unreadable stored data is reported with a reason, never replaced silently, archived byte-for-byte before any forced replace, and shown to the student through a recovery banner (`148ae8d`, `4f1ca3c`; guide `UNREADABLE-DATA-RECOVERY.md`). 18 domain tests plus mutation checks (local shim only) | CI on real Vitest/Playwright; Safari/iPad. Done locally: the app's own Playwright journeys 14–23 pass with the real runner against the offline qualification bundle (PW-Q, not CI): recovery copies, quota, deep links offline, orphan audit/cleanup, safe byte release (`0f04f8f`, `eff63db`, `4e833b7`); service-worker update/bound HARNESS-only |
 | NS-DATA-008 (completed state) | `PERSONAL-COMPLETED-STATE-SPECIFICATION.md`; unwired model and selector with 10 tests (`3d2f4c0`, shim only) | Owner authorization O-2; v2 persistence; per-consumer UI tests (CS-4/CS-5) |
 | NS-DATA-005 (migration) | `V1-TO-V2-MIGRATION-SPECIFICATION.md` with backup, compatibility, rollback and 15-item test plan; four items already passing locally | O-2 authorization; app wiring; T-M5 (load), T-M10, T-M12, T-M14 remain; T-M6..T-M9, T-M13, T-M15 pass for the unwired procedure (shim) |
 | NS-INT-001 / NS-INT-002 / NS-INT-003 | `WORKSPACE-INTEGRATION-CONTRACTS.md` (`5a17830`) specifies entities, ownership, commands, invariants, projections, offline/conflict behavior and existing test evidence for Assignments, Courses, Calendar, Gradebook, Resources, Study Lab and AI Workspace from the source. Two contract defects fixed with regression tests (`36e0ffa`, `8ce8fe8`) | Owner acceptance; typed event contracts (NSX-010); resolution of open defects WC-03 to WC-09; CI on the new commits |
@@ -368,3 +368,18 @@ These are not part of the new `apps/web/` target scope. The new app's Canvas ada
 The implementation-history entries above are historical evidence and may describe earlier local quiz/submission or adapter designs. They do not authorize those capabilities in the target 5.0 product. NS-SCOPE-001 supersedes them for current acceptance. The new app now uses a non-assessment Study Lab, no turn-in UI, a read-only/unconfigured Canvas adapter and a personal-status updater that excludes Submitted/Graded. Legacy Worker and root-app capabilities remain separately inventoried under NS-CAN-012 and NSX-028.
 
 NS-CAI-001–010 remain derived from the five approved CAI decisions. Their planning interpretations and verification methods are preserved; the detailed schema, provider mapping, read-only sync contract, current API Policy gate and outstanding work are recorded in the CAI planning document and execution plan. No requirement is marked implemented merely because a specification exists.
+
+## Work package 4 evidence updates (2026-11-27)
+
+No requirement is marked complete. Evidence classes are defined in `TEST-EVIDENCE-MAP.md`.
+
+| Requirement | New evidence | Still required |
+|---|---|---|
+| NS-DATA-007 | Safe byte release and confirmed cleanup; journeys 16–19, 22–23 (PW-Q); 12 SHIM tests | CI; binary archive/restore (approval-gated); cross-store atomicity |
+| NS-DATA-005 | Real `QuotaExceededError` journey 21; archived copies journey 15 (PW-Q) | CI; device storage eviction behavior |
+| NS-ARCH-001 | Deep-link defect fixed (`eff63db`); journey 20 (PW-Q) | CI with real Vite output |
+| NS-DATA-008 | v1 rules centralized (`f05a41c`); 2 SHIM tests | O-2; v2 schema; CI |
+| NS-SEC-001 | Opt-in CSP with violation journey 24 and negative control (PW-Q); 4 SHIM tests | CI with real libraries; default-on decision; response headers (host) |
+| NS-QUAL-003/004 | `TEST-EVIDENCE-MAP.md` | Failure matrix for unevidenced requirements |
+| NS-SCOPE-001 | Finding only: cited in 16 documents, no catalogue row | NSX-017 reconciliation |
+
