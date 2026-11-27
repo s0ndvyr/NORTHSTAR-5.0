@@ -698,7 +698,8 @@ export function deleteStudyCard(snapshot: AcademicSnapshot, id: string): Academi
   return { ...snapshot, revision: snapshot.revision + 1, studyCards: cards.filter(card => card.id !== id) };
 }
 
-export function rateStudyCard(snapshot: AcademicSnapshot, id: string, rating: StudyRating): AcademicSnapshot {
+/** `now` is injectable so review scheduling is deterministic under test; callers in the app use the real clock. */
+export function rateStudyCard(snapshot: AcademicSnapshot, id: string, rating: StudyRating, now: Date = new Date()): AcademicSnapshot {
   const cards = snapshot.studyCards ?? [];
   const current = cards.find(card => card.id === id);
   if (!current || !["again", "hard", "good", "easy"].includes(rating)) return snapshot;
@@ -709,7 +710,7 @@ export function rateStudyCard(snapshot: AcademicSnapshot, id: string, rating: St
   else if (rating === "hard") { interval = Math.max(1, Math.round(Math.max(1, interval) * 1.2)); repetitions += 1; ease = Math.max(1.3, ease - 0.15); }
   else if (rating === "good") { interval = repetitions === 0 ? 1 : repetitions === 1 ? 3 : Math.max(1, Math.round(interval * ease)); repetitions += 1; }
   else { interval = repetitions === 0 ? 3 : repetitions === 1 ? 5 : Math.max(1, Math.round(interval * (ease + 0.3))); repetitions += 1; ease += 0.15; }
-  const now = new Date();
+  if (!Number.isFinite(now.getTime())) return snapshot;
   const nextReviewAt = new Date(now.getTime() + interval * 86400000).toISOString();
   const updated = { ...current, intervalDays: interval, easeFactor: ease, repetitions, nextReviewAt, updatedAt: now.toISOString() };
   return { ...snapshot, revision: snapshot.revision + 1, studyCards: cards.map(card => card.id === id ? updated : card) };
