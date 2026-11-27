@@ -1,3 +1,3 @@
 import { createRoot } from "react-dom/client";
-import { StorageHealthPanel } from "/home/claude/repo/ns/apps/web/src/StorageHealthPanel";
+import { StorageHealthPanel } from "../../src/StorageHealthPanel";
 createRoot(document.getElementById("root")!).render(<StorageHealthPanel />);
