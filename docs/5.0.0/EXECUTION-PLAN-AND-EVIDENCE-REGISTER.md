@@ -2,7 +2,7 @@
 
 **Control document:** Execution plan for the existing NORTHSTAR 5.0.0 project  
 **Status:** Active; baseline verified, scope reconciliation and evidence work in progress  
-**Plan revision:** 1.2 — 2026-11-26  
+**Plan revision:** 1.3 — 2026-11-27  
 **Execution branch:** `northstar-5.0.0-development`  
 **Planning baseline branch:** `northstar-5.0.0-phase-0-setup`  
 **Phase 0:** Formally closed; this document does not reopen it  
@@ -94,7 +94,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 | NSX-019 | Prepare Cross-Application Intelligence design acceptance package | NS-GOV-001/004; CAI planning sign-off criteria | NSX-007 through NSX-018 | **Blocked pending evidence closure and owner review** |
 | NSX-020 | Align the new app implementation with the no-LMS-replacement scope | NS-SCOPE-001; current owner clarification | NSX-003 | **Complete — new-app scope correction passed full CI/browser qualification; legacy runtime remains separate under NSX-028** |
 | NSX-021 | Complete workspace accessibility qualification | NS-UX-003; NS-QUAL-001/002/004 | Current app implementation | **Partial; manual qualification open** |
-| NSX-022 | Complete offline/recovery and concurrent-edit edge-case qualification | NS-DATA-003/005; NS-STATE-001; NS-CAI-005/006/007/010; NS-QUAL-004 | NSX-005, NSX-012, NSX-016 | **In progress — deterministic seed and explicit conflict-export acknowledgement passed all 13 browser journeys; broader storage failure/recovery matrix remains** |
+| NSX-022 | Complete offline/recovery and concurrent-edit edge-case qualification | NS-DATA-003/005; NS-STATE-001; NS-CAI-005/006/007/010; NS-QUAL-004 | NSX-005, NSX-012, NSX-016 | **In progress — deterministic seed and explicit conflict-export acknowledgement passed all 13 browser journeys; domain-level storage failure/recovery matrix and unreadable-data recovery (WC-09) implemented 2026-11-27 with local tests; browser journey, offline/service-worker cases and attachment bytes lifecycle remain; no CI run on the new commits** |
 | NSX-023 | Complete physical iPad Safari/PWA acceptance | NS-UX-002; NS-QUAL-002 | NSX-021, NSX-022 | **Blocked — physical device/session required** |
 | NSX-024 | Complete capability parity and legacy preservation reconciliation | NS-MIG-001/002/003/005; Phase 0 preservation rule | NSX-004, NSX-005, NSX-015 | **Partial; no legacy deletion authorized** |
 | NSX-025 | Complete security, privacy and release-readiness review | NS-SEC-001/002/003; NS-REL-001; NS-QUAL-004 | NSX-006, NSX-012, NSX-013, NSX-016, NSX-018 | **Partial — threat model and static source review documented; HTTPS URL validation passed CI/browser qualification; CSP, dynamic security testing and release controls remain** |
@@ -332,6 +332,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 - **Verification:** Automated browser tests and documented manual tests.
 - **Dependencies:** NSX-005, NSX-012, NSX-016.
 - **Status:** Partial — deterministic initial seeding, cross-tab conflict preservation and explicit conflict-export acknowledgement passed all 13 Playwright journeys in run 45744014664; storage quota/corruption/interrupted-write and full attachment recovery matrix remain.
+- **Update 2026-11-27:** WC-09 fixed (`148ae8d` logic, `4f1ca3c` UI, journey written not run). 18 domain tests cover damaged/truncated/wrong-structure/future-version data, loaded/seeded/storage-unavailable, interrupted writes, quota, restart, two-tab conflict and corrupted conflict/recovery stores; mutation checks confirm the tests bite. Also fixed: forced reset/restore could overwrite unreadable data; reset/import deleted attachment bytes before confirming the new save and ignored save failures; conflict clearing silently dropped unreadable entries. **Still open:** service-worker update and offline-reload cases (browser only), reload-during-save timing, corrupt-backup import matrix, attachment-bytes/metadata consistency and orphan cleanup (needs IndexedDB, not testable here), recovery-store listing in Settings.
 
 #### NSX-023 — Physical iPad Safari qualification
 - **Work:** Test supported iPadOS/Safari on actual hardware: portrait/landscape, split view/resizing, touch target sizing, hardware/on-screen keyboard, file import/export, install/update, storage pressure, offline and recovery.
@@ -394,8 +395,15 @@ No live provider work, migration, legacy deletion or production deployment is in
 | `6bc5aa2` | NSX-025 | CSP assessment and recommended policy | Static analysis only; **no browser test** |
 | `8ce8fe8` | NSX-014 | Assignment course change keeps linked events/grade items valid (previously made the snapshot invalid so later saves failed) | New test fails on old code, passes on new; shim 63/63; strict tsc 0 errors |
 | `5a17830` | NSX-014/030 | Seven workspace contracts; status-ownership analysis | Documentation only |
+| `59c8348` | NSX-001/014 | Plan revision 1.2 and traceability | Documentation only |
+| `148ae8d` | NSX-022/029 | WC-09 domain: load status with reason, unreadable data never overwritten, recovery archive, forced-save guard, conflict-store preservation; 18 tests | Shim 81/81; mutation checks; strict tsc incl. tests 0 errors (stubbed vitest types) |
+| `4f1ca3c` | NSX-022/029 | WC-09 UI: recovery banner, safe import/reset ordering, Playwright journey | esbuild syntax OK; banner rendered with react-dom/server; **journey not run**; real tsc/build **not run** |
+| `a1e1730` | NSX-029 | Attachments refused while data unreadable or unsaved; orphan bytes removed when link rejected | esbuild OK only; no automated test |
+| `7d96a1d` | NSX-022 | Removed an unused local that would fail `noUnusedLocals` | tsc with repo strictness flags 0 errors |
+| `3d2f4c0` | NSX-030 | Unwired, tested v1/v2 lifecycle conversion and selector | Shim 91/91; strict tsc 0 errors |
+| `15c043a` | NSX-030/012/025 | Completed-state and v1→v2 migration specifications; CSP dev-safe rollout design; owner decisions recorded | Documentation only |
 
-Not run in this environment: real Vitest, `tsc -b` for `App.tsx`, Vite build, `npm audit`, Playwright (no installable dependencies). The "shim" is a local vitest-compatible runner outside the repository and is corroboration only; GitHub Actions on these commits is the qualifying evidence and has not run.
+Local totals on the final tree: domain tests 91/91 through the shim; strict tsc over all domain files and tests (stubbed vitest types) 0 errors. Not run in this environment: real Vitest, `tsc -b` for `App.tsx`, Vite build, `npm audit`, Playwright (no installable dependencies). The "shim" is a local vitest-compatible runner outside the repository and is corroboration only; GitHub Actions on these commits is the qualifying evidence and has not run.
 
 
 The development status board records the following as implemented locally: React 19/TypeScript/Vite foundation; versioned local academic snapshot; dashboard; assignment CRUD/tracking; course create/edit and hubs; calendar events; gradebook records; resources; Study Lab flashcards/spaced repetition; Review Center local drafts/heuristic feedback; simulated AI; unconfigured Canvas adapter; Midnight/Light themes; reduced motion; PWA shell; local backup/recovery. These are implementation claims from the board and source, not blanket acceptance.

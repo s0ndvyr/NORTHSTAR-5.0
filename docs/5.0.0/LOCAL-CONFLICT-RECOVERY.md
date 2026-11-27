@@ -12,7 +12,7 @@ NORTHSTAR compares snapshot revisions and content. When it detects a competing w
 - The other tab's local snapshot is preserved separately.
 - Further automatic writes are held while unresolved conflict copies exist.
 - The conflict bundle contains both the local and saved snapshots for every unresolved conflict.
-- After the bundle download begins, NORTHSTAR clears the exported conflict records and reloads the primary saved workspace.
+- After the bundle download begins, a second button lets you confirm that you saved the bundle. Only after that confirmation (and a browser prompt) does NORTHSTAR clear the conflict records and reload the primary saved workspace. Conflict entries that this version of NORTHSTAR cannot read are kept rather than cleared.
 
 ## If you need the other version
 
