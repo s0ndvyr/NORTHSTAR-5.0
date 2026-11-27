@@ -3,7 +3,7 @@
 **Authority:** This is the single authoritative register for Phase 5.0.0 completion (owner governance change, 2026-11-27). Task detail stays in `EXECUTION-PLAN-AND-EVIDENCE-REGISTER.md` (NSX-xxx). Requirement wording stays in `REQUIREMENTS-TRACEABILITY.md`. Test-level evidence stays in `TEST-EVIDENCE-MAP.md`. Where those documents disagree with this register on Phase 5.0.0 status, this register is current and the others are corrected to match.
 
 **Baseline verified 2026-11-27:**
-- Branch `northstar-5.0.0-development`, HEAD at register creation `808be0a` (on top of the supplied `433e7d8`: tree `82889df`, 31 commits over `71dced0`).
+- Branch `northstar-5.0.0-development`, HEAD at register creation `808be0a`; updated through the commit that adds this revision (on top of the supplied `433e7d8`: tree `82889df`, 31 commits over `71dced0`).
 - The supplied history, bundle and tree hash were re-checked against the repository before any change.
 
 **Phase state: OPEN.** The completion gate (§6) is not satisfied. No requirement below is called *Verified* on the strength of local runs.
@@ -90,9 +90,9 @@ Abbreviations:
 | NS-ARCH-001 | React+TS+Vite iPad-first PWA | Phase 0 Q4 A; transition authorization | Impl/unverif. | — | `src/`, `public/sw.js`, `vite.config.ts`, manifest. SW precaches the shell and entry assets | Clean install, typecheck, build, journeys, offline shell, deep links | PW-Q J12, J20, J25, J26 (WP5 fixes: `eff63db` deep links, `b62943c` offline after update); CI last on `d6622c8d` (older code) | ENV-1 (real Vite output) | Not accepted |
 | NS-ARCH-002 | Workspace/domain boundaries | Phase 0 Q4 A | Impl/unverif. | ARCH-001 | `scripts/check-architecture.mjs` enforces a framework-free domain, persistence owners, scope and sinks | Dependency-boundary test | NODE pass; 5 negative controls fail as expected (`f2b2eb5`) | ENV-1 (CI step added, not run) | Not accepted |
 | NS-ARCH-003 | Integrated architecture spec governs | CAI decisions | In progress | NSX-019 | `docs/5.0.0/INTEGRATED-CROSS-APPLICATION-DATA-ARCHITECTURE.md` (draft) | Final spec review | DOC | D-5 | Not accepted |
-| NS-ARCH-004 | Toolchain choices documented with rationale (ADR) | EFP-DEC-23 | Not started | ENG-001 | — | ADR present and reviewed | None | Unblocked (queue U-2) | — |
+| NS-ARCH-004 | Toolchain choices documented with rationale (ADR) | EFP-DEC-23 | **Blocked by owner decision** (review) | ENG-001 | `docs/5.0.0/ADR-0001-WEB-TOOLCHAIN.md` (`5993af1`) | ADR present and reviewed | DOC: ADR with locked versions, rationale, alternatives | Owner review of the ADR | Not accepted |
 | NS-ARCH-005 | App isolated in `apps/web/` with defined boundaries | EFP-DEC-22 | In progress | — | `apps/web/`; legacy untouched | Isolation, dependency, hosting and native boundaries | REPO (isolation) | D-4 (hosting part) | Not accepted |
-| NS-ENG-001 | React/TS/Vite/npm, lockfile, strict CI | EFP-DEC-23 | Impl/unverif. | — | `package.json`, `package-lock.json`, `tsconfig.json`, workflow | Reproducible install, typecheck, build | REPO; STATIC stubbed typecheck 0 errors | ENV-1; ADR via U-2 | Not accepted |
+| NS-ENG-001 | React/TS/Vite/npm, lockfile, strict CI | EFP-DEC-23 | Impl/unverif. | — | `package.json`, `package-lock.json`, `tsconfig.json`, workflow; ADR-0001 | Reproducible install, typecheck, build | REPO; STATIC stubbed typecheck 0 errors | ENV-1 | Not accepted |
 | NS-QUAL-001 | Automated build, type, unit, regression gates | Module 2 | Impl/unverif. | ENG-001 | `.github/workflows/northstar-web-qualification.yml`: typecheck, architecture, audit, tests, build, Playwright, Playwright with CSP | Green CI on HEAD | None on HEAD | ENV-1 | Not accepted |
 | NS-QUAL-003 | Requirement-linked verification blueprint, including failure cases | DAP-DEC-05 | In progress | QUAL-004 | `docs/5.0.0/DATA-ARCHITECTURE-VERIFICATION-BLUEPRINT.md`, `TEST-EVIDENCE-MAP.md` | Every in-scope requirement has a mapped failure case | DOC (34 journeys and 12 test files mapped) | Failure matrix for unevidenced requirements (queue U-4) | — |
 | NS-QUAL-004 | Quality strategy across all test layers | Module 2 | In progress | — | As above, plus `e2e/accessibility.pw.mjs` | Strategy covers every layer, with evidence per layer | DOC; PW-Q accessibility, security, offline layers | Performance layer not exercised (needs real build, ENV-1); device layer ENV-2 | — |
@@ -101,15 +101,15 @@ Abbreviations:
 | NS-DATA-003 | Versioned migration, backup, restore, recovery | DAP-DEC-02 | Impl/unverif. (backup, restore, recovery); **Blocked by owner decision** (migration) | DATA-001 | Backup envelope; WC-09 recovery; unwired `migration-procedure.ts` | Round-trip, recovery and migration tests | SHIM recovery 18, migration 10; PW-Q J14, J15, J21 | O-2; ENV-1 | Not accepted |
 | NS-DATA-004 | Field-level entity catalogue | DAP-DEC-01 | In progress | NSX-008 | `docs/5.0.0/CANONICAL-ACADEMIC-DATA-MODEL.md` | Catalogue mapped to the implemented types | DOC | Implementation mapping open (queue U-9) | — |
 | NS-DATA-005 | Cache, quota, retention, backup, recovery policy | DAP-DEC-03 | Impl/unverif. (local) | DATA-003 | Bounded SW cache; quota-safe recovery; Settings recovery copies | Quota, eviction and restore tests | PW-Q J21 (real `QuotaExceededError`), J15, J26 | ENV-1; ENV-2 (Safari eviction); O-NSX029 (attachment archive) | Not accepted |
-| NS-DATA-006 | Every persistence lifecycle traced to its call sites | EFP-DEC-17 | In progress | MIG-004 | Inventory corrected: the recovery key was missing; the check now enforces owners and names | Per-key reader/writer/delete/expiry table matches source | NODE guard; DOC inventory | Per-call-site lifecycle table (queue U-6) | — |
+| NS-DATA-006 | Every persistence lifecycle traced to its call sites | EFP-DEC-17 | Impl/unverif. (5.0 app) | MIG-004 | Call-site lifecycle table in the inventory (`20ad829`); the check fails if a storage-touching function is missing | Per-key reader/writer/delete/expiry table matches source | NODE (negative control fails as expected) | ENV-1 (CI); legacy lifecycle is NS-MIG work | Not accepted |
 | NS-DATA-007 | Attachment bytes and metadata lifecycle | NSX-029 | Impl/unverif. (audit, cleanup, safe release); **Blocked by owner decision** (archive/restore) | DATA-005 | `artifact-audit.ts`, `StorageHealthPanel.tsx`, `releaseArtifactBytes` | Orphan, race and ownership tests | SHIM 12; PW-Q J16–J19, J22, J23 with negative controls | O-NSX029; ENV-1 | Not accepted |
 | NS-DATA-008 | Personal versus provider-owned status | Owner O-1 (2026-11-27) | Impl/unverif. (v1 guards); **Blocked by owner decision** (schema split and `completed`) | DATA-002 | `isProviderOwnedStatus`/`isAssignmentClosed`; unwired v2 | Local commands cannot change provider state; v2 round-trip | SHIM 14; PW-Q J2 | O-2; ENV-1 | Not accepted |
 | NS-STATE-001 | Centralized state, persistence, autosave, drafts | Module 2 | Impl/unverif. | DATA-001 | `App.tsx` snapshot state; revisioned saves; conflicts | Persistence and conflict tests | SHIM; PW-Q J2, J7, J13 | ENV-1 | Not accepted |
 | NS-UX-001 | Unified authoritative design system | Phase 0 Q4 A | In progress | ARCH-001 | `styles.css`, `workspaces.css`. WP5 filled Light-theme gaps (`d243477`) | Token-based system and component inventory | PW-Q visual-contrast journeys J27, J28 | **Colors are hard-coded per rule, with no shared token layer**; component inventory open (queue U-7) | — |
 | NS-UX-002 | iPad-first touch, orientation, layouts | Phase 0 Q4 A | Impl/unverif. (emulated layouts, 5.0.0 part); **Blocked by environment** (device) | UX-001 | Responsive CSS; 24 px target floor (`808be0a`) | Stage 1/3 gates: iPad layout checks; physical acceptance belongs to 5.0.6 | PW-Q J11, J30–J33 (320 px, iPad mini, iPad Pro portrait and landscape) | ENV-2 | Not accepted |
-| NS-UX-003 | Reduced motion and accessible interaction | Module 2 | Impl/unverif. (automatable part); **Blocked by environment** (manual AT review) | UX-001 | Skip link, focus styles, contrast fixes, targets | Names, contrast, keyboard, reflow, reduced motion; screen reader | PW-Q J1, J27–J34 | ENV-3 | Not accepted |
+| NS-UX-003 | Reduced motion and accessible interaction | Module 2 | Impl/unverif. (automatable part); **Blocked by environment** (manual AT review) | UX-001 | Skip link, focus styles, contrast fixes, targets, `MotionConfig reducedMotion="user"` (`c26915e`) | Names, contrast, keyboard, reflow, reduced motion; screen reader | PW-Q J1, J27–J34 | ENV-3. **F-2:** real framer-motion under reduced motion is unverified (the stand-in never animates); needs ENV-1 | Not accepted |
 | NS-CAI-001 | One canonical data layer with projections | CAI-DEC-01 | Impl/unverif. | DATA-001 | A single snapshot that every workspace projects from | Cross-workspace consistency | PW-Q J3–J7 | ENV-1 | Not accepted |
-| NS-CAI-002 | Typed, versioned, idempotent internal events | CAI-DEC-02 | **Not started** (implementation) | NSX-010 contract | Today: same-tab state; cross-tab `storage` event that triggers a reload prompt | Event schema, ordering and idempotency tests | DOC (NSX-010 partial) | Unblocked: complete the NSX-010 contract, then implement (queue U-1) | — |
+| NS-CAI-002 | Typed, versioned, idempotent internal events | CAI-DEC-02 | Impl/unverif. | Contract section 4 | `src/domain/academic-events.ts`; App publishes on BroadcastChannel after a confirmed save; safe adoption or Reload-latest fallback (`5a7e3cc`) | Envelope, duplicate, stale, ordering tests; cross-tab journey | SHIM 5; PW-Q J35–J37; negative control (previous App fails J35); race found and fixed | ENV-1. Provider event sources belong to 5.0.1 | Not accepted |
 | NS-CAI-004 | Field-level authority and durable provenance | CAI-DEC-03 | In progress | DATA-002 | As NS-DATA-002 | As NS-DATA-002 | As NS-DATA-002 | F-1 / D-3 | — |
 | NS-CAI-005 | Conflict preservation; no silent last-write-wins | CAI-DEC-04 | Impl/unverif. (local) | STATE-001 | `preserveSnapshotConflict`, conflict banner and bundle | Two-tab and ownership tests | PW-Q J13, J17, J23; SHIM | Provider conflicts belong to 5.0.1; ENV-1 | Not accepted |
 | NS-CAI-007 | Durable local writes and safe local recovery | CAI-DEC-05 | Impl/unverif. (local) | STATE-001 | Synchronous persisted saves; WC-09; archive-first | Interruption, quota and recovery tests | PW-Q J14, J21, J22; SHIM | Provider queue and replay belong to 5.0.1; ENV-1 | Not accepted |
@@ -144,12 +144,12 @@ Abbreviations:
 
 | Queue | Work | Requirements |
 |---|---|---|
-| U-1 | Complete the NSX-010 typed event contract (envelope, versioning, ordering, idempotency); then implement in-app typed events for same-tab and cross-tab propagation, replacing the reload prompt where safe; tests for ordering and duplicate delivery | NS-CAI-002 |
-| U-2 | Toolchain ADR with rationale and alternatives | NS-ARCH-004, NS-ENG-001 |
+| U-1 | **Done (`5a7e3cc`)**, pending CI: complete the NSX-010 typed event contract (envelope, versioning, ordering, idempotency); then implement in-app typed events for same-tab and cross-tab propagation, replacing the reload prompt where safe; tests for ordering and duplicate delivery | NS-CAI-002 |
+| U-2 | **Done (`5993af1`)**, pending owner review: toolchain ADR with rationale and alternatives | NS-ARCH-004, NS-ENG-001 |
 | U-3 | Reconcile the remaining catalogue statuses to this register (stale "13 journeys", "Planned" rows) | NS-GOV-003, NSX-017 |
 | U-4 | Failure-case matrix for every in-scope requirement without automated evidence | NS-QUAL-003, NSX-016 |
 | U-5 | Legacy parity and preservation map completion (no deletion) | NS-MIG-001/002/003/005, NSX-024 |
-| U-6 | Per-key, per-call-site lifecycle table: reader, writer, delete, expiry | NS-DATA-006, NS-MIG-004 |
+| U-6 | **Done (`20ad829`)**, enforced by the architecture check: per-key, per-call-site lifecycle table: reader, writer, delete, expiry | NS-DATA-006, NS-MIG-004 |
 | U-7 | Design tokens: move hard-coded theme colors to a shared token layer while keeping the measured contrast (journeys J27/J28 guard it) | NS-UX-001 |
 | U-8 | Consolidated risk register | NSX-018 |
 | U-9 | Map the entity catalogue to the implemented types | NS-DATA-004 |
@@ -158,10 +158,10 @@ Abbreviations:
 
 | # | Criterion | Result | Why |
 |---|---|---|---|
-| 1 | Every in-scope requirement has an accurate final disposition | **Unmet** | Dispositions are accurate but not final: 10 are In progress or Not started, and the scope rule awaits D-1 |
-| 2 | All required implementation is present | **Unmet** | NS-CAI-002, NS-ARCH-004 and the design-token layer (U-7) are not implemented; the migration (O-2) and attachment archive/restore (O-NSX029) await decisions |
+| 1 | Every in-scope requirement has an accurate final disposition | **Unmet** | Dispositions are accurate but not final: 9 are In progress, and the scope rule awaits D-1 |
+| 2 | All required implementation is present | **Unmet** | The design-token layer (U-7) and the remaining documentation reconciliations (U-3, U-4, U-5, U-8, U-9) are open; the migration (O-2) and attachment archive/restore (O-NSX029) await decisions |
 | 3 | Cross-workspace and system integration verified | **Unmet** | PW-Q only; no CI on HEAD (ENV-1) |
-| 4 | Required automated tests pass | **Unmet** | They pass locally (PW-Q 33+1 skipped / 34 with CSP; SHIM 122; NODE), but not as project tests (ENV-1) |
+| 4 | Required automated tests pass | **Unmet** | They pass locally (PW-Q 36 + 1 skipped / 37 with CSP; SHIM 127; NODE), but not as project tests (ENV-1) |
 | 5 | Required technical checks and CI pass | **Unmet** | ENV-1 |
 | 6 | Security, privacy, recovery and data-preservation criteria satisfied | **Unmet** | CSP default-off pending CI with the real libraries; headers need D-4; Safari quota and eviction need ENV-2 |
 | 7 | Documentation and traceability match the implementation | Partially met | Corrected in this register; U-3 remains |

@@ -17,7 +17,7 @@
 
 Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 45744014664) and `d6622c8d` (run 45744506192). **No commit after `71dced0` has CI evidence.**
 
-## Browser journeys (34) — latest local result on the register commit: 33 passed + 1 skipped (J24 skips without a policy) PW-Q, and 34/34 with `NORTHSTAR_CSP=enforce`
+## Browser journeys (37) — latest local result: 36 passed + 1 skipped (J24 skips without a policy) PW-Q, and 37/37 with `NORTHSTAR_CSP=enforce`
 
 | # | Journey | Requirements | Task | Failure case covered | Negative control |
 |---|---|---|---|---|---|
@@ -50,7 +50,10 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | 27–28 | Per theme: accessible names, unique ids, one main/h1, lang, WCAG AA text contrast incl. pixel-sampled gradients (`accessibility.pw.mjs`) | NS-UX-001, NS-UX-003 | NSX-021 | Light-theme overrides missing | 68 failing rules before `d243477` |
 | 29 | Keyboard: visible focus indicator on every tabbed element; no trap | NS-UX-003 | NSX-021 | — | — |
 | 30–33 | 320px reflow, iPad mini, iPad Pro portrait/landscape (emulated): no horizontal overflow; 24x24 targets | NS-UX-002 (emulated), NS-UX-003 | NSX-021 | Small targets | Removing the hit-area CSS fails them |
-| 34 | Reduced motion: no transitions/animations | NS-UX-003 | NSX-021 | — | — |
+| 34 | Reduced motion: no CSS transitions/animations (the framer-motion stand-in does not animate, so the real library's behaviour is **not** covered; see F-2) | NS-UX-003 | NSX-021 | — | — |
+| 35 | A change saved in one tab appears in another open tab without a reload; both keep editing without conflict | NS-CAI-002, NS-CAI-010 | U-1 | Storage event racing the channel event | Previous App.tsx fails; race reproduced 1/25 before the fix |
+| 36 | Forged, malformed, duplicate and stale events change nothing | NS-CAI-002, NS-SEC-001 | U-1 | Untrusted messages | — |
+| 37 | A tab in unreadable-data recovery never adopts another tab's workspace automatically | NS-CAI-002, NS-DATA-005 | U-1 | Recovery plus cross-tab | — |
 
 ## Repository checks run with real Node (NODE)
 
@@ -58,7 +61,7 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 |---|---|---|---|
 | `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass (17 source files, 6 persistent names); found the missing recovery-key inventory row | 5 injected violations each fail |
 
-## Domain tests (12 files, 122 cases under the shim)
+## Domain tests (13 files, 127 cases under the shim)
 
 | File | Cases | Requirements | Task |
 |---|---|---|---|
@@ -72,6 +75,7 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | `study-schedule.test.ts` | 3 | NS-ACAD-003 | NSX-014 |
 | `content-security-policy.test.ts` | 4 | NS-SEC-001 | NSX-025 |
 | `external-links.test.ts` | 2 | NS-SEC-001 | NSX-025 |
+| `academic-events.test.ts` | 5 | NS-CAI-002 | U-1 |
 | `ai-assistance.test.ts` | 2 | NS-AI-001 | — |
 | `canvas-adapter.test.ts` | 2 | NS-CAN-001, NS-SCOPE-001 | — |
 

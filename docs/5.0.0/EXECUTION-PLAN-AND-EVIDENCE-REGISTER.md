@@ -432,6 +432,11 @@ Real-browser harness coverage: WC-09 byte-for-byte preservation in real localSto
 | `b62943c` | NSX-022 | First offline launch after a SW update was blank (entry assets not precached); SW journeys in Playwright; harness retired | PW-Q; both journeys fail on old sw.js |
 | `d243477` | NSX-021 | WCAG AA contrast in both themes (68 rules), Light-theme gaps, accessibility journeys | PW-Q; pixel sampling for gradients |
 | `808be0a` | NSX-021 | 24x24 targets (layout-neutral), reflow/iPad/reduced-motion journeys | PW-Q; negative control fails |
+| `a654e75` | NSX-001/016/017 | Phase 5.0.0 completion register | DOC |
+| `5a7e3cc` | NSX-010/NS-CAI-002 | Typed internal events between tabs; adoption race fixed | SHIM 5; PW-Q J35–J37; negative control |
+| `20ad829` | NSX-005 | Call-site persistence lifecycle table, enforced | NODE; negative control |
+| `c26915e` | NSX-021 | `MotionConfig reducedMotion="user"` | Unverified with the real library (ENV-1) |
+| `5993af1` | NSX-004/NS-ARCH-004 | ADR-0001 toolchain | DOC |
 
 Local totals at the end of WP4: PW-Q 24/24; SHIM 122/122; stubbed typecheck (domain strict and UI files) 0 errors. **Not run:** Vitest, `tsc -b`, `vite build`, `npm audit`, bundle budget, CI, Safari/iPad.
 
@@ -520,7 +525,7 @@ Verified log output: 17 workflow steps succeeded; Vitest reported 3 files / 51 t
 
 ## 9. Next execution actions
 
-0. **Phase 5.0.0 is OPEN (gate review in the completion register §6). Next unblocked batch: U-1 (NSX-010 contract → NS-CAI-002 typed events); environment gate ENV-1 (CI) remains the qualification blocker.** Earlier note: **Next outstanding task: NSX-022 — CI qualification of `71dced0..HEAD`** (external dependency: a run of `northstar-web-qualification.yml`, or an environment that can reach the npm registry). It is the only gate between the PW-Q/SHIM evidence and qualified evidence. In parallel and unblocked: NSX-017 catalogue reconciliation (NS-SCOPE-001), NSX-016 failure matrix for unevidenced requirements, NSX-024 legacy parity. Owner decisions pending: O-2 (migration), WC-03/04/05, NSX-029 binary archive/restore scope.
+0. **Phase 5.0.0 is OPEN (gate review in the completion register §6). Next unblocked batches: U-3, U-4, U-5, U-7, U-8, U-9 (register §5); U-1, U-2 and U-6 are done. Environment gate ENV-1 (CI) remains the qualification blocker.** Earlier note: **Next outstanding task: NSX-022 — CI qualification of `71dced0..HEAD`** (external dependency: a run of `northstar-web-qualification.yml`, or an environment that can reach the npm registry). It is the only gate between the PW-Q/SHIM evidence and qualified evidence. In parallel and unblocked: NSX-017 catalogue reconciliation (NS-SCOPE-001), NSX-016 failure matrix for unevidenced requirements, NSX-024 legacy parity. Owner decisions pending: O-2 (migration), WC-03/04/05, NSX-029 binary archive/restore scope.
 
 1. Preserve the qualified HTTPS URL validation checkpoint d6622c8d / run 45744506192; continue CSP/response-header design, dynamic security tests and broader recovery qualification under NSX-022/025/029.
 2. Complete NSX-022's offline/recovery matrix: storage quota/corruption, interrupted writes, cross-tab competing edits, reload recovery and safe conflict export acknowledgement.
