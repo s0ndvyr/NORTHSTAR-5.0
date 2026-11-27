@@ -138,7 +138,7 @@ describe("unreadable stored data (WC-09)", () => {
 
   it("start-fresh archives first; without an archive it requires the caller to confirm an export", () => {
     const original = "{broken";
-    const storage = stubStorage({ [ACADEMIC_STORAGE_KEY]: original });
+    stubStorage({ [ACADEMIC_STORAGE_KEY]: original });
     const fresh = startFreshAfterArchiving();
     expect(fresh).not.toBeNull();
     expect(loadAcademicRecoveryEntries()[0].raw).toBe(original);
