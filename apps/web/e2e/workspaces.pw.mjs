@@ -263,3 +263,25 @@ test("tells the student when saved data cannot be loaded and never replaces it s
   expect(after.archived[0].raw).toBe(damaged);
   expect(after.archived[0].reason).toBe("malformed-json");
 });
+
+test("opens and reloads deep links directly, online and offline", async ({ page, context }) => {
+  const assignment = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments[0]);
+  const course = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).courses[0]);
+  await page.goto("/assignments/" + assignment.id);
+  await expect(page.getByRole("heading", { name: assignment.title })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: assignment.title })).toBeVisible();
+  await page.goto("/courses/" + course.id);
+  await expect(page.getByRole("heading", { name: course.name })).toBeVisible();
+  await page.goto("/integrations/canvas");
+  await expect(page.getByRole("heading", { name: /Canvas/ })).toBeVisible();
+
+  // The service worker registered from a deep link must control the app, so deep links also open offline.
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  await page.goto("/assignments/" + assignment.id);
+  await expect(page.getByRole("heading", { name: assignment.title })).toBeVisible();
+  await context.setOffline(false);
+});
