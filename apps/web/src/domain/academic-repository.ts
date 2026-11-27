@@ -1,4 +1,5 @@
 import type { AcademicAssignment, AcademicCourse, AcademicEvent, AssignmentArtifact, AcademicResource, AcademicSnapshot, AssignmentStatus, PersonalAssignmentStatus, GradeItem, PracticeAttempt, PracticeQuestion, StudyCard, StudyRating, WritingDraft } from "./academic";
+import { isProviderOwnedStatus } from "./academic";
 import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources, demoStudyCards, demoTerm } from "./demo-data";
 
 export const ACADEMIC_STORAGE_KEY = "northstar-5-academic-demo-v1";
@@ -546,7 +547,7 @@ function revise(snapshot: AcademicSnapshot, assignments: AcademicAssignment[]): 
 export function updateAssignmentStatus(snapshot: AcademicSnapshot, id: string, status: PersonalAssignmentStatus): AcademicSnapshot {
   if (!PERSONAL_STATUSES.includes(status)) return snapshot;
   const current = snapshot.assignments.find(assignment => assignment.id === id);
-  if (!current || current.status === "submitted" || current.status === "graded") return snapshot;
+  if (!current || isProviderOwnedStatus(current.status)) return snapshot;
   return revise(snapshot, snapshot.assignments.map(assignment =>
     assignment.id === id ? { ...assignment, status, updatedAt: new Date().toISOString() } : assignment,
   ));
@@ -598,7 +599,7 @@ export function updateAssignment(snapshot: AcademicSnapshot, id: string, patch: 
   const current = snapshot.assignments.find(assignment => assignment.id === id);
   if (!current) return snapshot;
   // Runtime guard (types are erased): a local edit must not create, change or clear provider-owned Submitted/Graded state.
-  if (patch.status !== undefined && (!PERSONAL_STATUSES.includes(patch.status) || current.status === "submitted" || current.status === "graded")) return snapshot;
+  if (patch.status !== undefined && (!PERSONAL_STATUSES.includes(patch.status) || isProviderOwnedStatus(current.status))) return snapshot;
   const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
   const input: AssignmentInput = {
     courseId: next.courseId, title: next.title, description: next.description, dueAt: next.dueAt,

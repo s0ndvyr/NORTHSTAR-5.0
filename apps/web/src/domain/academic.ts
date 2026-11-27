@@ -1,5 +1,19 @@
 export type AssignmentStatus = "not_started" | "in_progress" | "submitted" | "graded" | "missing";
 export type PersonalAssignmentStatus = Exclude<AssignmentStatus, "submitted" | "graded">;
+/**
+ * Single source of the v1 lifecycle rules (NSX-030, NS-DATA-008). Every consumer asks these instead of comparing raw
+ * status values, so the v2 split (personalStatus + providerState, see V1-TO-V2-MIGRATION-SPECIFICATION.md) changes one place.
+ * v1 stores one field: Submitted/Graded are provider-owned (demo data until a provider is connected) and read-only locally.
+ */
+export function isProviderOwnedStatus(status: AssignmentStatus): status is "submitted" | "graded" {
+  return status === "submitted" || status === "graded";
+}
+
+/** True when the assignment no longer needs work. In v1 only a provider-recorded Submitted/Graded state closes it. */
+export function isAssignmentClosed(assignment: { status: AssignmentStatus }): boolean {
+  return isProviderOwnedStatus(assignment.status);
+}
+
 export type AssignmentPriority = "low" | "normal" | "high" | "urgent";
 
 export interface AcademicCourse {

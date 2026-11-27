@@ -1,4 +1,4 @@
-import type { AcademicSnapshot } from "./academic";
+import { isAssignmentClosed, type AcademicSnapshot } from "./academic";
 
 export type AssistanceAction = "study-plan" | "priority-review" | "course-summary";
 
@@ -27,7 +27,7 @@ export interface AcademicAssistantService {
 }
 
 export function summarizeAcademicContext(snapshot: AcademicSnapshot, now = new Date()): AcademicContextSummary {
-  const open = snapshot.assignments.filter(item => !["submitted", "graded"].includes(item.status));
+  const open = snapshot.assignments.filter(item => !isAssignmentClosed(item));
   return {
     courses: snapshot.courses.length,
     assignments: snapshot.assignments.length,

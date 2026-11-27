@@ -1,4 +1,4 @@
-import type { AcademicAssignment, AcademicSnapshot } from "./academic";
+import { isAssignmentClosed, type AcademicAssignment, type AcademicSnapshot } from "./academic";
 
 export type WorkspaceResultKind = "WORKSPACE" | "COURSE" | "ASSIGNMENT" | "EVENT" | "RESOURCE" | "DRAFT";
 export interface WorkspaceSearchResult {
@@ -60,7 +60,7 @@ export function selectCourseProgress(snapshot: AcademicSnapshot, courseId: strin
   if (!course) return 0;
   const assignments = snapshot.assignments.filter(item => item.courseId === courseId);
   if (!assignments.length) return course.progress;
-  const completed = assignments.filter(item => item.status === "submitted" || item.status === "graded").length;
+  const completed = assignments.filter(isAssignmentClosed).length;
   return Math.round(completed / assignments.length * 100);
 }
 
@@ -69,7 +69,7 @@ export function buildCourseStudyGuide(snapshot: AcademicSnapshot, courseId: stri
   if (!course) return null;
   const resources = (snapshot.resources ?? []).filter(item => item.courseId === courseId);
   const cards = (snapshot.studyCards ?? []).filter(item => item.courseId === courseId);
-  const assignments = snapshot.assignments.filter(item => item.courseId === courseId && !["graded", "submitted"].includes(item.status))
+  const assignments = snapshot.assignments.filter(item => item.courseId === courseId && !isAssignmentClosed(item))
     .slice().sort((a,b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
   const sections: StudyGuideSection[] = [
     { title: "Concepts to understand", items: [...new Set(cards.map(item => item.prompt))] },
@@ -124,14 +124,14 @@ export function selectAcademicNotifications(snapshot: AcademicSnapshot, now = ne
   const horizon = time + 7 * 24 * 60 * 60 * 1000;
   const notifications: AcademicNotification[] = [
     ...snapshot.assignments
-      .filter(item => item.status === "missing" || (!["graded", "submitted"].includes(item.status) && Date.parse(item.dueAt) < time))
+      .filter(item => item.status === "missing" || (!isAssignmentClosed(item) && Date.parse(item.dueAt) < time))
       .map(item => ({
         id: "assignment-" + item.id, title: item.title,
         detail: (snapshot.courses.find(course => course.id === item.courseId)?.code ?? "COURSE") + " · " + (item.status === "missing" ? "Marked missing" : "Past due"),
         to: "/assignments", tone: "urgent" as const,
       })),
     ...snapshot.assignments
-      .filter(item => !["graded", "submitted", "missing"].includes(item.status) && new Date(item.dueAt).toDateString() === today)
+      .filter(item => !isAssignmentClosed(item) && item.status !== "missing" && new Date(item.dueAt).toDateString() === today)
       .map(item => ({
         id: "today-" + item.id, title: item.title,
         detail: (snapshot.courses.find(course => course.id === item.courseId)?.code ?? "COURSE") + " · Due today",
