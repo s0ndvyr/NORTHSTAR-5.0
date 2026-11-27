@@ -658,3 +658,13 @@ a.course-card:hover{transform:translateY(-2px);border-color:#9ebce34a}
 .app[data-theme="light"] .assignment-status-readonly{color:#5e6f85}
 .app[data-theme="light"] .icon-action{background:#f1f5fa;border-color:rgba(46,69,100,.14)}
 .app[data-theme="light"] .icon-action:hover{background:#e3eaf3}
+/* WCAG 2.2 SC 2.5.8 target size (24x24 CSS px) for standalone links: padding enlarges the hit area and the equal negative
+   margin keeps layout unchanged. Larger iPad touch sizing is reviewed on the physical device (NSX-023). */
+.hero-copy>a,.continue>a,.panel-head>a,.activity>a,.text-link{padding-block:6px;margin-bottom:-6px}
+.panel-head>a,.activity>a{margin-top:-6px}
+.hero-copy>a{margin-top:6px}
+.continue>a,.text-link{margin-top:3px}
+.assignment-detail-aside .text-link{margin-top:7px}
+.assignment-draft-link{margin-top:0}
+.activity>a{padding-inline:6px;margin-inline:-6px}
+.assignment-main h3 a{padding-block:6px}

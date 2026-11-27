@@ -72,3 +72,24 @@ export async function sampleGradientContrast(page, item) {
     return { worst: Math.round(worst * 100) / 100, need, pass: worst >= need };
   }, { b64: png.toString("base64"), fg: item.fg, alpha: item.fgAlpha, need: item.need });
 }
+
+/**
+ * WCAG 2.2 SC 2.5.8 (AA) target size: standalone interactive targets must be at least 24x24 CSS px. A form control's
+ * target includes its wrapping <label>; links inside running text are exempt (the SC's inline exception).
+ */
+export function findSmallTargets() {
+  const small = [];
+  for (const element of document.querySelectorAll("button, a[href], select, input:not([type=hidden]), textarea, [role=button], [tabindex='0']")) {
+    let rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height || getComputedStyle(element).visibility === "hidden") continue;
+    const label = element.closest("label");
+    if (label) { const r = label.getBoundingClientRect(); rect = { width: Math.max(rect.width, r.width), height: Math.max(rect.height, r.height) }; }
+    if (element.tagName === "A") {
+      const parent = element.parentElement;
+      const siblingText = [...parent.childNodes].some(node => node !== element && node.nodeType === 3 && node.textContent.trim());
+      if (siblingText && /^(P|SMALL|LI|SPAN)$/.test(parent.tagName)) continue;
+    }
+    if (rect.width < 24 || rect.height < 24) small.push(`${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") || element.textContent || element.getAttribute("placeholder") || "").trim().slice(0, 30)}" ${Math.round(rect.width)}x${Math.round(rect.height)}`);
+  }
+  return [...new Set(small)];
+}
