@@ -13,7 +13,7 @@ const server = http.createServer((req, res) => {
   const send = (code, type, body, extra = {}) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-cache", ...extra }); res.end(body); };
   if (url.pathname === "/__sw") { state.swFile = url.searchParams.get("file") || state.swFile; state.cacheName = url.searchParams.get("cache") || null; return send(200, "text/plain", "ok"); }
   if (url.pathname === "/sw.js") {
-    let text = fs.readFileSync(path.join(__dirname, state.swFile), "utf8");
+    let text = fs.readFileSync(state.swFile === "sw-after.js" ? path.join(__dirname, "../../public/sw.js") : path.join(__dirname, state.swFile), "utf8");
     if (state.cacheName) text = text.replace(/const CACHE_NAME = "[^"]+"/, 'const CACHE_NAME = "' + state.cacheName + '"');
     return send(200, "text/javascript", text, { "Service-Worker-Allowed": "/" });
   }
