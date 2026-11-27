@@ -2,7 +2,7 @@
 
 **Control document:** Execution plan for the existing NORTHSTAR 5.0.0 project  
 **Status:** Active; baseline verified, scope reconciliation and evidence work in progress  
-**Plan revision:** 1.5 — 2026-11-27  
+**Plan revision:** 1.6 — 2026-11-27 (phase-completion governance: `PHASE-5.0.0-COMPLETION-REGISTER.md` is the authoritative Phase 5.0.0 register)  
 **Execution branch:** `northstar-5.0.0-development`  
 **Planning baseline branch:** `northstar-5.0.0-phase-0-setup`  
 **Phase 0:** Formally closed; this document does not reopen it  
@@ -93,7 +93,7 @@ The current development head is `6235833780bc60ced7e043ba9f45e371b7fa9e3f`. The 
 | NSX-018 | Conduct cross-document, security, privacy, migration and operational risk review | NS-GOV-003/004; NS-SEC-001/002; NS-REL-001 | NSX-004 through NSX-017 | **Partial — static threat model and API-policy/legacy risks documented; WP4 added R-WP4-1..5 (`PHASE-PROGRESS.md`); full cross-document, operational and migration risk reconciliation remains** |
 | NSX-019 | Prepare Cross-Application Intelligence design acceptance package | NS-GOV-001/004; CAI planning sign-off criteria | NSX-007 through NSX-018 | **Blocked pending evidence closure and owner review** |
 | NSX-020 | Align the new app implementation with the no-LMS-replacement scope | NS-SCOPE-001; current owner clarification | NSX-003 | **Complete — new-app scope correction passed full CI/browser qualification; legacy runtime remains separate under NSX-028** |
-| NSX-021 | Complete workspace accessibility qualification | NS-UX-003; NS-QUAL-001/002/004 | Current app implementation | **Partial; manual qualification open** |
+| NSX-021 | Complete workspace accessibility qualification | NS-UX-003; NS-QUAL-001/002/004 | Current app implementation | **In progress — automated accessibility implemented and passing PW-Q (`d243477`, `808be0a`): names, ids, landmarks, WCAG AA contrast in both themes (68 failing rules fixed), focus indicators, 320px reflow, emulated iPad layouts, 24x24 targets, reduced motion; manual screen-reader/zoom review blocked by environment (ENV-3); CI pending (ENV-1)** |
 | NSX-022 | Complete offline/recovery and concurrent-edit edge-case qualification | NS-DATA-003/005; NS-STATE-001; NS-CAI-005/006/007/010; NS-QUAL-004 | NSX-005, NSX-012, NSX-016 | **In progress — real Playwright runner now executes the repository suite (24/24 locally against the offline qualification bundle, not CI), including WC-09, Settings recovery copies, real quota, deep links online/offline and two-tab conflicts; deep-link/base-path defect fixed (`eff63db`); service-worker update and cache bound remain HARNESS-only; Vitest, `tsc -b`, `vite build`, `npm audit` and CI not run (registry unreachable); physical iPad remains NSX-023** |
 | NSX-023 | Complete physical iPad Safari/PWA acceptance | NS-UX-002; NS-QUAL-002 | NSX-021, NSX-022 | **Blocked — physical device/session required** |
 | NSX-024 | Complete capability parity and legacy preservation reconciliation | NS-MIG-001/002/003/005; Phase 0 preservation rule | NSX-004, NSX-005, NSX-015 | **Partial; no legacy deletion authorized** |
@@ -424,6 +424,15 @@ Real-browser harness coverage: WC-09 byte-for-byte preservation in real localSto
 | `345f8f6` | NSX-025 | Opt-in, build-only CSP builder, plugin and journey | 4 SHIM tests; 24/24 PW-Q with policy enforced; `style-src 'none'` negative control fails |
 | `41618db` | NSX-025 | CI runs the suite again on the CSP-enforced build | YAML parse only; not run |
 
+**Phase 5.0.0 batches after WP4 (2026-11-27), on top of `433e7d8`:**
+
+| Commit | Task | Change | Verification actually performed |
+|---|---|---|---|
+| `f2b2eb5` | NSX-005/NS-ARCH-002 | `check-architecture.mjs` + CI step; inventory missing recovery key fixed | NODE pass; 5 negative controls fail |
+| `b62943c` | NSX-022 | First offline launch after a SW update was blank (entry assets not precached); SW journeys in Playwright; harness retired | PW-Q; both journeys fail on old sw.js |
+| `d243477` | NSX-021 | WCAG AA contrast in both themes (68 rules), Light-theme gaps, accessibility journeys | PW-Q; pixel sampling for gradients |
+| `808be0a` | NSX-021 | 24x24 targets (layout-neutral), reflow/iPad/reduced-motion journeys | PW-Q; negative control fails |
+
 Local totals at the end of WP4: PW-Q 24/24; SHIM 122/122; stubbed typecheck (domain strict and UI files) 0 errors. **Not run:** Vitest, `tsc -b`, `vite build`, `npm audit`, bundle budget, CI, Safari/iPad.
 
 Local totals on the final tree (WP3): domain tests 107/107 through the shim; strict tsc over all domain files and tests (stubbed vitest types) 0 errors. Not run in this environment: real Vitest, `tsc -b` for `App.tsx`, Vite build, `npm audit`, Playwright (no installable dependencies). The "shim" is a local vitest-compatible runner outside the repository and is corroboration only; GitHub Actions on these commits is the qualifying evidence and has not run.
@@ -511,7 +520,7 @@ Verified log output: 17 workflow steps succeeded; Vitest reported 3 files / 51 t
 
 ## 9. Next execution actions
 
-0. **Next outstanding task: NSX-022 — CI qualification of `71dced0..HEAD`** (external dependency: a run of `northstar-web-qualification.yml`, or an environment that can reach the npm registry). It is the only gate between the PW-Q/SHIM evidence and qualified evidence. In parallel and unblocked: NSX-017 catalogue reconciliation (NS-SCOPE-001), NSX-016 failure matrix for unevidenced requirements, NSX-024 legacy parity. Owner decisions pending: O-2 (migration), WC-03/04/05, NSX-029 binary archive/restore scope.
+0. **Phase 5.0.0 is OPEN (gate review in the completion register §6). Next unblocked batch: U-1 (NSX-010 contract → NS-CAI-002 typed events); environment gate ENV-1 (CI) remains the qualification blocker.** Earlier note: **Next outstanding task: NSX-022 — CI qualification of `71dced0..HEAD`** (external dependency: a run of `northstar-web-qualification.yml`, or an environment that can reach the npm registry). It is the only gate between the PW-Q/SHIM evidence and qualified evidence. In parallel and unblocked: NSX-017 catalogue reconciliation (NS-SCOPE-001), NSX-016 failure matrix for unevidenced requirements, NSX-024 legacy parity. Owner decisions pending: O-2 (migration), WC-03/04/05, NSX-029 binary archive/restore scope.
 
 1. Preserve the qualified HTTPS URL validation checkpoint d6622c8d / run 45744506192; continue CSP/response-header design, dynamic security tests and broader recovery qualification under NSX-022/025/029.
 2. Complete NSX-022's offline/recovery matrix: storage quota/corruption, interrupted writes, cross-tab competing edits, reload recovery and safe conflict export acknowledgement.

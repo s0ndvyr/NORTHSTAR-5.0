@@ -1,5 +1,7 @@
 # NORTHSTAR 5.0 — Initial Requirements Traceability
 
+> **Phase 5.0.0 status authority (2026-11-27):** `PHASE-5.0.0-COMPLETION-REGISTER.md` holds the current per-requirement status, phase assignment, evidence and blockers. Where a status cell below is older, the register is current (reconciliation of the remaining cells is queue item U-3).
+
 Status values: **Planned**, **Audit required**, **Not implemented**, **Not verified**, **In progress**. Implementation progress is not release acceptance; every acceptance criterion still needs evidence.
 
 | ID | Requirement | Priority | Dependencies | Implementation / verification evidence | Status |
@@ -360,6 +362,7 @@ These are not part of the new `apps/web/` target scope. The new app's Canvas ada
 
 
 | NS-DATA-008 | Personal assignment workflow state is distinct from provider-owned Submitted/Graded state; local actions cannot create or mutate provider-owned completion/submission facts | P0 | NS-SCOPE-001, NS-DATA-001, NS-CAN-005 | Type-safe personal status API, runtime guard, read-only display behavior, migration/schema mapping and domain/E2E tests | Partial — type/runtime guard and read-only display tests passed CI; `updateAssignment` hole closed in `36e0ffa` (local test run only, CI pending); persisted split analyzed and designed in ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md, not implemented |
+| NS-SCOPE-001 | NORTHSTAR is an academic organizer, not an LMS replacement: no native quiz/test engine, no native assignment submission, no general-purpose document editor, no false claims of provider connectivity | P0 | Owner clarification 2026-11-25 (execution plan §1.1.5) | Scope guard in `apps/web/scripts/check-architecture.mjs`; journeys 8 and 10; `canvas-adapter.test.ts`. Row added 2026-11-27 (NSX-017): the ID was cited in 16 documents but missing from this catalogue | Implemented, unverified (CI pending) |
 
 
 

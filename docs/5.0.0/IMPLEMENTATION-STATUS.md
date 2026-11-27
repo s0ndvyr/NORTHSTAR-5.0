@@ -121,3 +121,7 @@ Base `59501d9`. The new commits are listed in the execution plan §5. Status wor
 - Unchanged and still blocked: v1→v2 migration and personal `completed` (O-2); binary attachment archive/restore and cross-store transactions (scope approval); Canvas/AI providers (authorization); physical iPad (NSX-023).
 - Not run in this environment: Vitest, `tsc -b`, `vite build`, `npm audit`, bundle budget, CI.
 
+## Phase 5.0.0 completion-governance checkpoint — 2026-11-27
+
+Status authority moved to `PHASE-5.0.0-COMPLETION-REGISTER.md`; Phase 5.0.0 is **open**. New since `433e7d8`: architecture/persistence/scope guard (real Node, CI step added); service-worker update defect fixed with journeys; WCAG AA contrast, target size, reflow, emulated iPad layouts and reduced-motion journeys. Still not run: Vitest, `tsc -b`, `vite build`, `npm audit`, CI (ENV-1); device (ENV-2); manual AT review (ENV-3).
+

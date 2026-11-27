@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27 · **Controls:** this file reports progress only. Task status lives in `EXECUTION-PLAN-AND-EVIDENCE-REGISTER.md`; requirement status lives in `REQUIREMENTS-TRACEABILITY.md`. It uses the existing product phases (`README.md`) and the existing seven engineering stages (`IMPLEMENTATION-ROADMAP.md`); it is not a second roadmap.
 
-**No phase or stage is complete.** None has CI evidence on the current commits, and NSX-023 (physical iPad) is blocked.
+**Authoritative Phase 5.0.0 status:** `PHASE-5.0.0-COMPLETION-REGISTER.md` (gate review: OPEN). **No phase or stage is complete.** None has CI evidence on the current commits, and NSX-023 (physical iPad) is blocked.
 
 ## Mapping
 

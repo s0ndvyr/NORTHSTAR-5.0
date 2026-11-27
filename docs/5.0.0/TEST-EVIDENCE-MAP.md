@@ -10,13 +10,14 @@
 | **CI** | GitHub Actions `northstar-web-qualification.yml` on the exact commit: `npm ci`, `tsc -b`, `npm audit`, Vitest, `vite build`, Playwright | Yes, for automated scope |
 | **PW-Q** | Real Playwright Test runner and real Chromium running the repository's journeys against the **offline qualification bundle** (`e2e/offline-qualification/`): real `src/`, `public/sw.js` and `index.html`; esbuild instead of Vite; stand-ins for react-router-dom, framer-motion and lucide-react; static server instead of `vite preview` | No. Strong corroboration only |
 | **SHIM** | Domain tests under the vitest-compatible shim (`run-domain-tests.sh`) | No. Corroboration only |
-| **HARNESS** | Interim Chromium harness (`e2e/real-browser-harness/`) | No. Service-worker update and cache bound only |
+| **NODE** | A repository check script run with real Node (identical in CI) | No, until it runs in CI; the tool itself is real |
+| **HARNESS** | (Retired 2026-11-27: all cases moved to Playwright journeys 25–26 and 14–23) | — |
 | **STATIC** | Source review, typecheck with stubbed declarations (`typecheck.sh`) | No |
 | **DEVICE** | Physical iPad Safari | Required for NS-UX-002/NS-QUAL-002; none yet (NSX-023 blocked) |
 
 Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 45744014664) and `d6622c8d` (run 45744506192). **No commit after `71dced0` has CI evidence.**
 
-## Browser journeys (24) — latest local result: 24/24 PW-Q, twice without the CSP and once with `NORTHSTAR_CSP=enforce`
+## Browser journeys (34) — latest local result on the register commit: 33 passed + 1 skipped (J24 skips without a policy) PW-Q, and 34/34 with `NORTHSTAR_CSP=enforce`
 
 | # | Journey | Requirements | Task | Failure case covered | Negative control |
 |---|---|---|---|---|---|
@@ -44,6 +45,18 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | 22 | Attachment removal while save fails keeps bytes | NS-DATA-007, NS-CAI-007 | NSX-029 | Storage refuses writes | Fails on previous App.tsx |
 | 23 | Reset keeps bytes a conflict copy names | NS-DATA-007, NS-CAI-005 | NSX-029 | Reset with preserved conflict | Fails on previous App.tsx |
 | 24 | Enforced CSP: no violations on any workspace or core action | NS-SEC-001 | NSX-025 | Inline style props, downloads, attachments, offline | `style-src 'none'` makes it fail |
+| 25 | New deployment's worker replaces the old cache; app opens offline after the update (`service-worker.pw.mjs`) | NS-ARCH-001, NS-DATA-005 | NSX-022 | First offline launch after update | Fails on previous sw.js (blank page) |
+| 26 | Asset cache bounded; shell and entry bundle never evicted | NS-DATA-005 | NSX-022 | 90 extra assets | Fails on previous sw.js (entry evicted) |
+| 27–28 | Per theme: accessible names, unique ids, one main/h1, lang, WCAG AA text contrast incl. pixel-sampled gradients (`accessibility.pw.mjs`) | NS-UX-001, NS-UX-003 | NSX-021 | Light-theme overrides missing | 68 failing rules before `d243477` |
+| 29 | Keyboard: visible focus indicator on every tabbed element; no trap | NS-UX-003 | NSX-021 | — | — |
+| 30–33 | 320px reflow, iPad mini, iPad Pro portrait/landscape (emulated): no horizontal overflow; 24x24 targets | NS-UX-002 (emulated), NS-UX-003 | NSX-021 | Small targets | Removing the hit-area CSS fails them |
+| 34 | Reduced motion: no transitions/animations | NS-UX-003 | NSX-021 | — | — |
+
+## Repository checks run with real Node (NODE)
+
+| Check | Requirements | Result | Negative controls |
+|---|---|---|---|
+| `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass (17 source files, 6 persistent names); found the missing recovery-key inventory row | 5 injected violations each fail |
 
 ## Domain tests (12 files, 122 cases under the shim)
 
