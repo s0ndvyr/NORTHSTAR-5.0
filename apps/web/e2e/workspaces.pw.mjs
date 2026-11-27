@@ -177,6 +177,9 @@ test("loads the cached application shell after network loss", async ({ page, con
 
 test("preserves concurrent edits until the conflict bundle save is acknowledged", async ({ page }) => {
   const secondTab = await page.context().newPage();
+  // A genuinely concurrent edit: this tab never receives the first tab's change event (an older build without typed
+  // events, a suspended tab, or a delivery race), so it edits the same saved revision.
+  await secondTab.addInitScript(() => { delete window.BroadcastChannel; });
   await secondTab.goto("/");
   await expect(secondTab.getByRole("heading", { name: /Make today/ })).toBeVisible();
 
@@ -501,4 +504,64 @@ test("resetting the workspace keeps attachment bytes that a preserved conflict c
   await page.getByRole("button", { name: /Reset demo/ }).click();
   await expect(page.getByText("Demo workspace reset.", { exact: false }).first()).toBeVisible();
   expect(await storedFileIds(page)).toEqual([id]);
+});
+
+// ---- NS-CAI-002: typed internal events between tabs ----
+
+test("a change saved in one tab appears in another open tab without a reload, and both tabs keep editing safely", async ({ page }) => {
+  const other = await page.context().newPage();
+  await other.goto("/assignments");
+  await expect(other.getByRole("heading", { name: /Assignments/ })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Primary navigation" });
+  await nav.getByRole("link", { name: /^Assignments/ }).click();
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("Created in the first tab");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+
+  await expect(other.getByRole("link", { name: "Created in the first tab" })).toBeVisible();
+  await expect(other.getByText("Updated with changes saved in another NORTHSTAR tab.")).toBeVisible();
+  await expect(other.getByText("Another NORTHSTAR tab saved newer academic data")).toBeHidden();
+
+  await other.getByRole("button", { name: "New assignment" }).click();
+  await other.getByLabel("Assignment title").fill("Created in the second tab");
+  await other.getByRole("button", { name: "Create assignment" }).click();
+  await expect(page.getByRole("link", { name: "Created in the second tab" })).toBeVisible();
+  await expect(page.getByText("Concurrent academic edit preserved")).toBeHidden();
+  const titles = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.map(item => item.title));
+  expect(titles).toEqual(expect.arrayContaining(["Created in the first tab", "Created in the second tab"]));
+  expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-conflicts-v1"))).toBeNull();
+});
+
+test("forged, malformed, duplicate and stale events change nothing", async ({ page }) => {
+  await page.goto("/assignments");
+  const before = await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"));
+  const revision = JSON.parse(before).revision;
+  const other = await page.context().newPage();
+  await other.goto("/assignments");
+  await other.evaluate(currentRevision => {
+    const channel = new BroadcastChannel("northstar-academic-events-v1");
+    const valid = { eventId: "evt-forged", eventType: "academic.snapshot.saved.v1", eventSchemaVersion: 1, entityType: "academic-workspace", entityId: "local", entityRevision: currentRevision + 50, occurredAt: new Date().toISOString(), source: "user-action", correlationId: "evt-forged", causationId: null, payload: { changedCollections: ["assignments"] } };
+    for (const message of [null, "x", { ...valid, eventSchemaVersion: 9 }, { ...valid, eventType: "academic.snapshot.deleted.v1" }, valid, valid, { ...valid, eventId: "evt-stale", entityRevision: 1 }]) channel.postMessage(message);
+    channel.close();
+  }, revision);
+  await page.waitForTimeout(500);
+  // A forged "newer revision" is not trusted: the tab re-reads the saved workspace, which is not newer, and keeps its data.
+  expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"))).toBe(before);
+  await expect(page.getByText("Updated with changes saved in another NORTHSTAR tab.")).toBeHidden();
+  await expect(page.getByRole("heading", { name: /Assignments/ })).toBeVisible();
+});
+
+test("a tab showing unreadable-data recovery never adopts another tab's workspace automatically", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("northstar-5-academic-demo-v1", "{damaged"));
+  await page.reload();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Start a fresh workspace" }).click();
+  await expect(page.getByText("Your saved academic data could not be loaded")).toBeHidden();
+  // The other tab opened on the same damaged data; after this tab archived it and saved a fresh workspace, the other
+  // tab must still show its recovery banner rather than silently switching workspaces.
+  await expect(other.getByText("Your saved academic data could not be loaded")).toBeVisible();
+  await expect(other.getByText("Updated with changes saved in another NORTHSTAR tab.")).toBeHidden();
 });

@@ -513,6 +513,16 @@ function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnap
  * A competing same/newer revision is preserved as a two-sided conflict instead
  * of silently replacing the other tab's academic snapshot.
  */
+/** True only when the saved workspace is exactly this snapshot (it was written, not preserved as a conflict). */
+export function isPersistedSnapshot(snapshot: AcademicSnapshot): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ACADEMIC_STORAGE_KEY) === JSON.stringify(snapshot);
+  } catch {
+    return false;
+  }
+}
+
 export function saveAcademicSnapshot(snapshot: AcademicSnapshot, force = false): boolean {
   if (typeof window === "undefined" || !isAcademicSnapshot(snapshot)) return false;
   try {

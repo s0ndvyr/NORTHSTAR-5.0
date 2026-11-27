@@ -9,8 +9,9 @@ import { buildCourseStudyGuide, searchWorkspaceResults, selectAcademicNotificati
 import { createSimulationAssistant, summarizeAcademicContext, type AssistanceAction } from "./domain/ai-assistance";
 import { deleteAssignmentArtifactFile, readAssignmentArtifactFile, saveAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 import { createUnconfiguredCanvasAdapter, type CanvasConnectionStatus } from "./domain/canvas-adapter";
-import { ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createCourse, updateCourse, createAcademicEvent, updateAcademicEvent, createGradeItem, createAssignment, createResource, createStudyCard, deleteAcademicEvent, deleteGradeItem, deleteAssignment, deleteResource, deleteStudyCard, loadAcademicSnapshotResult, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateResource, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AcademicEventInput, type CourseInput, type AssignmentInput, type GradeItemInput, type ResourceInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
+import { ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createCourse, updateCourse, createAcademicEvent, updateAcademicEvent, createGradeItem, createAssignment, createResource, createStudyCard, deleteAcademicEvent, deleteGradeItem, deleteAssignment, deleteResource, deleteStudyCard, loadAcademicSnapshotResult, isPersistedSnapshot, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateResource, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AcademicEventInput, type CourseInput, type AssignmentInput, type GradeItemInput, type ResourceInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
 import { releaseArtifactBytes } from "./domain/artifact-audit";
+import { ACADEMIC_EVENT_CHANNEL, createAcademicEventConsumer, createSnapshotSavedEvent, parseAcademicEvent, type AcademicEventSource } from "./domain/academic-events";
 import { StorageHealthPanel } from "./StorageHealthPanel";
 import { StorageRecoveryBanner } from "./StorageRecoveryBanner";
 
@@ -571,14 +572,56 @@ export default function App() {
   const [conflictActionMessage,setConflictActionMessage] = useState("");
   const [remoteUpdateAvailable,setRemoteUpdateAvailable] = useState(false);
   const [reloadingAfterConflict,setReloadingAfterConflict] = useState(false);
+  const [remoteNotice,setRemoteNotice] = useState("");
+  // Typed internal events (NS-CAI-002): refs give the long-lived channel listener the current state.
+  const snapshotRef = useRef(snapshot); snapshotRef.current = snapshot;
+  const blockedRef = useRef(false); blockedRef.current = Boolean(unreadable) || conflicts.length > 0;
+  const lastSavedJsonRef = useRef<string|null>(null);
+  const lastSavedSnapshotRef = useRef<AcademicSnapshot|null>(null);
+  const eventSourceRef = useRef<AcademicEventSource>("user-action");
+  const consumerRef = useRef(createAcademicEventConsumer(initialLoad.snapshot.revision));
+  const channelRef = useRef<BroadcastChannel|null>(null);
   useEffect(() => {
-    setStorageAvailable(saveAcademicSnapshot(snapshot));
+    const saved = saveAcademicSnapshot(snapshot);
+    setStorageAvailable(saved);
     setConflicts(loadAcademicConflicts());
+    // Announce only revisions that are now the saved workspace (not ones preserved as a conflict).
+    if (!saved || !isPersistedSnapshot(snapshot)) return;
+    const json = JSON.stringify(snapshot);
+    if (lastSavedJsonRef.current !== null && lastSavedJsonRef.current !== json) {
+      try { channelRef.current?.postMessage(createSnapshotSavedEvent(lastSavedSnapshotRef.current, snapshot, { source: eventSourceRef.current })); } catch { /* The storage event remains the fallback signal. */ }
+    }
+    eventSourceRef.current = "user-action";
+    lastSavedJsonRef.current = json; lastSavedSnapshotRef.current = snapshot;
+    consumerRef.current.observe(snapshot.revision);
   }, [snapshot]);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(ACADEMIC_EVENT_CHANNEL);
+    channelRef.current = channel;
+    channel.onmessage = message => {
+      const event = parseAcademicEvent(message.data);
+      if (!event || consumerRef.current.accept(event) !== "apply") return;
+      // Adopt the newer saved workspace only when this tab holds nothing unsaved and no recovery or conflict is open;
+      // otherwise fall back to the explicit "Reload latest" prompt, and the conflict path decides.
+      const current = snapshotRef.current;
+      const clean = !blockedRef.current && lastSavedJsonRef.current === JSON.stringify(current);
+      const loaded = loadAcademicSnapshotResult();
+      if (clean && loaded.status === "loaded" && loaded.snapshot.revision > current.revision) {
+        // Update the ref now: a storage event can arrive before React re-renders and must see the adopted snapshot.
+        snapshotRef.current = loaded.snapshot;
+        lastSavedJsonRef.current = JSON.stringify(loaded.snapshot); lastSavedSnapshotRef.current = loaded.snapshot;
+        setSnapshot(loaded.snapshot); setRemoteUpdateAvailable(false);
+        setRemoteNotice("Updated with changes saved in another NORTHSTAR tab.");
+      } else if (!clean) setRemoteUpdateAvailable(true);
+    };
+    return () => { channel.close(); channelRef.current = null; };
+  }, []);
+  useEffect(() => { if (!remoteNotice) return; const timer = window.setTimeout(() => setRemoteNotice(""), 6000); return () => window.clearTimeout(timer); }, [remoteNotice]);
   useEffect(() => { setConflictBundleExported(false); setConflictActionMessage(""); }, [conflicts]);
   useEffect(() => {
     const onStorage = (event:StorageEvent) => {
-      if(event.key===ACADEMIC_STORAGE_KEY) setRemoteUpdateAvailable(true);
+      if(event.key===ACADEMIC_STORAGE_KEY && !isPersistedSnapshot(snapshotRef.current)) setRemoteUpdateAvailable(true);
       if(event.key===ACADEMIC_CONFLICTS_KEY) setConflicts(loadAcademicConflicts());
     };
     window.addEventListener("storage",onStorage);
@@ -652,14 +695,14 @@ export default function App() {
   const handleImport = async (restored:AcademicSnapshot) => {
     // Save first: attachment bytes are only cleared once the restored workspace is safely stored.
     if(!saveAcademicSnapshot(restored,true)){setArtifactMessage("The backup could not be saved, so nothing was changed. Browser storage may be full or blocked, or unreadable saved data could not be archived first.");return;}
-    setSnapshot(restored); setUnreadable(null); setRemoteUpdateAvailable(false);
+    eventSourceRef.current="import"; setSnapshot(restored); setUnreadable(null); setRemoteUpdateAvailable(false);
     // Bytes still referenced by the restored workspace (a backup from this browser) or by recovery copies are kept.
     await releaseBytes((snapshot.artifacts??[]).map(item=>item.id),"Backup restored. Binary file attachments are not part of JSON backups.");
   };
   const handleReset = async () => {
     const fresh=resetAcademicSnapshot();
     if(!fresh){setArtifactMessage("The workspace could not be reset because browser storage rejected the change. Nothing was changed.");return;}
-    setSnapshot(fresh); setUnreadable(null); setConflicts(loadAcademicConflicts()); setRemoteUpdateAvailable(false);
+    eventSourceRef.current="reset"; setSnapshot(fresh); setUnreadable(null); setConflicts(loadAcademicConflicts()); setRemoteUpdateAvailable(false);
     await releaseBytes((snapshot.artifacts??[]).map(item=>item.id),"Demo workspace reset.");
   };
   const handleRecoveryDownload = () => {
@@ -680,7 +723,7 @@ export default function App() {
     if(!confirmed)return;
     const fresh=startFreshAfterArchiving({allowWithoutArchive:originalExported});
     if(!fresh){setRecoveryMessage(originalExported?"A fresh workspace could not be saved. Your original data has not been changed.":"The original could not be copied to the recovery store (browser storage may be full), so nothing was replaced. Download the original data first, then try again.");return;}
-    setSnapshot(fresh); setUnreadable(null); setRecoveryMessage(""); setOriginalExported(false);
+    eventSourceRef.current="recovery"; setSnapshot(fresh); setUnreadable(null); setRecoveryMessage(""); setOriginalExported(false);
     setArtifactMessage(loadAcademicRecoveryEntries().length>0?"Fresh workspace started. Your original data was kept in this browser's recovery store.":"Fresh workspace started.");
   };
   const handleConflictDownload = () => {
@@ -702,5 +745,5 @@ export default function App() {
     window.setTimeout(()=>window.location.reload(),900);
   };
   const handleReloadLatest = () => window.location.reload();
-  return <div className="app" data-theme={theme}><a className="skip-link" href="#main-content">Skip to main content</a><Sidebar snapshot={snapshot}/><div className="main">{unreadable&&<StorageRecoveryBanner reason={unreadable.reason} message={recoveryMessage} onDownload={handleRecoveryDownload} onRetry={handleRecoveryRetry} onStartFresh={handleRecoveryStartFresh}/>}{reloadingAfterConflict&&<div className="conflict-reload-overlay" role="status">Saved conflict bundle acknowledged. Reloading the latest saved workspace…</div>}{conflicts.length>0&&<div className="storage-warning conflict-warning" role="alert"><div><b>Concurrent academic edit preserved</b><span>Two tabs changed the same saved revision. Neither version was silently overwritten. Download both snapshots first. The bundle lists attachment metadata but excludes file bytes; separately download any attachments you need. Conflict records remain until you confirm that the bundle is saved.</span>{conflictActionMessage&&<span role="status">{conflictActionMessage}</span>}</div><button className="primary-action" onClick={handleConflictDownload}>Download both versions</button>{conflictBundleExported&&<button className="quiet-action" onClick={handleConflictResolve}>I've saved the bundle — reload latest saved copy</button>}</div>}{remoteUpdateAvailable&&conflicts.length===0&&<div className="storage-warning" role="status"><span>Another NORTHSTAR tab saved newer academic data. Reload to use the latest saved workspace.</span><button className="quiet-action" onClick={handleReloadLatest}>Reload latest</button></div>}<Routed theme={theme} onThemeChange={setTheme} snapshot={snapshot} onStatus={handleStatus} onCreate={handleCreate} onArtifactAttach={handleArtifactAttach} onArtifactDownload={handleArtifactDownload} onArtifactDelete={handleArtifactDelete} artifactMessage={artifactMessage} onCourseCreate={handleCourseCreate} onCourseUpdate={handleCourseUpdate} onUpdate={handleUpdate} onDelete={handleDelete} onResourceCreate={handleResourceCreate} onResourceUpdate={handleResourceUpdate} onResourceDelete={handleResourceDelete} onStudyCreate={handleStudyCreate} onStudyRate={handleStudyRate} onStudyDelete={handleStudyDelete} onDraftSave={handleDraftSave} onDraftDelete={handleDraftDelete} onEventCreate={handleEventCreate} onEventUpdate={handleEventUpdate} onEventDelete={handleEventDelete} onGradeCreate={handleGradeCreate} onGradeUpdate={handleGradeUpdate} onGradeDelete={handleGradeDelete} onImport={handleImport} onReset={handleReset}/>{!storageAvailable&&!unreadable&&<div className="storage-warning" role="status">Browser storage is unavailable. Changes are kept for this session only.</div>}</div></div>;
+  return <div className="app" data-theme={theme}><a className="skip-link" href="#main-content">Skip to main content</a><Sidebar snapshot={snapshot}/><div className="main">{unreadable&&<StorageRecoveryBanner reason={unreadable.reason} message={recoveryMessage} onDownload={handleRecoveryDownload} onRetry={handleRecoveryRetry} onStartFresh={handleRecoveryStartFresh}/>}{reloadingAfterConflict&&<div className="conflict-reload-overlay" role="status">Saved conflict bundle acknowledged. Reloading the latest saved workspace…</div>}{conflicts.length>0&&<div className="storage-warning conflict-warning" role="alert"><div><b>Concurrent academic edit preserved</b><span>Two tabs changed the same saved revision. Neither version was silently overwritten. Download both snapshots first. The bundle lists attachment metadata but excludes file bytes; separately download any attachments you need. Conflict records remain until you confirm that the bundle is saved.</span>{conflictActionMessage&&<span role="status">{conflictActionMessage}</span>}</div><button className="primary-action" onClick={handleConflictDownload}>Download both versions</button>{conflictBundleExported&&<button className="quiet-action" onClick={handleConflictResolve}>I've saved the bundle — reload latest saved copy</button>}</div>}{remoteNotice&&<div className="storage-warning remote-notice" role="status"><span>{remoteNotice}</span></div>}{remoteUpdateAvailable&&conflicts.length===0&&<div className="storage-warning" role="status"><span>Another NORTHSTAR tab saved newer academic data. Reload to use the latest saved workspace.</span><button className="quiet-action" onClick={handleReloadLatest}>Reload latest</button></div>}<Routed theme={theme} onThemeChange={setTheme} snapshot={snapshot} onStatus={handleStatus} onCreate={handleCreate} onArtifactAttach={handleArtifactAttach} onArtifactDownload={handleArtifactDownload} onArtifactDelete={handleArtifactDelete} artifactMessage={artifactMessage} onCourseCreate={handleCourseCreate} onCourseUpdate={handleCourseUpdate} onUpdate={handleUpdate} onDelete={handleDelete} onResourceCreate={handleResourceCreate} onResourceUpdate={handleResourceUpdate} onResourceDelete={handleResourceDelete} onStudyCreate={handleStudyCreate} onStudyRate={handleStudyRate} onStudyDelete={handleStudyDelete} onDraftSave={handleDraftSave} onDraftDelete={handleDraftDelete} onEventCreate={handleEventCreate} onEventUpdate={handleEventUpdate} onEventDelete={handleEventDelete} onGradeCreate={handleGradeCreate} onGradeUpdate={handleGradeUpdate} onGradeDelete={handleGradeDelete} onImport={handleImport} onReset={handleReset}/>{!storageAvailable&&!unreadable&&<div className="storage-warning" role="status">Browser storage is unavailable. Changes are kept for this session only.</div>}</div></div>;
 }
