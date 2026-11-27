@@ -1,1 +1,3 @@
 node_modules/
+test-results/
+apps/web/e2e/offline-qualification/dist/
