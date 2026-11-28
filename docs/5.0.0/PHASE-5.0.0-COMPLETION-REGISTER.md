@@ -10,7 +10,7 @@
   - Verified before this revision: the bundle, the patches applied onto `de506b4` and the source ZIP all reconstruct `ded992b`, and the working tree is clean.
   - Commits after it are listed in the current change report.
 - The supplied history, bundle and tree hash were re-checked against the repository before any change.
-- **Baseline verified 2026-11-28 (owner-decisions batch):** handoff commit `e4f31cc32cd7ec0f61941e239a8c482373cb3983`, tree `d4c05957d7a696e9da2a744c63e1893288eab6aa`, 54 commits over `71dced0`. Before any change, the cumulative bundle, the patch archive and the source ZIP each reconstructed `d4c0595`, and the working tree was clean. Commits after it are listed in the current change report.
+- **Baseline verified 2026-11-28 (owner-decisions batch):** handoff commit `e4f31cc32cd7ec0f61941e239a8c482373cb3983`, tree `d4c05957d7a696e9da2a744c63e1893288eab6aa`, 54 commits over `71dced0`. Re-verified on 2026-11-28 against the unchanged `e4f31cc` handoff files: the cumulative bundle (`71dced0..e4f31cc`), the patches applied onto `f919dcf` and the source ZIP each reconstruct tree `d4c0595`. This batch was built on `e4f31cc`. Commits after it are listed in the current change report.
 
 **Phase state: OPEN.** All owner decisions were approved on 2026-11-28 and are applied below. The completion gate (§6) now waits only on **A-1**, the mandatory qualification run on the final commit. No requirement below is called *Verified* on the strength of local runs.
 
