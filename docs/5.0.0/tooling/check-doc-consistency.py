@@ -11,6 +11,8 @@ Exit status 1 on any finding.
 """
 import glob, os, re, subprocess, sys
 D = "docs/5.0.0"
+if subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True).returncode:
+    sys.exit("Run this check from inside a Git checkout of the repository (commit references cannot be resolved otherwise).")
 findings = []
 # 1. references
 for doc in glob.glob(f"{D}/*.md"):
