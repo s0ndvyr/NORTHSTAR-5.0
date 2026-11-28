@@ -81,7 +81,7 @@ No commit after `71dced0` has CI evidence. So every automated requirement is at 
 Abbreviations:
 - "Impl/unverif." = Implemented, unverified.
 - File paths are relative to `apps/web/` unless they start with `docs/`.
-- Journey numbers (J1–J34) are in `TEST-EVIDENCE-MAP.md`.
+- Journey numbers (J1–J37) are in `TEST-EVIDENCE-MAP.md`.
 
 ### 4.1 In Phase 5.0.0
 
@@ -122,7 +122,7 @@ Abbreviations:
 | NS-GOV-002 | Planning continues without unauthorized implementation | Governance | Verified (REPO) | — | No provider, BFF or migration code. Excluded capabilities are guarded by `check-architecture.mjs` | Repository evidence | REPO; NODE scope guard | — | — |
 | NS-GOV-003 | Inventory findings reconciled to requirements and risks | Governance | In progress | NSX-017/018 | This register; `PHASE-PROGRESS.md` risks | Reconciled register | DOC | Queue U-3, U-8 | — |
 | NS-GOV-004 | Sign-off needs exact-source reconciliation | Governance | In progress | All | This register §6; deliverable cross-checks | Gate review passes | DOC | Gate unmet | — |
-| NS-GOV-005 | Dedicated development branch; production protected | EFP-DEC-21 | Verified (REPO) | — | `northstar-5.0.0-development`. No production, workflow-branch or deploy changes; the CI edits are on the development workflow only | Repository evidence | REPO (`git log` of all 35 commits) | — | — |
+| NS-GOV-005 | Dedicated development branch; production protected | EFP-DEC-21 | Verified (REPO) | — | `northstar-5.0.0-development`. No production, workflow-branch or deploy changes; the CI edits are on the development workflow only | Repository evidence | REPO (`git log 71dced0..HEAD`: every commit is on the development branch; the count is stated in the current change report) | — | — |
 | NS-GOV-006 | Planning-module format rule | Owner rule | Verified (REPO, process) | — | Process rule | Applied to planning modules | REPO | — | — |
 | NS-MIG-001 | Capability-led legacy mapping | DAP-DEC-04 | In progress | NSX-015 | `docs/5.0.0/LEGACY-CAPABILITY-AND-DATA-MIGRATION-MAP.md` | Full parity map | DOC | Queue U-5 | — |
 | NS-MIG-002 / 003 / 005 | Complete legacy source inventory | EFP-DEC-16 | In progress | NSX-004 | `docs/5.0.0/SOURCE-TREE-AND-PERSISTENCE-INVENTORY.md` | Every tracked legacy file classified | DOC | Queue U-5 | — |

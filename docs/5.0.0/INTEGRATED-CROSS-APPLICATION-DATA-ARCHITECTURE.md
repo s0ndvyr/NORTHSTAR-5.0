@@ -4,7 +4,8 @@
 **Workstream:** Cross-Application Intelligence  
 **Status:** Integrated planning specification — review pending  
 **Decision sources:** CAI-DEC-01 through CAI-DEC-05; DAP-DEC-01 through DAP-DEC-05; EFP-DEC-01 through EFP-DEC-05  
-**Authorization:** Planning only. No application code, physical schema, migration, dependency installation, live provider access, deployment, or runtime qualification is authorized.
+**Authorization (current, 2026-11-27):** bounded local/demo implementation in `apps/web/` and development-branch CI/build/test are authorized (see §17 and `IMPLEMENTATION-READINESS-AND-TRANSITION-PLAN.md`). Still not authorized: live provider access, provider sync services, physical persistence redesign, persisted data migration (O-2), deployment, production changes and legacy retirement.
+**Authorization (original planning checkpoint, superseded for local implementation by §17):** Planning only. No application code, physical schema, migration, dependency installation, live provider access, deployment, or runtime qualification is authorized.
 
 ## 1. Purpose and authority
 
@@ -263,5 +264,7 @@ No other live academic provider connector was found in the audited source. This 
 ## 17. Authorization supersession and current architecture status
 
 The planning-only authorization statements in Sections 1 and 12 record the earlier architecture checkpoint. A later separate owner authorization, documented in `IMPLEMENTATION-READINESS-AND-TRANSITION-PLAN.md` and the development-branch README, permits bounded local/demo implementation in `apps/web/` and development-branch CI/build/test. This does not reopen Phase 0.
+
+**Implemented under that bounded authorization (local only, no provider), as of 2026-11-27:** one canonical snapshot with pure commands (CAI-DEC-01); typed, versioned, idempotent internal events between tabs (`academic.snapshot.saved.v1`, CAI-DEC-02, `src/domain/academic-events.ts`); record-level provenance and provider-owned status guards (CAI-DEC-03, partial); local conflict preservation (CAI-DEC-04); durable local writes with archive-first recovery (CAI-DEC-05, local part); an opt-in build-only CSP. Status and evidence for each are in `PHASE-5.0.0-COMPLETION-REGISTER.md`; none is CI-qualified yet.
 
 This integrated architecture remains a **planning specification** for live provider integration, provider SyncRun/SyncCheckpoint services, physical persistence redesign, data migration, external tenant access, production deployment and legacy runtime retirement. Those remain gated by the task-specific approvals in the execution plan. The secure BFF decision remains the required boundary if any live provider access is later authorized; the current app has no provider token or live API request.

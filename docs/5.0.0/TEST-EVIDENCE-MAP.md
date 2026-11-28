@@ -81,6 +81,8 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 
 ## Requirements with no automated evidence (non-exhaustive, highest priority first)
 
-NS-UX-002 and NS-QUAL-002 (device), NS-CAN-002/003/004/011 (no provider), NS-AI-002/003 (no provider), NS-CAI-002/003/008/009, NS-SEC-002/003, NS-REL-001, NS-MIG-001..005 (legacy runtime not exercised).
+NS-UX-002 and NS-QUAL-002 (device), NS-CAN-002/003/004/011 (no provider), NS-AI-002/003 (no provider), NS-CAI-003/008/009 (provider sync), NS-SEC-002/003, NS-REL-001, NS-MIG-001..005 (legacy runtime not exercised).
+
+**Correction 2026-11-27:** NS-CAI-002 was previously listed here. It now has **local** automated evidence (SHIM `academic-events.test.ts`; PW-Q J35–J37 and the updated J13) and **no CI-qualified evidence**. That is the same position as every other requirement on the current tree: CI-qualified evidence exists only for the 13 original journeys on `4aaa2984`/`d6622c8d`, which predate all 5.0.0 changes since `71dced0`.
 
 **Reconciliation finding (NSX-017):** `NS-SCOPE-001` is cited in 16 documents (including the plan, NSX-020 and the verification blueprint) but has no row in the `REQUIREMENTS-TRACEABILITY.md` catalogue. Its source is the owner's no-LMS-replacement clarification. Adding the row is left to the NSX-017 reconciliation and has not been done here.
