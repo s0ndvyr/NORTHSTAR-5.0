@@ -21,7 +21,7 @@
 
 Dependency order (plan §4) puts NSX-022/029 qualification and CI evidence ahead of new product-phase features. Starting 5.0.4 features before the foundation has CI evidence would build on unqualified persistence. The next unblocked product work after the CI run is 5.0.2/5.0.3 contract defects that need no owner decision, then 5.0.4.
 
-## Risk review additions (NSX-018 input, 2026-11-27)
+## Risk review additions (NSX-018 input, 2026-11-27; superseded by `RISK-REGISTER.md`, which consolidates these as R-02..R-04, R-07 and R-12)
 
 | ID | Risk | Status |
 |---|---|---|

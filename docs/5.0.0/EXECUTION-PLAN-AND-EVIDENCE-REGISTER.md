@@ -2,7 +2,7 @@
 
 **Control document:** Execution plan for the existing NORTHSTAR 5.0.0 project  
 **Status:** Active; baseline verified, scope reconciliation and evidence work in progress  
-**Plan revision:** 1.6 — 2026-11-27 (phase-completion governance: `PHASE-5.0.0-COMPLETION-REGISTER.md` is the authoritative Phase 5.0.0 register)  
+**Plan revision:** 1.7 — 2026-11-27 (all unblocked Phase 5.0.0 queue items done; gate blocked only by ENV-1..3 and named owner decisions). Earlier: 1.6 — 2026-11-27 (phase-completion governance: `PHASE-5.0.0-COMPLETION-REGISTER.md` is the authoritative Phase 5.0.0 register)  
 **Execution branch:** `northstar-5.0.0-development`  
 **Planning baseline branch:** `northstar-5.0.0-phase-0-setup`  
 **Phase 0:** Formally closed; this document does not reopen it  
@@ -525,7 +525,7 @@ Verified log output: 17 workflow steps succeeded; Vitest reported 3 files / 51 t
 
 ## 9. Next execution actions
 
-0. **Phase 5.0.0 is OPEN (gate review in the completion register §6). Next unblocked batches: U-3, U-4, U-5, U-7, U-8, U-9 (register §5); U-1, U-2 and U-6 are done. Environment gate ENV-1 (CI) remains the qualification blocker.** Earlier note: **Next outstanding task: NSX-022 — CI qualification of `71dced0..HEAD`** (external dependency: a run of `northstar-web-qualification.yml`, or an environment that can reach the npm registry). It is the only gate between the PW-Q/SHIM evidence and qualified evidence. In parallel and unblocked: NSX-017 catalogue reconciliation (NS-SCOPE-001), NSX-016 failure matrix for unevidenced requirements, NSX-024 legacy parity. Owner decisions pending: O-2 (migration), WC-03/04/05, NSX-029 binary archive/restore scope.
+0. **Phase 5.0.0 is OPEN (gate review in the completion register §6). All register queue items U-1..U-9 and D-3 are done (register §5). The only remaining unblocked task is the full qualification run once ENV-1 clears. Environment gate ENV-1 (CI) remains the qualification blocker.** Earlier note: **Next outstanding task: NSX-022 — CI qualification of `71dced0..HEAD`** (external dependency: a run of `northstar-web-qualification.yml`, or an environment that can reach the npm registry). It is the only gate between the PW-Q/SHIM evidence and qualified evidence. In parallel and unblocked: NSX-017 catalogue reconciliation (NS-SCOPE-001), NSX-016 failure matrix for unevidenced requirements, NSX-024 legacy parity. Owner decisions pending: O-2 (migration), WC-03/04/05, NSX-029 binary archive/restore scope.
 
 1. Preserve the qualified HTTPS URL validation checkpoint d6622c8d / run 45744506192; continue CSP/response-header design, dynamic security tests and broader recovery qualification under NSX-022/025/029.
 2. Complete NSX-022's offline/recovery matrix: storage quota/corruption, interrupted writes, cross-tab competing edits, reload recovery and safe conflict export acknowledgement.

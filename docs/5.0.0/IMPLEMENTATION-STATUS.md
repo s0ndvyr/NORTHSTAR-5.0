@@ -125,3 +125,7 @@ Base `59501d9`. The new commits are listed in the execution plan §5. Status wor
 
 Status authority moved to `PHASE-5.0.0-COMPLETION-REGISTER.md`; Phase 5.0.0 is **open**. New since `433e7d8`: architecture/persistence/scope guard (real Node, CI step added); service-worker update defect fixed with journeys; WCAG AA contrast, target size, reflow, emulated iPad layouts and reduced-motion journeys. Still not run: Vitest, `tsc -b`, `vite build`, `npm audit`, CI (ENV-1); device (ENV-2); manual AT review (ENV-3).
 
+## Phase 5.0.0 checkpoint — all unblocked work done (2026-11-27)
+
+New since `de506b4`: handoff inconsistencies reconciled; D-3 field authority and DEMO labels; shared design-token layer (single enforced colour source); entity mapping; complete legacy parity and data-preservation map; failure-case matrix with four new journeys, one of which found and fixed an orphan-attachment defect; consolidated risk register; catalogue reconciled. Phase 5.0.0 stays **open**, gated only on ENV-1 (CI), ENV-2 (device), ENV-3 (AT review) and named owner decisions (register §6).
+
