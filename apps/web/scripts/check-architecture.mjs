@@ -74,6 +74,23 @@ for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment
   }
 }
 
+// NS-UX-001 / U-7: src/tokens.css is the single authoritative colour source. Other stylesheets and inline styles may not
+// contain colour literals, and every --ns-* token they use must be defined there.
+const tokens = read(join(APP, "src/tokens.css"));
+const defined = new Set([...tokens.matchAll(/(--ns-[a-z0-9-]+)\s*:/g)].map(match => match[1]));
+const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\brgba?\(\s*\d|\bhsla?\(\s*\d/;
+for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !path.endsWith("tokens.css"))) {
+  const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+  const declarations = text.replace(/[^{}]+\{/g, "{");
+  const literal = declarations.match(COLOUR_LITERAL);
+  if (literal) fail("NS-UX-001 colour literal outside src/tokens.css", file, literal[0]);
+  for (const match of text.matchAll(/var\((--ns-[a-z0-9-]+)\)/g)) if (!defined.has(match[1])) fail("NS-UX-001 undefined design token", file, match[1]);
+}
+for (const file of productionFiles.filter(path => path.endsWith(".tsx"))) {
+  const literal = code(file).match(/style=\{\{[^}]*(#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d)/);
+  if (literal) fail("NS-UX-001 colour literal in an inline style", file, literal[1]);
+}
+
 // NS-SCOPE-001: no native submission, quiz/test engine or general document editor in the new app.
 const SCOPE = [
   [/\bsubmitAssignment\b|\bturnIn[A-Z]\w*|\/submissions\b/, "native assignment submission"],
