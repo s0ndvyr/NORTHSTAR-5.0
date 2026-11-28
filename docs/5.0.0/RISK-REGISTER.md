@@ -1,0 +1,67 @@
+# NORTHSTAR 5.0 — Consolidated Risk Register (NSX-018, queue U-8)
+
+**Date:** 2026-11-27 · **Authority:** the single risk register for 5.0. It reconciles:
+- `CROSS-APPLICATION-INTELLIGENCE-PLANNING.md` §14
+- `INTEGRATED-CROSS-APPLICATION-DATA-ARCHITECTURE.md` §10
+- `ENGINEERING-FOUNDATION-PLANNING.md` (engineering risks)
+- `DATA-ARCHITECTURE-VERIFICATION-BLUEPRINT.md` §7
+- `CSP-SECURITY-ASSESSMENT.md` §4a
+- the R-WP4 entries in `PHASE-PROGRESS.md`
+
+Those tables remain as history; this register is current.
+
+**Columns:**
+- **Owner:**
+  - *Owner* is you, for risks that need a decision or a device session.
+  - *Eng* is the implementing engineer, for technical mitigation.
+- **Severity / likelihood:** H/M/L for the *residual* risk on the current tree.
+- **Status:**
+  - *Open*: no mitigation yet.
+  - *Mitigated, unverified*: the mitigation is implemented with local evidence only.
+  - *Mitigated*: the mitigation is verified in CI or in repository evidence.
+  - *Accepted*: the residual risk is acknowledged with a rationale.
+- **Phase:** the phase that must close the risk.
+
+| ID | Category | Risk | Owner | Sev / Lik | Mitigation (implemented or planned) | Status | Depends on | Verification criteria | Phase |
+|---|---|---|---|---|---|---|---|---|---|
+| R-01 | Qualification | No commit since `71dced0` has project CI evidence; local results use stand-ins (esbuild, router/framer-motion/lucide stand-ins, vitest shim) | Owner (CI run) / Eng | H / H | Exact CI commands recorded; offline qualification build labelled; nothing claimed as CI | Open | ENV-1 | Green `northstar-web-qualification.yml` on the delivered HEAD | 5.0.0 |
+| R-02 | Qualification | Real-library behaviour differs from the stand-ins: routing match order, framer-motion exit timing and reduced motion (F-2), lucide markup under CSP | Eng | M / M | CI runs the suite and the CSP-enforced suite with the real libraries; `MotionConfig reducedMotion="user"` | Mitigated, unverified | R-01 | J24 and J34 green in CI; manual reduced-motion check | 5.0.0 |
+| R-03 | Qualification | Local Playwright 1.63 versus the CI-pinned 1.56.1 | Eng | L / M | Journeys use stable APIs only | Mitigated, unverified | R-01 | CI run | 5.0.0 |
+| R-04 | Performance | Bundle budget and real build size are unmeasured locally | Eng | M / M | `check-bundle-budget.mjs` in CI | Open | R-01 | Budget check green in CI | 5.0.0 |
+| R-05 | Data loss | Browser storage eviction or device loss deletes the local workspace | Owner / Eng | H / M | JSON backup export/restore; archive-first recovery; conflict bundles; WC-09 banner | Mitigated, unverified | ENV-2 | Safari/iPad eviction behaviour measured (NS-OFF-002); restore rehearsal on device | 5.0.0 (policy), 5.0.6 (device) |
+| R-06 | Data loss | Unreadable stored data silently replaced | Eng | H / L | Byte-for-byte archive before any replace; replace refused when archiving fails (real quota tested) | Mitigated, unverified | R-01 | J14, J15, J21; recovery tests in CI | 5.0.0 |
+| R-07 | Data loss | Attachment bytes and metadata drift apart (separate stores, non-atomic) | Eng / Owner | M / M | Bytes released only after persisted ownership is settled; orphan audit and confirmed cleanup; protection for files named by conflict or recovery copies | Mitigated, unverified (atomicity open) | O-NSX029 | J16–J19, J22, J23 in CI; cross-store transaction design after the scope decision | 5.0.0 |
+| R-08 | Integrity | Concurrent tabs overwrite each other (last write wins) | Eng | H / M | Revision check; same-revision conflict preserved; typed events with safe adoption; adoption race fixed | Mitigated, unverified | R-01 | J13, J35–J37 in CI | 5.0.0 |
+| R-09 | Security / privacy | Legacy Canvas tokens and vault secrets remain in the legacy origin's storage; a shared origin or an import could expose them | Owner | H / L | 5.0 never reads or imports legacy keys (architecture check enforces 5.0 key names); credentials are excluded from any future import | Mitigated (REPO) | NSX-028 | Legacy map §12.3; check passes | 5.0.0 |
+| R-10 | Security | Injection or script compromise of a page that holds personal academic data | Eng | M / L | No HTML sinks or network clients (enforced); HTTPS-only links; opt-in CSP with violation journey | Mitigated, unverified | R-01, D-4 | CSP default-on after green CI; response headers once the host is chosen | 5.0.0 (meta CSP), 5.0.6 (headers) |
+| R-11 | Security | Clickjacking: `frame-ancestors` cannot be set in a meta policy | Owner | M / L | Needs response headers | Open | D-4 | Header present on the chosen host | 5.0.6 |
+| R-12 | Offline | Service worker serves a stale or broken shell after an update | Eng | H / L | Entry assets precached per deployment; old caches deleted on activate; cache bounded without evicting the shell (blank-offline defect fixed) | Mitigated, unverified | R-01 | J25, J26 in CI; on-device update test | 5.0.0 |
+| R-13 | Offline | Service-worker cache exposes private or stale content | Eng | L / L | Same-origin shell and assets only; no API responses cached (none exist) | Mitigated (REPO) | — | Re-evaluate when any API is added (5.0.1) | 5.0.1 |
+| R-14 | Product scope | Reintroducing LMS-replacement features (quiz engine, submission, document editor) | Owner / Eng | M / L | Scope guard in the architecture check; journeys J8 and J10; practice data kept inert | Mitigated (NODE) | — | Check in CI | 5.0.0 |
+| R-15 | Product scope | Demo data mistaken for provider data, or provider claims shown while not connected | Eng | M / L | DEMO/PERSONAL labels; AI and Canvas labelled "not connected" (J10, J38) | Mitigated, unverified | R-01 | J10, J38 in CI | 5.0.0 |
+| R-16 | Integrity | Official provider fields overwritten locally once provider data exists | Eng | M / L | D-3 rule: official fields read-only for provider records; personal overlay editable | Mitigated, unverified | 5.0.1 adapter | Field-authority tests in CI; adapter tests in 5.0.1 | 5.0.0 rule, 5.0.1 data |
+| R-17 | Operations | No durable audit trail of changes (typed events are transient) | Owner | L / M | Revision counter, conflict bundles and backups give recoverability; no in-scope requirement demands an audit log | Accepted (5.0.0) | — | Revisit with provider sync | 5.0.1 |
+| R-18 | Migration | The v1→v2 schema split cannot happen without risk to stored data | Owner | H / L | Archive-first, reversible procedure designed and tested unwired; not activated | Open (decision) | O-2 | T-M5..T-M15 in CI after authorization | 5.0.0 (if authorized) |
+| R-19 | Accessibility | Screen-reader, zoom and switch-access behaviour unverified | Owner | M / M | Automated names, contrast, keyboard, reflow, targets and reduced-motion journeys | Mitigated, unverified (automated part) | ENV-3 | Manual AT review recorded | 5.0.0 |
+| R-20 | Device | iPad Safari behaviour (touch, viewport, storage quota, PWA install) untested on a physical device | Owner | H / M | Emulated iPad viewport journeys | Open | ENV-2 | NSX-023 device session | 5.0.6 (device), 5.0.0 (layout baseline) |
+| R-21 | Design | Light-theme overrides and per-rule colours drift from the token layer | Eng | L / M | Single token source enforced; computed-style diff tooling; contrast journeys | Mitigated (NODE) | — | Check plus J27/J28 in CI | 5.0.0 |
+| R-22 | Integration | Provider APIs lack push, differ from assumptions or need partnership approval | Owner | H / M | Capability matrix, evidence classes, secure BFF boundary; no live access | Open (gated) | NSX-027 | Tenant verification after authorization | 5.0.1 |
+| R-23 | Integration | Duplicate events or queued replays trigger duplicate actions | Eng | M / L | Event dedupe by id; stale revisions rejected; no provider writes exist | Mitigated, unverified (local) | R-01 | Academic-events tests and J36 in CI; provider idempotency in 5.0.1 | 5.0.0 local, 5.0.1 provider |
+| R-24 | Integration | Workspace projections drift from the canonical data | Eng | M / L | Single snapshot; projections derived, not stored; cross-workspace journeys | Mitigated, unverified | R-01 | J2–J7, J13 in CI | 5.0.0 |
+| R-25 | Governance | Documentation mistaken for proof | Eng | M / M | Evidence classes everywhere; "Verified" reserved for CI or repository evidence; completion gate review | Mitigated (process) | — | Gate review in the completion register | 5.0.0 |
+| R-26 | Legacy | Hidden workflow regression or data loss in the legacy runtime | Owner | M / L | No legacy file touched (blob hashes unchanged); full key inventory; no import | Mitigated (REPO) | NSX-028 | Legacy tests still pass in the legacy workflow | 5.0.0 |
+| R-27 | Supply chain | Vulnerable dependencies | Eng | M / M | `npm audit --omit=dev --audit-level=high` in CI; locked versions | Open (unmeasured) | R-01 | Audit green in CI | 5.0.0 |
+
+## Resolved defects recorded as closed risks (local evidence)
+
+These were found and fixed during Phase 5.0.0 and are listed for history:
+
+| Former ID | What was wrong | Fixed in | Now covered by |
+|---|---|---|---|
+| R-WP4-1 | Relative `base` broke deep links | `eff63db` | R-12 |
+| R-WP4-2 | Attachment bytes deleted before ownership settled | `4e833b7` | R-07 |
+| — | Blank offline launch after a service-worker update | `b62943c` | R-12 |
+| — | Text contrast below WCAG AA | `d243477` | R-19, R-21 |
+| — | Cross-tab adoption race | `5a7e3cc` | R-08 |
+
+R-WP4-3, R-WP4-4 and R-WP4-5 continue as R-02, R-03 and R-04.

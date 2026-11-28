@@ -17,7 +17,7 @@
 
 Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 45744014664) and `d6622c8d` (run 45744506192). **No commit after `71dced0` has CI evidence.**
 
-## Browser journeys (37) — latest local result: 36 passed + 1 skipped (J24 skips without a policy) PW-Q, and 37/37 with `NORTHSTAR_CSP=enforce`
+## Browser journeys (42) — the latest local result is recorded in the current change report (PW-Q; J24 skips without a policy)
 
 | # | Journey | Requirements | Task | Failure case covered | Negative control |
 |---|---|---|---|---|---|
@@ -54,6 +54,11 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | 35 | A change saved in one tab appears in another open tab without a reload; both keep editing without conflict | NS-CAI-002, NS-CAI-010 | U-1 | Storage event racing the channel event | Previous App.tsx fails; race reproduced 1/25 before the fix |
 | 36 | Forged, malformed, duplicate and stale events change nothing | NS-CAI-002, NS-SEC-001 | U-1 | Untrusted messages | — |
 | 37 | A tab in unreadable-data recovery never adopts another tab's workspace automatically | NS-CAI-002, NS-DATA-005 | U-1 | Recovery plus cross-tab | — |
+| 38 | D-3: demo assignments labelled DEMO and editable; own assignments labelled PERSONAL | NS-DATA-002, NS-CAI-004 | D-3 | Mislabelled demo data | — |
+| 39 | FC-1: storage refuses writes from session start; session-only edits; no attachment stored | NS-DATA-005, NS-DATA-007 | U-4 | Blocked storage | Fails on previous App.tsx |
+| 40 | FC-2: IndexedDB unavailable; failure reported; no dangling metadata | NS-DATA-007 | U-4 | IndexedDB failure | — |
+| 41 | FC-3: while a conflict is open, further changes are preserved as conflicts, never published or adopted | NS-CAI-002, NS-CAI-005 | U-4 | Conflict plus events | — |
+| 42 | FC-4: edit offline and reload offline | NS-CAI-007, NS-ARCH-001 | U-4 | Offline write | — |
 
 ## Repository checks run with real Node (NODE)
 
@@ -61,12 +66,12 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 |---|---|---|---|
 | `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass (17 source files, 6 persistent names); found the missing recovery-key inventory row | 5 injected violations each fail |
 
-## Domain tests (13 files, 127 cases under the shim)
+## Domain tests (14 files, 132 cases under the shim)
 
 | File | Cases | Requirements | Task |
 |---|---|---|---|
 | `academic-repository.test.ts` | 48 | NS-DATA-001/003, NS-STATE-001, NS-ACAD-002/003, NS-DATA-008 | NSX-014/030 |
-| `academic-recovery.test.ts` | 18 | NS-DATA-005, NS-CAI-005/007 | NSX-022 |
+| `academic-recovery.test.ts` | 19 | NS-DATA-005, NS-CAI-005/007 | NSX-022 |
 | `artifact-audit.test.ts` | 6 | NS-DATA-007 | NSX-029 |
 | `artifact-release.test.ts` | 6 | NS-DATA-007 | NSX-029 |
 | `assignment-lifecycle.test.ts` | 10 | NS-DATA-008 (v2, unwired) | NSX-030 |
@@ -76,6 +81,7 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | `content-security-policy.test.ts` | 4 | NS-SEC-001 | NSX-025 |
 | `external-links.test.ts` | 2 | NS-SEC-001 | NSX-025 |
 | `academic-events.test.ts` | 5 | NS-CAI-002 | U-1 |
+| `field-authority.test.ts` | 4 | NS-DATA-002, NS-CAI-004 | D-3 |
 | `ai-assistance.test.ts` | 2 | NS-AI-001 | — |
 | `canvas-adapter.test.ts` | 2 | NS-CAN-001, NS-SCOPE-001 | — |
 
