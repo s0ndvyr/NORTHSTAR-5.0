@@ -100,5 +100,28 @@ test("reduced motion: no transition or animation runs when the user asks for red
     return longest > 0.02;
   }).map(element => element.tagName + "." + element.className).slice(0, 10));
   expect(moving).toEqual([]);
+
+  // framer-motion animates through JavaScript/Web Animations, which the CSS check above cannot see. Sample the main
+  // element's transform and the running animations during a route change: with MotionConfig reducedMotion="user" no
+  // transform may move. (The offline qualification bundle replaces framer-motion with a stand-in that never animates,
+  // so this assertion is only meaningful with the real library in CI; see F-2.)
+  const sampled = await page.evaluate(async () => {
+    const link = [...document.querySelectorAll("nav a")].find(anchor => anchor.getAttribute("href") === "/assignments");
+    link.click();
+    const transforms = new Set();
+    const animated = new Set();
+    const end = performance.now() + 600;
+    while (performance.now() < end) {
+      const main = document.querySelector("main#main-content");
+      if (main) transforms.add(getComputedStyle(main).transform);
+      for (const animation of document.getAnimations()) {
+        for (const frame of animation.effect?.getKeyframes?.() ?? []) if (frame.transform && frame.transform !== "none") animated.add(String(frame.transform));
+      }
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    return { transforms: [...transforms], animated: [...animated] };
+  });
+  expect(sampled.transforms.filter(value => value !== "none" && value !== "matrix(1, 0, 0, 1, 0, 0)")).toEqual([]);
+  expect(sampled.animated).toEqual([]);
   await context.close();
 });
