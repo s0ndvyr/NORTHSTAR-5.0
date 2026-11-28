@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 SHA="$(git rev-parse HEAD)"
 LOG="qualification-${SHA:0:7}.log"
 FAILED=0
+# As in GitHub Actions: Playwright starts its own fresh `vite preview` of this build and never reuses a running server.
+export CI=1
 exec > >(tee "$LOG") 2>&1
 echo "NORTHSTAR qualification"
 echo "commit:  $SHA"
@@ -25,7 +27,7 @@ step "Install dependencies from lockfile" npm ci --no-audit --no-fund
 step "Typecheck (tsc -b)" npm run typecheck
 step "Architecture, persistence-boundary and scope guard" npm run check:architecture
 step "Production dependency audit" npm audit --omit=dev --audit-level=high
-echo; echo "=== Development dependency advisories (report only)"; npm audit --omit=optional 2>&1 | tail -n 20 || true
+echo; echo "=== Development dependency advisories (report only, as in CI)"; npm audit 2>&1 | tail -n 30 || true
 step "Domain tests (Vitest)" npm run test
 step "Production build (tsc -b && vite build)" npm run build
 step "Bundle budget" npm run check:bundle

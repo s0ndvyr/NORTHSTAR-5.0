@@ -50,7 +50,7 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | 27–28 | Per theme: accessible names, unique ids, one main/h1, lang, WCAG AA text contrast incl. pixel-sampled gradients (`accessibility.pw.mjs`) | NS-UX-001, NS-UX-003 | NSX-021 | Light-theme overrides missing | 68 failing rules before `d243477` |
 | 29 | Keyboard: visible focus indicator on every tabbed element; no trap | NS-UX-003 | NSX-021 | — | — |
 | 30–33 | 320px reflow, iPad mini, iPad Pro portrait/landscape (emulated): no horizontal overflow; 24x24 targets | NS-UX-002 (emulated), NS-UX-003 | NSX-021 | Small targets | Removing the hit-area CSS fails them |
-| 34 | Reduced motion: no CSS transitions/animations (the framer-motion stand-in does not animate, so the real library's behaviour is **not** covered; see F-2) | NS-UX-003 | NSX-021 | — | — |
+| 34 | Reduced motion: no CSS transitions/animations, and during a route change no transform on `main` and no Web Animation with a transform (`e22a25c`). Locally it passes trivially because the framer-motion stand-in never animates; **with the real library in CI it answers F-2** | NS-UX-003 | NSX-021 | Real framer-motion ignoring the setting | An injected framer-style slide-in is detected |
 | 35 | A change saved in one tab appears in another open tab without a reload; both keep editing without conflict | NS-CAI-002, NS-CAI-010 | U-1 | Storage event racing the channel event | Previous App.tsx fails; race reproduced 1/25 before the fix |
 | 36 | Forged, malformed, duplicate and stale events change nothing | NS-CAI-002, NS-SEC-001 | U-1 | Untrusted messages | — |
 | 37 | A tab in unreadable-data recovery never adopts another tab's workspace automatically | NS-CAI-002, NS-DATA-005 | U-1 | Recovery plus cross-tab | — |
