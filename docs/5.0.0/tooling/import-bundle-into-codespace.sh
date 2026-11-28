@@ -88,4 +88,4 @@ case "$REMOTE_STATE" in
   same)     echo "GitHub's $BRANCH already equals the handoff. No push is needed.";;
   diverged) echo "Diverged: do not push. See Case C in the guide.";;
 esac
-echo "Next: the dev container check, then npm run dev (guide sections 5 and 6)."
+echo "Next: the dev container check (guide section 4), then npm run dev (guide section 5)."
