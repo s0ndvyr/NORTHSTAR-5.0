@@ -129,3 +129,72 @@ The Worker has no DELETE method. It enforces an Origin allowlist, bearer-token f
 - Legacy source and tests remain preserved; no data import, transformation, migration, deletion, Worker disablement or runtime cutover was performed.
 - The source-to-target map is now materially expanded but is not a completed per-field/per-callsite migration matrix. Dynamic key writer/reader/expiry paths, all Worker callers, native iOS build behavior and user-data parity fixtures remain open under NSX-004/006/015/016/028.
 - NSX-028 remains blocked pending the owner's decision on whether the legacy 4.4.x runtime is frozen separately or deactivated. A separate approval is required before any deactivation, deployment or data migration.
+
+## 12. Complete capability parity and data-preservation inventory (NSX-024 / queue U-5, 2026-11-27)
+
+Derived from the tracked legacy source on `northstar-5.0.0-development`:
+- 17 files in `scripts/`, 4 in `styles/`, `index.html`, `canvas-bridge/worker.js`, `native/ios/` and 18 tests.
+- Storage keys were extracted from `localStorage`/`sessionStorage` calls, the `store.get`/`store.set` wrapper in `scripts/premium.js` (JSON in localStorage) and the IndexedDB `open` calls.
+
+**Nothing here is deleted, disabled or migrated.** Legacy files are byte-identical to the audited baseline; for example, the `canvas-bridge/worker.js` blob is still `dccb78bf…`. Importing legacy user data into 5.0 is **not authorized** (no user-data migration; NSX-028 legacy-runtime disposition is the owner's).
+
+Classification: **Preserved** (same capability exists in 5.0), **Replaced** (equivalent outcome by a different mechanism), **Redesigned** (capability exists with changed scope or semantics), **Deferred** (in a later phase, gated), **Excluded** (NS-SCOPE-001; stays only in the legacy runtime).
+
+### 12.1 Screens and routes
+
+| Legacy view (`index.html`) | 5.0 route | Classification |
+|---|---|---|
+| `view-dashboard` | `/` Dashboard | Redesigned (priority-ranked organizer; Dashboard Studio depth is 5.0.4) |
+| `view-courses` | `/courses`, `/courses/:id` | Redesigned (course hub and personal course editor) |
+| `view-lab` (study lab, quiz practice) | `/study` Study Lab | Redesigned: self-guided flashcards. Timed quiz practice is **Excluded** |
+| `view-ledger` (grades, marking periods) | `/gradebook` | Redesigned (explicit local grade records; marking periods **Deferred**) |
+| `view-notes` | Resources (`kind: note`) and assignment personal notes | Replaced |
+| `view-copilot` (Gemini) | `/ai` AI Workspace (local simulation) | Redesigned. Real provider **Deferred** (5.0.5, authorization) |
+| `view-settings` | `/settings` | Redesigned (theme, backup/restore, recovery copies, attachment check) |
+| Assignment room (`assignment-room.js`) | `/assignments`, `/assignments/:id`, `/review` | Redesigned (planning, attachments, drafts, external handoff) |
+| Canvas debug (`canvas-debug.js`) | `/integrations/canvas` (not-connected status only) | Deferred (5.0.1) |
+
+### 12.2 Workflows and capabilities
+
+| Capability | Legacy source | Classification | 5.0 equivalent / reason |
+|---|---|---|---|
+| Assignment tracking, priorities, due dates | `app.js`, `premium.js` | Preserved | Assignments workspace with personal status, priority and estimate |
+| Hide assignments, ignore courses | `northstar_hidden_assignments_v1`, `northstar_ignored_courses_v1` | Deferred | No 5.0 equivalent yet; recorded as a 5.0.2/5.0.3 capability input |
+| Canvas sync (courses, assignments, grades) | `premium.js`, `canvas-sync.js`, Worker | Deferred | 5.0.1, read-only, behind NSX-027 authorization |
+| Assignment submission, upload, re-submit, receipt | `submissions.js`, Worker upload routes | Excluded | NS-SCOPE-001: Canvas stays responsible |
+| Classic/New Quizzes attempts | `premium.js`, Worker quiz routes | Excluded | NS-SCOPE-001 |
+| Discussions post/reply/edit | `premium.js`, Worker | Excluded | NS-SCOPE-001 |
+| Document editor, PDF annotation, export | `document-editor.js`, `document-storage.js`, `document-export.js`, `assignment-room.js` | Excluded | NS-SCOPE-001 (no general document editor). Review Center keeps plain-text writing drafts (Redesigned) |
+| External tools / LTI launch | `assignment-execution.js`, `external-navigation.js`, Worker `sessionless_launch` | Replaced | HTTPS-validated external links (`external-links.ts`); no signed launch or credential forwarding |
+| StudentVUE grades | `studentvue.js` | Deferred | Optional future read-only import, after a data and authorization decision |
+| Gemini AI assistance | `ai.js`, `premium.js` | Redesigned (simulation) / Deferred (provider) | 5.0.5 |
+| Encrypted credential vault | `vault.js` (`northstar-secure-vault`) | Excluded from the client | 5.0 holds no provider credentials; the secure BFF is the future boundary (NS-SEC-002) |
+| Release notes and last-seen marker | `release.js` | Replaced | Release records live in docs; no student-facing legacy UI |
+| Native iOS secure-content host | `native/ios/NorthstarSecureContentPresenter.swift` | Deferred | Needed only for authenticated provider pages, which are out of scope until 5.0.1 or later |
+| Offline / recovery behaviour | Legacy uncertain-submission and staged-upload markers | Redesigned | 5.0 WC-09 recovery, archive-first replace, conflict bundles, attachment audit (none of these are provider writes) |
+
+### 12.3 Browser storage and data categories → destination and preservation
+
+| Legacy store / key | Content | 5.0 destination | Preservation strategy |
+|---|---|---|---|
+| localStorage `northstar_notes_v2` | Personal notes | Resources `kind: note` (`AcademicResource`) | Untouched in the legacy origin; future explicit import only (not authorized) |
+| localStorage `northstar_periods_v1`, `northstar_ledger_period_v1`, `northstar-marking-periods*` | Marking periods, ledger selection | GradeItem plus term (marking periods Deferred) | Same |
+| localStorage `northstar_hidden_assignments_v1`, `northstar_ignored_courses_v1` | Visibility preferences | None yet (Deferred) | Same |
+| localStorage `northstar_settings_v1` | Preferences | `northstar-theme` (theme only) | Same |
+| localStorage `northstar_gemini_model`, `northstar_gemini_model_v1`, sessionStorage `northstar_gemini_session` | AI model and session | None (no provider) | Same; never imported (provider state) |
+| localStorage/sessionStorage `northstar_canvas_session`, `canvas_token`, `canvas_base` | Canvas credentials and base URL | **None.** Credentials must never enter 5.0 (NS-SEC-001/002) | Left in the legacy origin; flagged as sensitive in NSX-018 risk R-9 |
+| localStorage `northstar_studentvue_grades_v1`; vault `studentvue-grades` | StudentVUE grade import | GradeItem (Deferred) | Same |
+| localStorage `northstar-last-seen-release` | Release marker | None | Same |
+| Dynamic `northstar_[preview_]active_quiz_*`, `northstar_[preview_]canvas_staged_uploads_v1_*`, `…canvas_submission_uncertain_v1_*`, discussion draft/unknown keys, `…external_return_v2` | Quiz sessions, staged uploads, uncertain submissions, discussion drafts, external-return markers | **None** (excluded workflows) | Must remain readable in the legacy runtime so in-flight provider outcomes are not lost; never imported |
+| localStorage PDF markup keys (`northstar_pdf…`, legacy PDF key) | PDF annotations | None (Excluded editor) | Same |
+| IndexedDB `northstar-secure-vault` / `secrets` | Encrypted credentials (Canvas, Gemini, StudentVUE) | None | Same; never imported |
+| IndexedDB `northstar-document-studio` / `documents`, `drafts` | Document Studio documents and drafts | Plain-text `WritingDraft` only if the owner later authorizes an import; rich documents have no 5.0 home | Same |
+| Canvas Worker (`canvas-bridge/worker.js`) | Provider proxy, no stored data | Future secure BFF (NS-SEC-002) | Byte-identical; route inventory in §11.2 |
+
+**Origin note.** The legacy app and the 5.0 app are separate deployments. If they are ever served from one origin, their keys do not collide: every 5.0 key is `northstar-5-*` or `northstar-theme`, and the architecture check enforces the 5.0 list. That avoids accidental overwrite in both directions.
+
+### 12.4 Gaps and decisions
+
+- **Hidden assignments and ignored courses** have no 5.0 equivalent. They are recorded as 5.0.2/5.0.3 capability inputs (not foundation requirements).
+- Any **legacy data import** needs an owner decision covering scope, consent and whether provider-derived records are imported at all. Credentials and excluded-workflow state are never imported.
+- **NSX-028** (whether the 4.4.x legacy runtime stays frozen or is decommissioned) remains the owner's decision. This map does not change it.
