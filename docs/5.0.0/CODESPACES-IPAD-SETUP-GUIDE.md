@@ -61,7 +61,7 @@ The script runs seven steps and prints each one. It does the following:
 2. Runs `git bundle verify`. The bundle is **self-contained**: it carries the complete history of the branch and needs no other commits.
 3. Imports the branch into a separate reference (`refs/northstar-import/...`), not into any branch.
 4. Checks that the commit and tree are exactly the ones in `HANDOFF-IDS.env`.
-5. Looks up, read-only, what GitHub has for `northstar-5.0.0-development`.
+5. Looks up, read-only, what GitHub has for `northstar-5.0.0-development`. **If GitHub cannot be reached or does not answer, the import stops.** It never guesses that the branch is missing.
 6. Puts the handoff on your local branch, but only by creating it or fast-forwarding it.
 7. Never force-updates anything, and never pushes.
 
@@ -73,7 +73,8 @@ The script runs seven steps and prints each one. It does the following:
 | `GitHub's ... is an ancestor of the handoff` | **B** | GitHub has an older version of the branch (for example `71dced0`). Your local branch is the newer handoff. Fine |
 | `GitHub's ... already equals the handoff` | — | Already published. Fine |
 | `has commits the handoff does not contain` | **C** | Someone pushed other work to that branch after the handoff was made. The script leaves GitHub's branch alone and puts the handoff on a separate local branch, `northstar-5.0.0-development-import-<sha7>`. You can still run and qualify it. **Do not push it over the GitHub branch;** report Case C so the two histories can be reconciled |
-| `STOP: ...` | — | Nothing was changed after that point. See Troubleshooting |
+| `STOP: could not query GitHub ...` or `STOP: could not fetch GitHub's ...` | — | GitHub could not be reached, or the sign-in expired. Nothing was changed after that point. Check the connection (open `https://github.com` in another Safari tab), then run the same import command again |
+| `STOP: ...` (anything else) | — | Nothing was changed after that point. See Troubleshooting |
 
 **Optional manual check** (the script already did this):
 
@@ -222,6 +223,7 @@ git push origin northstar-5.0.0-development                  # Case B (fast-forw
 |---|---|
 | `STOP: the working tree has uncommitted changes` | Usually the ZIP is still in the repository folder: rerun the `mv` line in §2. For anything else, `git status --short` shows the files. If you made edits you want to keep, run `git stash` first, then later run `git stash pop`. |
 | `STOP: local branch ... has commits that are not in the handoff` | A previous local branch has other work. Nothing was changed. Keep it under another name with `git branch -m northstar-5.0.0-development northstar-5.0.0-development-old`, then rerun the import |
+| `STOP: could not query GitHub` / `could not fetch GitHub's` | The import needs a real answer from GitHub to know whether the branch exists, so it fails closed instead of assuming the branch is missing. Check that the codespace is online (`git ls-remote origin` should list branches), then rerun the import. If it keeps failing, stop and rebuild or reopen the codespace; nothing has been changed |
 | `the bundle failed verification` | The upload was damaged or incomplete. Upload the ZIP again |
 | Port 5173 not in the Ports tab | Tap **Add Port** and enter `5173` |
 | "Blocked request. This host is not allowed" | The project already allows `*.app.github.dev`. Check that you are on the handoff commit (§3), then restart the server |

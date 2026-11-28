@@ -4,8 +4,10 @@
 #   bash import-bundle-into-codespace.sh [REPO_DIR]
 #
 # Reads HANDOFF-IDS.env from the same folder as this script (it names the bundle, the branch, and the expected
-# commit and tree). It never pushes, never force-updates a branch, never discards local changes, and never touches
-# any branch except the 5.0.0 development branch (or a separate "-import-<sha7>" branch when the remote has diverged).
+# commit and tree). It is read-only toward GitHub: it never pushes and never changes the remote. Locally it never
+# force-updates a branch, never discards local changes, and only creates or fast-forwards the 5.0.0 development branch
+# (or a separate "-import-<sha7>" branch when the remote has diverged). It stops, changing nothing further, when GitHub
+# cannot be queried: an unreachable remote is never treated as a missing branch.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/HANDOFF-IDS.env" ] || { echo "STOP: HANDOFF-IDS.env is not next to this script ($HERE)."; exit 2; }
@@ -36,25 +38,49 @@ echo "bundle commit: $GOT_COMMIT"; echo "bundle tree:   $GOT_TREE"
 echo "OK: commit and tree match the handoff."
 
 say "4/7 Checking what GitHub has for $BRANCH (read-only)"
-REMOTE_SHA=""
-if REMOTE_LINE="$(git ls-remote --heads origin "$BRANCH" 2>/dev/null)"; then
-  REMOTE_SHA="$(printf '%s' "$REMOTE_LINE" | awk '{print $1}')"
-  if [ -n "$REMOTE_SHA" ]; then git fetch --no-tags origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" >/dev/null 2>&1 || true; fi
-else
-  echo "(could not reach origin; continuing with local information only)"
+# Fail closed: the branch is classified as absent only when GitHub actually answered and listed no such branch.
+# An unreachable remote, a missing "origin", or a failed sign-in stops the import instead.
+git remote get-url origin >/dev/null 2>&1 || stop "this repository has no remote named origin, so GitHub's branch cannot be checked."
+set +e
+REMOTE_LINE="$(git ls-remote --heads origin "refs/heads/$BRANCH" 2>&1)"; LS_CODE=$?
+set -e
+if [ "$LS_CODE" -ne 0 ]; then
+  printf '%s\n' "$REMOTE_LINE" | tail -n 5
+  stop "could not query GitHub for $BRANCH (git ls-remote exit $LS_CODE). GitHub may be unreachable or the sign-in may have expired. An unreachable GitHub is not treated as a missing branch. Check the connection and run the import again."
 fi
+REMOTE_SHA="$(printf '%s\n' "$REMOTE_LINE" | awk -v ref="refs/heads/$BRANCH" '$2 == ref {print $1}')"
+case "$REMOTE_SHA" in
+  "") ;;
+  *[!0-9a-f]*) stop "GitHub returned an unexpected answer for $BRANCH: $REMOTE_LINE" ;;
+  *) [ "${#REMOTE_SHA}" -eq 40 ] || stop "GitHub returned an unexpected answer for $BRANCH: $REMOTE_LINE" ;;
+esac
 REMOTE_STATE="absent"
 if [ -n "$REMOTE_SHA" ]; then
   if [ "$REMOTE_SHA" = "$EXPECT_COMMIT" ]; then REMOTE_STATE="same"
-  elif git merge-base --is-ancestor "$REMOTE_SHA" "$EXPECT_COMMIT" 2>/dev/null; then REMOTE_STATE="behind"
-  else REMOTE_STATE="diverged"; fi
+  else
+    # The remote commit must be present locally before ancestry can be decided; a failed fetch stops the import.
+    git cat-file -e "$REMOTE_SHA^{commit}" 2>/dev/null \
+      || git fetch --no-tags origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" \
+      || stop "could not fetch GitHub's $BRANCH ($REMOTE_SHA), so it cannot be compared with the handoff. Check the connection and run the import again."
+    git cat-file -e "$REMOTE_SHA^{commit}" 2>/dev/null || stop "GitHub's $BRANCH moved while it was being fetched. Run the import again."
+    set +e; git merge-base --is-ancestor "$REMOTE_SHA" "$EXPECT_COMMIT"; ANC=$?; set -e
+    case "$ANC" in
+      0) REMOTE_STATE="behind" ;;
+      1) REMOTE_STATE="diverged" ;;
+      *) stop "could not compare GitHub's $BRANCH with the handoff (git merge-base exit $ANC)." ;;
+    esac
+  fi
 fi
 echo "GitHub branch: ${REMOTE_SHA:-<does not exist>} ($REMOTE_STATE)"
 
 if [ "$REMOTE_STATE" = "diverged" ]; then
   SAFE="$BRANCH-import-${EXPECT_COMMIT:0:7}"
   say "5/7 GitHub's $BRANCH has commits the handoff does not contain. Not overwriting it."
-  git branch -f "$SAFE" "$IMPORT_REF" >/dev/null
+  if git show-ref --verify --quiet "refs/heads/$SAFE"; then
+    [ "$(git rev-parse "refs/heads/$SAFE")" = "$EXPECT_COMMIT" ] || stop "local branch $SAFE already exists at another commit. It was left as it is."
+  else
+    git branch "$SAFE" "$IMPORT_REF"
+  fi
   git checkout -q "$SAFE"
   echo "Checked out the handoff on a separate local branch: $SAFE"
   echo "Do NOT push it over $BRANCH. Send the owner-side note in the guide (Case C) and wait for instructions."

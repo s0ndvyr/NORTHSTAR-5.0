@@ -192,6 +192,7 @@ Abbreviations:
 | WC-05 | Gradebook "Scored" label; stored value unchanged | Done 2026-11-28; J44, SHIM |
 | PV-1 | Preview identity (version, commit, "development preview — not production") on every screen and in Settings | Done 2026-11-28; J45, SHIM `build-info.test.ts` |
 | PV-2 | Codespaces development container, iPad Codespaces guide, live preview guide, Cloudflare Pages isolated preview guide | Done 2026-11-28 |
+| PV-4 | Import script fails closed when GitHub cannot be queried or fetched, and never force-updates a local branch (owner review 2026-11-28); 13-scenario test `docs/5.0.0/tooling/test-import-bundle-into-codespace.sh` | Done 2026-11-28; the previous script fails 5 scenarios (negative control) |
 | PV-3 | `qualify.sh` aligned with CI (`--with-deps`, npm 11.6.2, Node 22, clean-tree checks, expected-commit check) | Done 2026-11-28 |
 
 **No unblocked implementation work remains in Phase 5.0.0.** The one remaining task is A-1 on the final commit, and fixing whatever it finds (with regression coverage and a new A-1 on the fixing commit).
