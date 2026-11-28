@@ -29,6 +29,9 @@ jobs:
     defaults:
       run:
         working-directory: apps/web
+    env:
+      # The preview-identity journey checks that the build names exactly the checked-out commit (as qualify.sh does).
+      NORTHSTAR_EXPECT_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
