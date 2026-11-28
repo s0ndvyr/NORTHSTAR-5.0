@@ -2,7 +2,7 @@
 
 **Requirements:** NS-INT-001, NS-INT-002, NS-INT-003 · **Inputs:** NS-ACAD-002/003, NS-DATA-001/003/005/007/008, NS-CAI-001–010, NS-SCOPE-001
 **Date:** 2026-11-26 · **Basis:** actual source at branch `northstar-5.0.0-development` (commit `71dced0` plus the commits listed in the execution plan), not the planning documents alone.
-**Status:** **Specified from implemented behavior.** The contracts describe what the code does today and the target obligations it must meet. Contract acceptance by the owner is pending. Behavior verified locally is limited to the domain tests (see §9); browser/CI evidence is the recorded CI evidence for `d6622c8`, not re-run here.
+**Status:** **Accepted by the owner on 2026-11-28 (decision D-2), incorporating WC-03, WC-04 and WC-05.** The contracts describe what the code does and the obligations it must meet. WC-03 and WC-05 are implemented (2026-11-28); WC-04 is an owner-approved deferral to 5.0.3. Acceptance of the contracts does not make the behaviour CI-verified: that needs A-1 (`PHASE-5.0.0-COMPLETION-REGISTER.md`). Behavior verified locally is limited to the domain tests (see §9); browser/CI evidence is the recorded CI evidence for `d6622c8`, not re-run here.
 
 The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, Gradebook, Resources, Study Lab and AI Workspace**. The Dashboard, Review Center, Settings and the Canvas integration page are **consumers/supporting surfaces**: they are covered in §8 so no behavior is orphaned. Review Center is not in the NS-INT-001 list although it is a persisted workspace (`writingDrafts`); The owner decided on 2026-11-27 that it **stays a supporting surface**; the architecture is not expanded to eight.
 
@@ -47,14 +47,14 @@ The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, G
 
 | | |
 |---|---|
-| **Entities** | `AcademicCourse` (code, name, instructor, color, progress, termId, source), `AcademicTerm` |
+| **Entities** | `AcademicCourse` (code, name, instructor, color, progress, termId, source), `AcademicTerm`. `progress` is a **stored compatibility field only** (WC-03): kept unchanged on create/update, never edited in the UI and never displayed |
 | **Ownership** | Local. Seeded demo courses are overwritten to `source: "northstar"` when edited |
 | **Commands** | `createCourse` (code unique case-insensitively, upper-cased), `updateCourse`. **No `deleteCourse` exists**; courses cannot be removed |
-| **Projections** | Course hub aggregates the course's assignments, resources, study cards and progress via `selectCourseProgress` (derived from assignment status, not the stored `progress` field) and `buildCourseStudyGuide` |
+| **Projections** | Course hub aggregates the course's assignments, resources, study cards and progress via `selectCourseProgress`: always derived, closed assignments (provider-owned Submitted/Graded) ÷ the course's assignments, rounded; **0% for a course with no assignments** (WC-03, 2026-11-28). The stored `progress` field is never read and `buildCourseStudyGuide` |
 | **Events (target)** | `course.created/updated` |
 | **Offline/conflict** | As §0 |
-| **Acceptance** | repo tests: create/duplicate/invalid, "updates course metadata without breaking linked records"; "derives the same course progress from canonical assignment statuses"; browser: "creates a course and exposes its course hub" |
-| **Known gaps** | (a) `course.progress` is editable in the course editor but is used only as a fallback when a course has no assignments; otherwise progress is derived from assignment completion (`selectCourseProgress`). The editor field is therefore misleading for most courses (NSX-008). (b) Course deletion is undefined: if ever added it needs an explicit cascade spec for assignments, resources, study cards, events and grade items (owner decision). (c) The approved course editor exists as create/update only; deeper editor scope is not specified in code |
+| **Acceptance** | repo tests: create/duplicate/invalid, "updates course metadata without breaking linked records"; "derives the same course progress from canonical assignment statuses" (now 0% with no assignments); `course-progress-and-grade-labels.test.ts` (WC-03 cases); browser: "creates a course and exposes its course hub", J43 "WC-03: the course editor has no progress field and progress is derived from the course's assignments" |
+| **Known gaps** | (a) *Closed 2026-11-28 (WC-03):* the misleading manual progress field was removed from the course editor. (b) *Deferred to 5.0.3 by owner decision WC-04 (2026-11-28):* there is no course deletion in 5.0.0, by design. 5.0.3 specifies archive/hide (not deletion), with the rule that no linked assignment, event, grade item, resource or study card is orphaned or silently deleted. (c) The approved course editor exists as create/update only; deeper editor scope is not specified in code |
 
 ## 3. Calendar (`/calendar`)
 
@@ -78,8 +78,8 @@ The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, G
 | **Commands** | `createGradeItem`, `updateGradeItem`, `deleteGradeItem` (demo items not editable/deletable); `selectGradeSummary` (sums only `graded` items with a numeric score) |
 | **Invariants** | `graded` requires a finite score ≥ 0; every other status requires `score: null`; linked assignment must share the course |
 | **Events (target)** | `grade.recorded/updated/deleted` |
-| **Naming hazard** | `GradeItem.status = "graded"` means "a score is recorded here" and is not the provider-owned assignment state "Graded". UI must label locally entered scores as personal/demo records. Rename to `recorded` is a candidate change needing a migration (not done) |
-| **Acceptance** | repo tests: create without changing assignment status, invalid combinations, summary only counts graded, demo protection; browser: "records an explicit grade without inferring it from assignment status" |
+| **Display label** | `GradeItem.status = "graded"` means "a score is recorded here". Since 2026-11-28 (WC-05) the UI shows it as **"Scored"** (`GRADE_ITEM_STATUS_LABELS`: Scored, Pending, Missing, Excused), so it is never confused with the provider-owned assignment state "Graded", whose label is unchanged. The **stored value stays `graded`**; no data is renamed and no migration runs |
+| **Acceptance** | repo tests: create without changing assignment status, invalid combinations, summary only counts graded, demo protection; `course-progress-and-grade-labels.test.ts` (WC-05 cases); browser: "records an explicit grade without inferring it from assignment status", J44 "WC-05: the Gradebook shows Scored while the stored grade status stays graded" |
 | **Known gaps** | No projected/estimated grade labelling beyond the summary; no weighting model; provider-confirmed vs local distinction relies on `source` only |
 
 ## 5. Resources (`/resources`)
@@ -136,10 +136,10 @@ The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, G
 |---|---|---|
 | WC-01 | Changing an assignment's course left linked events/grade items on the old course, invalidating the snapshot so later saves failed silently | **Fixed** `8ce8fe8` with regression test |
 | WC-02 | `updateAssignment` allowed local creation of provider-owned Submitted/Graded | **Fixed** `36e0ffa` with regression test |
-| WC-03 | Editable `course.progress` is only a fallback for courses with no assignments; the editor field misleads | Open; owner/design decision, NSX-008 |
-| WC-04 | No course deletion command; cascade undefined | Open; owner decision |
-| WC-05 | `GradeItem.status = "graded"` collides with provider "Graded" wording | Open; rename needs migration authorization |
-| WC-06 | Attachment metadata and bytes in separate stores, non-atomic | **Mitigated, not closed:** bytes are freed only after the persisted workspace no longer owns them (`4e833b7`) and drift is reported and cleanable in Settings (`7458063`, `6ececf1`). True cross-store atomicity and binary archive/restore remain approval-gated (NSX-029) |
+| WC-03 | Editable `course.progress` is only a fallback for courses with no assignments; the editor field misleads | **Closed 2026-11-28** (owner decision WC-03): field removed, progress always derived (0% with no assignments), stored value kept, no migration. Tests: SHIM `course-progress-and-grade-labels.test.ts`, PW-Q J43 (fails on the previous App) |
+| WC-04 | No course deletion command; cascade undefined | **Deferred to 5.0.3** (owner decision WC-04, 2026-11-28): no deletion in 5.0.0 by design; archive/hide with the no-orphan rule is a 5.0.3 entry criterion |
+| WC-05 | `GradeItem.status = "graded"` collides with provider "Graded" wording | **Closed 2026-11-28** (owner decision WC-05): displayed as "Scored"; stored value `graded` and provider "Graded" unchanged. Tests: SHIM `course-progress-and-grade-labels.test.ts`, PW-Q J44 (fails on the previous App) |
+| WC-06 | Attachment metadata and bytes in separate stores, non-atomic | **Ownership protocol accepted by the owner (NSX-029, 2026-11-28); atomicity and archive/restore deferred to 5.0.2.** Mitigation: bytes are freed only after the persisted workspace no longer owns them (`4e833b7`) and drift is reported and cleanable in Settings (`7458063`, `6ececf1`). True cross-store atomicity and binary archive/restore are 5.0.2 entry criteria |
 | WC-07 | Review Center outside the seven NS-INT-001 workspaces | **Closed by owner decision 2026-11-27:** the architecture stays at seven workspaces; Review Center remains a documented supporting surface unless a formal architecture decision changes it |
 | WC-08 | No personal "completed" state | Decision made (2026-11-27); model specified in `PERSONAL-COMPLETED-STATE-SPECIFICATION.md`; implementation gated on the v2 migration (O-2) |
 | WC-09 | `loadAcademicSnapshot` returns a fresh demo snapshot in memory when stored data is invalid (it does not overwrite storage, but the UI then shows demo data without telling the user their stored data failed validation) | **Fixed** `148ae8d` (domain) and `4f1ca3c` (UI banner with download, retry and archive-first start-fresh); journey now passes in the real Playwright runner against the offline qualification bundle (PW-Q, not CI) |
@@ -151,4 +151,5 @@ The seven workspaces named in NS-INT-001 are **Assignments, Courses, Calendar, G
 
 - Source read: `academic.ts`, `academic-repository.ts`, `workspace-intelligence.ts`, `ai-assistance.ts`, `canvas-adapter.ts`, `assignment-artifact-storage.ts`, `App.tsx` route table and handlers.
 - Executed locally: strict `tsc` of non-test domain files (0 errors); domain tests through a local vitest-compatible shim, 63/63 including the two new regression tests (each shown to fail on the prior code). **Not run locally:** real Vitest, `tsc -b` of the full app, Vite build, Playwright, dependency audit.
-- Contract acceptance by owner: **pending**.
+- Contract acceptance by owner: **accepted 2026-11-28 (D-2)**, incorporating WC-03/04/05.
+- 2026-11-28 verification of WC-03/WC-05: SHIM 141/141; PW-Q 44 passed + 1 policy-only skip (default build), 45 passed (CSP enforced); negative controls J43/J44 fail on the previous App. **Not CI**: CI evidence comes from A-1.

@@ -2,6 +2,8 @@
 
 **Purpose:** the two owner-side sessions that close ENV-2 (NSX-023, NS-UX-002, NS-OFF-002) and ENV-3 (NS-UX-003).
 
+**Status (owner decision D-6, 2026-11-28): deferred to Phase 5.0.6.** These checks are **not done** and no result is claimed. They are 5.0.6 entry criteria: every check in checklist A (15) and checklist B (11) must be executed on a physical iPad against a release candidate build, results recorded in the tables below, failures fixed and re-checked, before 5.0.6 can close. Informal review of a development preview on the iPad (`LIVE-DEVELOPMENT-PREVIEW-GUIDE.md`) does not count as these checks.
+
 **Automation already covers, so do not repeat:**
 - accessible names, duplicate ids, landmarks and language;
 - WCAG AA text contrast in both themes;

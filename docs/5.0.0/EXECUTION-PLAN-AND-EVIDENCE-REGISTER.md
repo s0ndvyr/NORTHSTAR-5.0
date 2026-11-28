@@ -2,7 +2,7 @@
 
 **Control document:** Execution plan for the existing NORTHSTAR 5.0.0 project  
 **Status:** Active; baseline verified, scope reconciliation and evidence work in progress  
-**Plan revision:** 1.7 — 2026-11-27 (all unblocked Phase 5.0.0 queue items done; gate blocked only by ENV-1..3 and named owner decisions). Earlier: 1.6 — 2026-11-27 (phase-completion governance: `PHASE-5.0.0-COMPLETION-REGISTER.md` is the authoritative Phase 5.0.0 register)  
+**Plan revision:** 1.8 — 2026-11-28 (all owner decisions approved and applied; WC-03 and WC-05 implemented; preview identity and the iPad Codespaces workflow added; gate waits only on A-1). Earlier: 1.7 — 2026-11-27 (all unblocked Phase 5.0.0 queue items done; gate blocked only by ENV-1..3 and named owner decisions); 1.6 — 2026-11-27 (phase-completion governance: `PHASE-5.0.0-COMPLETION-REGISTER.md` is the authoritative Phase 5.0.0 register)  
 **Execution branch:** `northstar-5.0.0-development`  
 **Planning baseline branch:** `northstar-5.0.0-phase-0-setup`  
 **Phase 0:** Formally closed; this document does not reopen it  

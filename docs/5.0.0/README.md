@@ -49,7 +49,7 @@ The audited source includes later external return-context hardening changes that
 | 5.0.5 | AI & Intelligent Academic Assistance | Approved |
 | 5.0.6 | Visual Refinement, Qualification & Release | Approved |
 | Phase 0 | Setup & Repository Readiness | **Closed — user-approved 2026-11-25** |
-| Cross-Application Intelligence | Shared data and cross-workspace coordination | **10 architecture/data decisions approved; integrated master and five supporting specs drafted; final review pending** |
+| Cross-Application Intelligence | Shared data and cross-workspace coordination | **10 architecture/data decisions approved; integrated master and five supporting specs accepted by the owner 2026-11-28 (D-5)** |
 | Application implementation | NORTHSTAR 5.0 coding | **Authorized for initial foundation on `northstar-5.0.0-development`; production/integrations/migration remain excluded** |
 
 ## Phase 0 approval record
@@ -174,7 +174,7 @@ The user approved **A / A / A / A / A** (EFP-DEC-16 through EFP-DEC-20). The gro
 | 5.0.4 — Dashboard Studio & Personalization | Approved planning |
 | 5.0.5 — AI & Intelligent Academic Assistance | Approved planning |
 | 5.0.6 — Visual Refinement, Qualification & Release | Approved planning |
-| Cross-Application Intelligence | Integrated specifications drafted; final review pending |
+| Cross-Application Intelligence | Integrated specifications accepted by the owner 2026-11-28 (D-5) |
 | Module 1 — Legacy and Integration Evidence | **Planning scope approved (EFP-DEC-16..20); evidence collection in progress** |
 | Engineering Foundation | **Consolidated transition plan drafted; only initial app-boundary/source-protection confirmation remains before requesting limited implementation authorization** |
 | Application implementation | **Not authorized** |
@@ -202,7 +202,7 @@ The decisions establish: a dedicated 5.0 development branch; an isolated applica
 | 5.0.4 — Dashboard Studio & Personalization | Approved planning |
 | 5.0.5 — AI & Intelligent Academic Assistance | Approved planning |
 | 5.0.6 — Visual Refinement, Qualification & Release | Approved planning |
-| Cross-Application Intelligence | Integrated specifications drafted; final review pending |
+| Cross-Application Intelligence | Integrated specifications accepted by the owner 2026-11-28 (D-5) |
 | Module 1 — Legacy and Integration Evidence | Planning scope approved; evidence collection and reconciliation in progress |
 | Module 2 — Repository, Engineering Standards and Qualification | **Decision set approved (EFP-DEC-21..25); detailed policy planning and evidence alignment in progress** |
 | Application implementation | **Not authorized** |

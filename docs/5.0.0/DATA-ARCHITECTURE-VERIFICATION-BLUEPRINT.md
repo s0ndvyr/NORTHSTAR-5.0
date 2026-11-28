@@ -2,7 +2,7 @@
 
 **Integrated master:** [Cross-Application Data Architecture](INTEGRATED-CROSS-APPLICATION-DATA-ARCHITECTURE.md)  
 **Workstream:** Cross-Application Intelligence  
-**Status:** Detailed planning specification — integrated; review pending; no tests executed  
+**Status:** Detailed planning specification — integrated; **accepted by the owner 2026-11-28 (D-5)**. The tests it calls for are mapped in `TEST-EVIDENCE-MAP.md`; CI evidence comes from A-1  
 **Decision sources:** CAI-DEC-01 through CAI-DEC-05; NS-DATA-001/002/003; NS-STATE-001; NS-CAN-001/002; NS-CAI-001 through NS-CAI-010  
 **Authorization:** Planning only. No implementation, live provider testing or production qualification authorized.
 

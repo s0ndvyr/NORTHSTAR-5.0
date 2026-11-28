@@ -2,9 +2,10 @@
 
 **Parent stage:** NORTHSTAR 5.0.0 — Engineering Foundation Planning  
 **Workstream:** Cross-Application Intelligence  
-**Status:** Integrated planning specification — review pending  
+**Status:** **Accepted by the owner on 2026-11-28 (decision D-5)** as the Phase 5.0.0 architecture baseline. Live-provider sections remain planning for 5.0.1; nothing in them is implemented or authorized (5.0.1 still requires the NSX-027 written authorization).  
+**Owner dispositions applied 2026-11-28:** O-2 migration deferred to 5.0.2 (not executed); NSX-029 attachment ownership protocol accepted, archive/restore deferred to 5.0.2; WC-03 course progress always derived; WC-04 no course deletion (archive/hide in 5.0.3); WC-05 "Scored" display label, stored value unchanged; D-4 hosting and headers deferred to 5.0.6; NSX-028 legacy 4.4 frozen. Full record: `PHASE-5.0.0-OWNER-DECISION-PACKET.md`.  
 **Decision sources:** CAI-DEC-01 through CAI-DEC-05; DAP-DEC-01 through DAP-DEC-05; EFP-DEC-01 through EFP-DEC-05  
-**Authorization (current, 2026-11-27):** bounded local/demo implementation in `apps/web/` and development-branch CI/build/test are authorized (see §17 and `IMPLEMENTATION-READINESS-AND-TRANSITION-PLAN.md`). Still not authorized: live provider access, provider sync services, physical persistence redesign, persisted data migration (O-2), deployment, production changes and legacy retirement.
+**Authorization (current, 2026-11-27):** bounded local/demo implementation in `apps/web/` and development-branch CI/build/test are authorized (see §17 and `IMPLEMENTATION-READINESS-AND-TRANSITION-PLAN.md`). Still not authorized: live provider access, provider sync services, physical persistence redesign, persisted data migration (O-2, deferred to 5.0.2), production deployment, production changes and legacy retirement (NSX-028, frozen; retirement decided at 5.0.6). An owner-run, isolated development preview is documented in `CLOUDFLARE-PAGES-ISOLATED-PREVIEW-GUIDE.md`; it is not a hosting decision (D-4).
 **Authorization (original planning checkpoint, superseded for local implementation by §17):** Planning only. No application code, physical schema, migration, dependency installation, live provider access, deployment, or runtime qualification is authorized.
 
 ## 1. Purpose and authority

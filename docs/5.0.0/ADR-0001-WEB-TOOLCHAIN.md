@@ -1,6 +1,6 @@
 # ADR-0001 — NORTHSTAR 5.0 web toolchain
 
-**Status:** Recorded 2026-11-27. The decision itself was approved earlier (Phase 0 Q4 "A"; EFP-DEC-22/23). This record documents the rationale and the alternatives (NS-ARCH-004, NS-ENG-001). Owner review of this record is pending.
+**Status:** Recorded 2026-11-27. The decision itself was approved earlier (Phase 0 Q4 "A"; EFP-DEC-22/23). This record documents the rationale and the alternatives (NS-ARCH-004, NS-ENG-001). **Accepted by the owner on 2026-11-28 (decision ADR-0001).** Changing any choice below needs a new ADR.
 **Scope:** `apps/web/` only. Legacy files are untouched.
 
 ## Context

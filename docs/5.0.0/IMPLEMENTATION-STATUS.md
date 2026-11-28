@@ -129,3 +129,14 @@ Status authority moved to `PHASE-5.0.0-COMPLETION-REGISTER.md`; Phase 5.0.0 is *
 
 New since `de506b4`: handoff inconsistencies reconciled; D-3 field authority and DEMO labels; shared design-token layer (single enforced colour source); entity mapping; complete legacy parity and data-preservation map; failure-case matrix with four new journeys, one of which found and fixed an orphan-attachment defect; consolidated risk register; catalogue reconciled. Phase 5.0.0 stays **open**, gated only on ENV-1 (CI), ENV-2 (device), ENV-3 (AT review) and named owner decisions (register §6).
 
+
+## Phase 5.0.0 checkpoint — owner decisions applied; iPad live preview (2026-11-28)
+
+All 11 owner decisions were approved on 2026-11-28 (`PHASE-5.0.0-OWNER-DECISION-PACKET.md` §1). New since `e4f31cc`:
+- **WC-03:** the course editor no longer has a progress field; progress is always derived (0% with no assignments); the stored value is kept, no migration.
+- **WC-05:** Gradebook records show "Scored"; the stored value `graded` and the provider "Graded" label are unchanged.
+- **Preview identity:** every screen shows `PREVIEW · 5.0.0 · <commit>`; Settings > About this build gives the full commit, branch and "Development preview — not production".
+- **iPad workflow:** `.devcontainer/devcontainer.json` (Node 22); `CODESPACES-IPAD-SETUP-GUIDE.md`, `LIVE-DEVELOPMENT-PREVIEW-GUIDE.md`, `CLOUDFLARE-PAGES-ISOLATED-PREVIEW-GUIDE.md`; `qualify.sh` aligned with CI (`--with-deps` and the rest).
+- **Deferred by owner approval, not implemented:** v1→v2 migration and binary attachment archive/restore (5.0.2); course archive/hide (5.0.3); hosting/headers, physical iPad and manual AT qualification, legacy retirement (5.0.6).
+
+Phase 5.0.0 stays **open**, gated only on A-1 (qualification on the final commit). Not run in this environment: Vitest, `tsc -b`, `vite build`, `npm audit`, bundle budget, CI (ENV-1).

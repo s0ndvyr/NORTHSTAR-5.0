@@ -1,124 +1,66 @@
-# Phase 5.0.0 — Owner Decision Packet (one review)
+# Phase 5.0.0 — Owner Decision Packet
 
-**Date:** 2026-11-27 · **Register:** `PHASE-5.0.0-COMPLETION-REGISTER.md` §3 and §6 · **Status:** awaiting your answers. Nothing below is decided until you answer.
+**Packet issued:** 2026-11-27 · **Owner answers received and recorded:** 2026-11-28 · **Register:** `PHASE-5.0.0-COMPLETION-REGISTER.md` §3, §4 and §6
 
-**How to answer:** reply with the item ID and **Accept**, **Reject** (with your alternative), or **Defer** for each. Example: `O-2 Accept-defer, WC-03 Accept, …`.
+**Status: ALL 11 DECISIONS APPROVED BY THE OWNER ON 2026-11-28.** No owner decision affecting the Phase 5.0.0 gate is open. The only remaining owner-side item is the mandatory action **A-1** (qualification on the final commit), which is not a decision and cannot be deferred.
 
-"Accept" takes the recommendation as written. A deferral is recorded as an explicit, approved boundary: the item leaves the 5.0.0 gate and becomes an entry criterion of the phase named.
+Approved deferrals are recorded as explicit, owner-approved boundaries. Each one leaves the 5.0.0 gate and becomes an **entry criterion of the phase named** (§3). None of them is described anywhere as completed implementation.
 
-## Summary
+## 1. Approved decisions (owner authorization 2026-11-28)
 
-| ID | Question (short) | Recommendation | Blocks 5.0.0 if unanswered? | Can a deferral satisfy the gate? |
+| ID | Approved decision | Disposition in 5.0.0 | Implemented in | Future-phase dependency (entry criterion) |
 |---|---|---|---|---|
-| O-2 | Authorize the v1→v2 persisted migration now? | **Defer to 5.0.2** | Yes (NS-DATA-008 stays partial) | **Yes** |
-| NSX-029 | Scope of binary attachment archive/restore and cross-store transactions | **Defer archive/restore to 5.0.2; accept the current ownership protocol in place of atomicity** | Yes | **Yes** |
-| WC-03 | What the editable course progress field means | **Remove the manual field from the editor; progress is always derived** | Yes (open contract defect) | No: needs an answer |
-| WC-04 | Course deletion and cascade | **No deletion in 5.0.0; archive/hide in 5.0.3** | Yes (open contract defect) | **Yes** |
-| WC-05 | Gradebook "graded" wording versus provider Graded | **Rename the label to "Scored" in the UI only (no data change)** | Yes (open contract defect) | No: needs an answer |
-| D-2 | Accept the seven workspace integration contracts | **Accept**, with the WC-03/04/05 answers above | **Yes** | No |
-| D-4 | Hosting target and security headers | **Defer to 5.0.6** | No, if deferred | **Yes** |
-| D-5 | Accept the integrated cross-application architecture package | **Accept** as the 5.0.0 baseline | **Yes** | No |
-| ADR-0001 | Accept the toolchain decision record | **Accept** | **Yes** | No |
-| NSX-028 | Legacy 4.4 app: frozen or retired? | **Keep frozen and unchanged; decide retirement at 5.0.6** | No, if "frozen" | **Yes** |
-| D-6 | Physical iPad and manual AT sessions: run now or defer? | **Run now** (about 60 minutes, checklists ready) | **Yes** | Yes, to 5.0.6, but not recommended |
+| O-2 | Defer the v1→v2 persisted-data migration to **5.0.2** | **Deferred (owner-approved).** Not executed. No persisted user data is modified. The v1 guards (provider-owned states cannot be changed locally) remain the 5.0.0 behaviour. The tested, unwired migration procedure stays unwired | No code change (deliberately) | **5.0.2:** written owner authorization to run the migration; T-M5..T-M15 green in CI on the wiring commit; archive-first, reversible procedure as designed |
+| NSX-029 | Accept the current attachment ownership protocol; defer binary archive/restore to **5.0.2** | **Accepted** for the protocol (bytes freed only after the saved workspace no longer owns them; orphans removed only after confirmation; files named by conflict or recovery copies protected). **Deferred (owner-approved)** for binary archive/restore and cross-store atomicity. No archive/restore code added | Existing protocol, unchanged (`4e833b7`, `909088a` and earlier) | **5.0.2:** specification and implementation of binary attachment archive/restore; cross-store atomicity design (moving the workspace into IndexedDB would also need the O-2 authorization). R-07 is an accepted residual risk until then |
+| WC-03 | Remove the manual course-progress field; progress is always derived | **Implemented.** The course editor has no progress field. Progress = closed assignments ÷ assignments, rounded; a course with no assignments shows **0%**. The stored `course.progress` value is kept untouched and never shown; no migration | `selectCourseProgress` (`src/domain/workspace-intelligence.ts`), `CourseEditor` (`src/App.tsx`); tests `course-progress-and-grade-labels.test.ts`, journey J43 | None |
+| WC-04 | No course deletion in 5.0.0; archive/hide belongs to **5.0.3** | **Deferred (owner-approved), by design.** There is no delete command, so no linked record can be orphaned. No deletion code added | No code change (deliberately) | **5.0.3:** archive/hide for courses (not deletion), with the rule that no linked assignment, event, grade, resource or study card is orphaned or silently deleted |
+| WC-05 | Display "Scored" in the Gradebook; keep the stored value | **Implemented.** Personal grade records with stored status `graded` are shown as **"Scored"** (select option, row label, value cell). The stored value stays `graded`. Provider-owned assignment states and their label "Graded" are unchanged | `GRADE_ITEM_STATUS_LABELS` (`src/domain/academic.ts`), Gradebook (`src/App.tsx`); tests `course-progress-and-grade-labels.test.ts`, journey J44 | None |
+| D-2 | Accept the seven workspace integration contracts, incorporating WC-03/04/05 | **Accepted.** `WORKSPACE-INTEGRATION-CONTRACTS.md` records WC-03 and WC-05 as closed and WC-04 as deferred to 5.0.3 | Contracts document | NS-INT-001..003 close when A-1 passes; WC-04 carried by 5.0.3 |
+| D-4 | Defer the hosting target and deployment security headers to **5.0.6** | **Deferred (owner-approved).** No host is chosen and nothing is deployed to production. 5.0.0 keeps the build-only meta CSP. The Cloudflare Pages *preview* guide added on 2026-11-28 is an owner-run development preview, not a hosting decision | No code change (deliberately) | **5.0.6:** hosting target chosen; response headers including `frame-ancestors` and CSP reporting configured on that host (R-11, hosting part of NS-ARCH-005) |
+| D-5 | Accept the integrated cross-application architecture package | **Accepted** as the 5.0.0 architecture baseline, including the entity-implementation mapping and the reconciled risk register. Live-provider sections remain planning for 5.0.1; nothing in them is implemented or authorized | Architecture documents | 5.0.1 still needs the separate NSX-027 written authorization before any provider work |
+| ADR-0001 | Accept the web toolchain decision record | **Accepted** (React 19, TypeScript 5.7 strict, Vite 6, Vitest 4, Playwright, npm with lockfile) | `ADR-0001-WEB-TOOLCHAIN.md` | A change of toolchain needs a new ADR |
+| NSX-028 | Keep NORTHSTAR 4.4 frozen and unchanged | **Accepted.** No legacy file, workflow, deployment or domain is changed. The 4.4 GitHub Pages workflow is not reused for 5.0 | No code change (deliberately) | **5.0.6:** retirement decision for 4.4, taken after release and after any legacy data-import decision |
+| D-6 | Defer physical iPad Safari and manual accessibility qualification to **5.0.6** | **Deferred (owner-approved).** The automated parts of NS-UX-002, NS-UX-003 and NS-OFF-002 stay in 5.0.0 and close with A-1. The physical-device and manual assistive-technology parts are **not** done and are not claimed | No code change | **5.0.6:** every check in `DEVICE-AND-ACCESSIBILITY-QUALIFICATION-CHECKLISTS.md` (checklist A, 15 iPad Safari checks; checklist B, 11 manual AT checks) executed on a physical iPad with results recorded; failures fixed and re-checked before 5.0.6 closes |
 
-No other owner-controlled item affects the 5.0.0 gate. D-1 and D-3 were resolved on 2026-11-27.
+Informal review of the live preview on the owner's iPad (`LIVE-DEVELOPMENT-PREVIEW-GUIDE.md`) is welcome at any time. It is **not** the D-6 qualification and is not recorded as device evidence.
 
-## Items
+## 2. Mandatory action (not a decision)
 
-### O-2 — v1→v2 persisted-data migration
-1. **Question:** Authorize wiring the tested, archive-first, reversible v1→v2 migration into the app now, or defer it?
-2. **Why it matters:** it is the only path to the personal `completed` state (O-1) and the stored provider/personal status split (NS-DATA-008).
-3. **Recommendation:** defer to **5.0.2 Assignment & Coursework**. The migration has no user-facing consumer until the `completed` state ships in 5.0.2, so running a stored-data migration earlier adds risk and no benefit. The v1 guards already prevent local changes to provider-owned states.
-4. **If you accept:** NS-DATA-008 is recorded as "v1 guards implemented and verified in 5.0.0; schema split deferred to 5.0.2". The 5.0.2 entry criteria become: your migration authorization, plus T-M5..T-M15 green in CI.
-5. **If you reject or don't answer:** if you authorize it now, I wire it into the app with tests and it goes through CI before 5.0.0 closes (roughly one more batch). Without an answer, NS-DATA-008 stays partial and blocks the gate.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** Yes.
-
-### NSX-029 — attachment archive/restore and cross-store transactions
-1. **Question:** Should 5.0.0 include binary attachment backup/restore and atomic metadata-plus-bytes writes, or is the current protocol enough for the foundation?
-2. **Why it matters:** NS-DATA-007 and risk R-07. JSON backups exclude attachment bytes (the UI says so). Metadata and bytes live in separate stores.
-3. **Recommendation:**
-   - Defer binary archive/restore to **5.0.2**.
-   - Accept as the 5.0.0 disposition: bytes are freed only after the saved workspace no longer owns them; orphans are found and removed only with your confirmation; files named by conflict or recovery copies are protected. True atomicity is not achievable across localStorage and IndexedDB without moving the workspace into IndexedDB, which is a persisted-data change and so falls under O-2.
-4. **If you accept:** NS-DATA-007 is "verified for the ownership protocol". R-07 becomes an accepted residual risk until 5.0.2.
-5. **If you reject or don't answer:** archive/restore would be specified and built in 5.0.0, which means a larger batch, and moving to IndexedDB also needs O-2.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** Yes.
-
-### WC-03 — course progress field
-1. **Question:** The course editor has a manual progress field, but progress is shown from assignment completion and the manual value is used only for a course with no assignments. Should the field stay?
-2. **Why it matters:** an open integration-contract defect. The editor implies a value the app mostly ignores.
-3. **Recommendation:** remove the manual field from the editor. Progress is always derived (0% for a course with no assignments yet). The stored value is kept untouched for compatibility, and no data changes.
-4. **If you accept:** a small UI change with a regression test in 5.0.0, and the contract defect closes.
-5. **If you reject:** keep the field, relabel it "Personal progress estimate", and display it only when a course has no assignments. Also small. Either answer closes it.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** No: a contract cannot be accepted with a known misleading field. Any answer is enough.
-
-### WC-04 — course deletion
-1. **Question:** Should a course be deletable, and what happens to its assignments, events, grades, resources and study cards?
-2. **Why it matters:** an open contract item. There is no delete command today, so nothing can be orphaned.
-3. **Recommendation:** no course deletion in 5.0.0. Specify archive/hide (not delete) in **5.0.3 Courses, Calendar & Resources**, with the rule that no linked record may be orphaned or silently deleted.
-4. **If you accept:** the contract records "no deletion (by design) in 5.0.0", and the cascade rule becomes a 5.0.3 entry criterion.
-5. **If you reject:** if you want deletion now, I need your cascade choice (detach linked records, or block deletion while linked records exist).
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** Yes.
-
-### WC-05 — grade-status wording
-1. **Question:** Gradebook records use the stored value `graded`, which reads like the provider's "Graded" assignment state. Change the wording?
-2. **Why it matters:** an open contract defect; it confuses your own score records with provider state.
-3. **Recommendation:** show it as **"Scored"** in the UI. The stored value stays `graded` (renaming stored data would need O-2).
-4. **If you accept:** a UI label change plus a test in 5.0.0, and the defect closes.
-5. **If you reject:** give your preferred label, or keep "Graded" as an accepted wording.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** No: any answer closes it.
-
-### D-2 — accept the seven workspace integration contracts
-1. **Question:** Accept `WORKSPACE-INTEGRATION-CONTRACTS.md`, with WC-01, 02, 06 and 09–12 addressed and WC-03/04/05 dispositioned as you answer above?
-2. **Why it matters:** NS-INT-001..003 cannot close without your acceptance.
-3. **Recommendation:** accept.
-4. **If you accept:** NS-INT-001..003 move to "verified" once CI passes.
-5. **If you reject:** name the contract or behaviour to change, and I fix it within 5.0.0.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** No.
-
-### D-4 — hosting target and security headers
-1. **Question:** Choose where NORTHSTAR 5.0 will be hosted, which decides response headers (`frame-ancestors`, reporting)?
-2. **Why it matters:** clickjacking protection (R-11) needs headers, which a meta CSP cannot set.
-3. **Recommendation:** defer to **5.0.6 Visual Refinement & Release**, when deployment is actually authorized. Choosing a host now has no effect, because nothing is deployed.
-4. **If you accept:** 5.0.0 keeps the build-only meta CSP. R-11 stays open and owned by 5.0.6.
-5. **If you reject:** name the host, and I add its header configuration (without deploying).
-6. **Blocks the gate?** Not if deferred. 7. **Deferral satisfies it?** Yes.
-
-### D-5 — integrated cross-application architecture package
-1. **Question:** Accept `INTEGRATED-CROSS-APPLICATION-DATA-ARCHITECTURE.md` and its contracts as the 5.0.0 architecture baseline? Live-provider sections remain planning for 5.0.1, and nothing in them is implemented or authorized.
-2. **Why it matters:** NS-ARCH-003 and NS-GOV-001 need sign-off.
-3. **Recommendation:** accept.
-4. **If you accept:** those requirements close once CI passes. The CAI decisions are not reopened.
-5. **If you reject:** name the section, and I correct it.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** No.
-
-### ADR-0001 — toolchain decision record
-1. **Question:** Accept `ADR-0001-WEB-TOOLCHAIN.md` (React 19, TypeScript 5.7 strict, Vite 6, Vitest 4, Playwright, npm with lockfile)?
-2. **Why it matters:** NS-ARCH-004.
-3. **Recommendation:** accept. It records the stack you already approved.
-4. **If you accept:** NS-ARCH-004 closes.
-5. **If you reject:** name the choice to revisit. A change would be a new ADR.
-6. **Blocks the gate?** Yes. 7. **Deferral satisfies it?** No.
-
-### NSX-028 — legacy 4.4 application
-1. **Question:** Should the legacy 4.4 app stay frozen and unchanged, or be retired?
-2. **Why it matters:** NS-CAN-012, and the legacy-preservation rule. Retirement would change a product you may still use.
-3. **Recommendation:** keep it **frozen** (no changes; its files and data are preserved as now), and decide retirement at **5.0.6**, after 5.0 is released and any legacy data import has been decided.
-4. **If you accept:** NS-CAN-012 closes as "frozen; preserved; retirement owned by 5.0.6".
-5. **If you reject:** if you want it retired, that becomes a separate, authorized retirement plan. It is not part of 5.0.0.
-6. **Blocks the gate?** Not if "frozen". 7. **Deferral satisfies it?** Yes.
-
-### D-6 — physical iPad and manual accessibility sessions
-1. **Question:** Will you run the two checklists in `DEVICE-AND-ACCESSIBILITY-QUALIFICATION-CHECKLISTS.md` before 5.0.0 closes (about 35 and 25 minutes)?
-2. **Why it matters:** ENV-2 and ENV-3. Some foundation behaviour can only be observed on real Safari: storage quota, Home Screen data, service-worker update, VoiceOver.
-3. **Recommendation:** run them now. They are short, and a failure found now is cheaper to fix in the foundation.
-4. **If you accept:** send the filled tables. Any failure is fixed and only those checks are re-run.
-5. **If you defer:** the gate records an approved deferral of physical-device and manual-AT evidence to 5.0.6. NS-UX-002, NS-UX-003 and NS-OFF-002 close for their automated parts only, with the device parts owned by 5.0.6.
-6. **Blocks the gate?** Yes, unless deferred. 7. **Deferral satisfies it?** Yes, because the gate permits a formally accepted deferral, but it is not recommended.
-
-## Not decisions: actions only you can take
-
-| ID | Action | Why |
+| ID | Action | Status |
 |---|---|---|
-| A-1 | Run `bash apps/web/scripts/qualify.sh` on any machine with internet access, on the delivered commit, and send `qualification-<sha>.log`. Or push the branch yourself and send the `NORTHSTAR Web Qualification` run ID | The npm registry is unreachable from my environment, so real CI qualification can only happen on your side. This is mandatory for the gate and cannot be deferred |
-| A-2 | (If D-6 = run now) send the two filled checklists | ENV-2, ENV-3 |
+| A-1 | Run `bash apps/web/scripts/qualify.sh` in a GitHub Codespace (or any machine with npm registry access) on the **final delivered commit**, and return `apps/web/qualification-<sha7>.log`. Alternatively, push the branch yourself and return the `NORTHSTAR Web Qualification` run ID for that commit. Step-by-step from an iPad: `CODESPACES-IPAD-SETUP-GUIDE.md` §7 | **Open.** Required for the gate; cannot be deferred. The phase stays open until it passes |
+
+## 3. Entry criteria created by the approved deferrals
+
+| Phase | Entry criteria carried from 5.0.0 |
+|---|---|
+| 5.0.2 Assignment & Coursework | O-2 migration authorization and CI evidence (T-M5..T-M15); NSX-029 binary attachment archive/restore and cross-store atomicity; NS-DATA-008 schema split and personal `completed` state; NS-DATA-004 required-field gaps that need a schema change |
+| 5.0.3 Courses, Calendar & Resources | WC-04 course archive/hide with the no-orphan rule |
+| 5.0.6 Visual Refinement & Release | D-4 hosting target and response headers (R-11); D-6 checklists A and B on a physical iPad (NS-UX-002 device part, NS-UX-003 manual AT part, NS-OFF-002 measured quota/eviction, R-05 device part, R-19, R-20); NSX-028 legacy retirement decision |
+
+## 4. Original packet (2026-11-27), kept for the record
+
+The questions, recommendations and consequences the owner answered are unchanged below. Each item's outcome is in §1.
+
+| ID | Question (short) | Recommendation given | Owner answer 2026-11-28 |
+|---|---|---|---|
+| O-2 | Authorize the v1→v2 persisted migration now? | Defer to 5.0.2 | Defer to 5.0.2 |
+| NSX-029 | Scope of binary attachment archive/restore and cross-store transactions | Defer archive/restore to 5.0.2; accept the current ownership protocol | As recommended |
+| WC-03 | What the editable course progress field means | Remove the field; progress always derived | As recommended |
+| WC-04 | Course deletion and cascade | No deletion in 5.0.0; archive/hide in 5.0.3 | As recommended |
+| WC-05 | Gradebook "graded" wording versus provider Graded | "Scored" in the UI only | As recommended |
+| D-2 | Accept the seven workspace integration contracts | Accept | Accept |
+| D-4 | Hosting target and security headers | Defer to 5.0.6 | Defer to 5.0.6 |
+| D-5 | Accept the integrated architecture package | Accept | Accept |
+| ADR-0001 | Accept the toolchain decision record | Accept | Accept |
+| NSX-028 | Legacy 4.4 app: frozen or retired? | Keep frozen; decide retirement at 5.0.6 | Keep frozen |
+| D-6 | Physical iPad and manual AT sessions now, or defer? | Run now | **Defer to 5.0.6** (permitted by the gate as a formally accepted deferral) |
+
+Detailed reasoning given with each recommendation (2026-11-27):
+- **O-2:** the migration has no user-facing consumer until the personal `completed` state ships in 5.0.2, so running a stored-data migration earlier adds risk and no benefit.
+- **NSX-029:** true atomicity is not achievable across localStorage and IndexedDB without moving the workspace into IndexedDB, which is itself a persisted-data change under O-2.
+- **WC-03:** the editor implied a value the app mostly ignored (it was used only for courses with no assignments).
+- **WC-04:** there was no delete command, so nothing could be orphaned.
+- **WC-05:** the stored value `graded` read like the provider's "Graded" assignment state; renaming stored data would need O-2.
+- **D-4:** choosing a host has no effect while nothing is deployed.
+- **D-6:** some foundation behaviour (storage quota, Home Screen data, service-worker update on Safari, VoiceOver) can only be observed on real Safari; deferring moves that observation to 5.0.6.

@@ -2,7 +2,7 @@
 
 **Parent stage:** NORTHSTAR 5.0.0 — Architecture & Product Foundation  
 **Workstream:** Cross-Application Intelligence  
-**Status:** **Ten architecture/data decisions recorded; integrated master and five supporting specifications drafted; final planning review pending**  
+**Status:** **Ten architecture/data decisions recorded; integrated master and five supporting specifications drafted; final planning review complete: accepted by the owner 2026-11-28 (D-5)**  
 **Authorization:** Planning only; no application implementation authorized  
 **Opened:** 2026-11-25  
 **Decision record date:** 2026-11-25

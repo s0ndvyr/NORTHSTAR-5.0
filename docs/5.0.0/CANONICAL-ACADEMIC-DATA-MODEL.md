@@ -2,7 +2,7 @@
 
 **Integrated master:** [Cross-Application Data Architecture](INTEGRATED-CROSS-APPLICATION-DATA-ARCHITECTURE.md)  
 **Workstream:** Cross-Application Intelligence  
-**Status:** Detailed planning specification — integrated; review pending  
+**Status:** Detailed planning specification — integrated; **accepted by the owner 2026-11-28 (D-5)**. Schema changes it implies need the O-2 authorization (deferred to 5.0.2)  
 **Decision sources:** CAI-DEC-01, CAI-DEC-03, CAI-DEC-04; NS-DATA-001/002; NS-CAI-001/004/005  
 **Authorization:** Planning only. This is a logical model, not a database schema or migration instruction.
 
