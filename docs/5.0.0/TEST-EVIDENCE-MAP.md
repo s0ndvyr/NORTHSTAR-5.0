@@ -64,7 +64,7 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 
 | Check | Requirements | Result | Negative controls |
 |---|---|---|---|
-| `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass (17 source files, 6 persistent names); found the missing recovery-key inventory row | 5 injected violations each fail |
+| `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass. Output on `f919dcf`: "Architecture check passed over 18 source files (13 domain), 7 persistent names." Rules added since: lifecycle table (`20ad829`), colour tokens (`c7e0ea3`). It found the missing recovery-key and probe-key inventory rows | 5 injected violations each fail |
 
 ## Domain tests (14 files, 132 cases under the shim)
 
@@ -79,7 +79,7 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | `migration-procedure.test.ts` | 10 | NS-DATA-003/005 (unwired) | NSX-030 |
 | `study-schedule.test.ts` | 3 | NS-ACAD-003 | NSX-014 |
 | `content-security-policy.test.ts` | 4 | NS-SEC-001 | NSX-025 |
-| `external-links.test.ts` | 2 | NS-SEC-001 | NSX-025 |
+| `external-links.test.ts` | 11 (2 `it` plus a 9-case `it.each`) | NS-SEC-001 | NSX-025 |
 | `academic-events.test.ts` | 5 | NS-CAI-002 | U-1 |
 | `field-authority.test.ts` | 4 | NS-DATA-002, NS-CAI-004 | D-3 |
 | `ai-assistance.test.ts` | 2 | NS-AI-001 | — |

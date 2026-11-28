@@ -1,8 +1,12 @@
 # NORTHSTAR 5.0 — Engineering Foundation Planning Brief
 
 **Stage:** Engineering Foundation  
-**Mode:** Planning only  
-**Authorization:** Approved to plan; application implementation is not authorized  
+**Mode (historical, superseded — see §14–§15):** Planning only  
+**Authorization (historical, superseded — see §14–§15):** Approved to plan; application implementation is not authorized  
+**Current authorization (2026-11-27):**
+- Authorized: bounded local/demo implementation of the isolated `apps/web/` app on the `northstar-5.0.0-development` branch, and development-branch CI/build/test (§14, `IMPLEMENTATION-READINESS-AND-TRANSITION-PLAN.md`).
+- Still unauthorized and owner-controlled: live Canvas/AI/StudentVUE provider access and sync, persisted user-data migration (O-2), legacy Worker changes and legacy retirement (NSX-028), deployment, production changes and hosting selection (D-4), and physical-iPad qualification claims without a device session.
+
 **Opened:** 2026-11-25  
 **Predecessor:** Phase 0 — Setup & Repository Readiness (closed)
 
@@ -89,7 +93,7 @@ This document is a planning artifact. It does not create the application shell, 
 - Do not claim that Canvas, AI, or other integrations are live when they are simulated or unverified.
 - Do not place private API keys or privileged credentials in client-side code.
 - Do not silently discard existing academic data or user workflows.
-- Do not begin application implementation until the user explicitly authorizes it.
+- Do not begin application implementation until the user explicitly authorizes it. *(Historical; satisfied by the authorization recorded in §14.)*
 - Keep every material architecture and scope decision traceable to an approved requirement or decision record.
 
 ## 6. Planning decisions still required
@@ -144,7 +148,7 @@ Traceability additions: NS-DATA-004, NS-CAN-003, NS-DATA-005, NS-MIG-001 and NS-
 - Do not plan destructive legacy retirement until storage/call-site inventory, data mapping, parity fixtures and rollback evidence exist.
 - Do not mark any verification gate passed from planning documents alone.
 
-The Engineering Foundation planning stage remains open. The artifacts above do not authorize implementation, dependency installation, schema migration, live Canvas testing, legacy deletion, deployment or release.
+*(Historical statement, superseded for bounded `apps/web/` implementation by §14–§15; the remaining exclusions in the header still apply.)* The Engineering Foundation planning stage remains open. The artifacts above do not authorize implementation, dependency installation, schema migration, live Canvas testing, legacy deletion, deployment or release.
 
 
 ## 10. Integrated architecture planning decisions — 2026-11-25
@@ -216,7 +220,7 @@ The first implementation slice is intentionally narrow: isolated React/TypeScrip
 
 The user has explicitly requested that planning remain important but not become a tiring, repetitive process. Future work must use this consolidated plan, carry forward approved decisions, resolve routine technical choices with conventional defaults, and ask for input only on material unresolved decisions. No further questionnaire is required by default.
 
-**Authorization remains planning only.** A separate explicit approval is required before the initial application foundation is implemented.
+**Authorization remains planning only.** A separate explicit approval is required before the initial application foundation is implemented. *(Historical; superseded by the approval recorded immediately below in §14.)*
 
 
 ## 14. Transition to implementation — 2026-11-25
@@ -231,6 +235,6 @@ Implementation proceeds incrementally. The initial scaffold has not yet been bui
 
 ## 15. Authorization and current implementation reconciliation — 2026-11-25
 
-The planning-only statements in Sections 1, 8 and 13 describe the earlier planning checkpoint. Section 14 and the later owner authorization recorded in the implementation-readiness document supersede those statements only for the isolated `apps/web/` development branch, bounded local/demo implementation and development-branch CI/build/test. They do not authorize live Canvas/AI/StudentVUE access, user-data migration, legacy Worker changes, production publishing or physical iPad qualification claims.
+The planning-only statements in the header and Sections 1, 8 and 13 describe the earlier planning checkpoint and are now labelled as superseded where they appear. Section 14 and the later owner authorization recorded in the implementation-readiness document supersede those statements only for the isolated `apps/web/` development branch, bounded local/demo implementation and development-branch CI/build/test. They do not authorize live Canvas/AI/StudentVUE access, user-data migration, legacy Worker changes, production publishing or physical iPad qualification claims.
 
 The current development branch has a real React/TypeScript/Vite app, domain model, local persistence, workspaces and automated qualification workflow. Its current source and test status is maintained in [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) and the execution/evidence register. This does not mean all architecture requirements are implemented or accepted.
