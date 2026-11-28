@@ -9,7 +9,7 @@ import { buildCourseStudyGuide, searchWorkspaceResults, selectAcademicNotificati
 import { createSimulationAssistant, summarizeAcademicContext, type AssistanceAction } from "./domain/ai-assistance";
 import { deleteAssignmentArtifactFile, readAssignmentArtifactFile, saveAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 import { createUnconfiguredCanvasAdapter, type CanvasConnectionStatus } from "./domain/canvas-adapter";
-import { ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createCourse, updateCourse, createAcademicEvent, updateAcademicEvent, createGradeItem, createAssignment, createResource, createStudyCard, deleteAcademicEvent, deleteGradeItem, deleteAssignment, deleteResource, deleteStudyCard, loadAcademicSnapshotResult, isPersistedSnapshot, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateResource, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AcademicEventInput, type CourseInput, type AssignmentInput, type GradeItemInput, type ResourceInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
+import { ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createCourse, updateCourse, createAcademicEvent, updateAcademicEvent, createGradeItem, createAssignment, createResource, createStudyCard, deleteAcademicEvent, deleteGradeItem, deleteAssignment, deleteResource, deleteStudyCard, loadAcademicSnapshotResult, isPersistedSnapshot, isAcademicStorageWritable, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateResource, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AcademicEventInput, type CourseInput, type AssignmentInput, type GradeItemInput, type ResourceInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
 import { releaseArtifactBytes } from "./domain/artifact-audit";
 import { ACADEMIC_EVENT_CHANNEL, createAcademicEventConsumer, createSnapshotSavedEvent, parseAcademicEvent, type AcademicEventSource } from "./domain/academic-events";
 import { StorageHealthPanel } from "./StorageHealthPanel";
@@ -649,7 +649,8 @@ export default function App() {
   const handleArtifactAttach = async (assignmentId:string,file:File) => {
     try{
       if(unreadable)throw new Error("Attachments are unavailable while your saved data cannot be loaded. Recover or restore your workspace first.");
-      if(!storageAvailable)throw new Error("Browser storage is not saving changes, so the attachment was not stored.");
+      // Probe now: a session can start with storage already refusing writes, before any save has failed.
+      if(!storageAvailable||!isAcademicStorageWritable()){setStorageAvailable(false);throw new Error("Browser storage is not saving changes, so the attachment was not stored.");}
       if(!snapshot.assignments.some(item=>item.id===assignmentId))throw new Error("This assignment is no longer available.");
       const stored=await saveAssignmentArtifactFile(file);
       const linked={...stored,assignmentId};

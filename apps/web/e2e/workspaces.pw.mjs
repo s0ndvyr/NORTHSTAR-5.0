@@ -587,3 +587,89 @@ test("D-3: demo assignments are labelled DEMO and stay editable; your own assign
   await page.getByRole("button", { name: /Save/ }).click();
   await expect(page.getByRole("link", { name: demo.title + " (edited)", exact: true })).toBeVisible();
 });
+
+// ---- Failure-case matrix FC-1..FC-4 (docs/5.0.0/FAILURE-CASE-MATRIX.md) ----
+
+test("FC-1: when browser storage refuses writes from the start, the app says so, keeps working in memory and stores no attachment", async ({ page }) => {
+  await page.addInitScript(() => { Storage.prototype.setItem = function () { throw new DOMException("blocked", "SecurityError"); }; });
+  await page.reload();
+  const saved = await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"));
+  const nav = page.getByRole("navigation", { name: "Primary navigation" });
+  await nav.getByRole("link", { name: /^Assignments/ }).click();
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("Session-only item");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+  // Loading writes nothing, so the refused write is detected at the first save.
+  await expect(page.getByText("Browser storage is unavailable. Changes are kept for this session only.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Session-only item" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"))).toBe(saved);
+  const id = await page.evaluate(() => [...document.querySelectorAll(".assignment-row a")].map(a => a.getAttribute("href")).find(href => href && href.startsWith("/assignments/")));
+  await page.goto(id);
+  await page.locator('.assignment-artifacts input[type="file"]').setInputFiles({ name: "not-stored.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await expect(page.getByText("Browser storage is not saving changes, so the attachment was not stored.")).toBeVisible();
+  expect(await storedFileIds(page)).toEqual([]);
+});
+
+test("FC-2: when IndexedDB cannot open, attaching reports the failure and the workspace keeps no dangling attachment", async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, "indexedDB", { configurable: true, get: () => undefined }); });
+  await page.reload();
+  const assignmentId = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments[0].id);
+  await page.goto("/assignments/" + assignmentId);
+  await page.locator('.assignment-artifacts input[type="file"]').setInputFiles({ name: "no-db.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await expect(page.getByText("IndexedDB is unavailable in this browser.")).toBeVisible();
+  await expect(page.locator(".artifact-row").filter({ hasText: "no-db.txt" })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).artifacts ?? [])).toEqual([]);
+});
+
+test("FC-3: while a conflict is open, further changes are preserved as conflicts, never published or adopted", async ({ page }) => {
+  const second = await page.context().newPage();
+  // Lets the test make this tab miss one event (to create a real conflict) and then receive the next one.
+  await second.addInitScript(() => {
+    const Real = window.BroadcastChannel;
+    window.__dropEvents = false;
+    window.__received = 0;
+    window.BroadcastChannel = class extends Real {
+      set onmessage(handler) { super.onmessage = event => { if (window.__dropEvents) return; window.__received += 1; handler(event); }; }
+      get onmessage() { return super.onmessage; }
+    };
+  });
+  await second.goto("/assignments");
+  await second.evaluate(() => { window.__dropEvents = true; });
+  await page.goto("/assignments");
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("First tab change");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+  await second.getByRole("button", { name: "New assignment" }).click();
+  await second.getByLabel("Assignment title").fill("Competing change");
+  await second.getByRole("button", { name: "Create assignment" }).click();
+  await expect(second.getByText("Concurrent academic edit preserved")).toBeVisible();
+
+  await second.evaluate(() => { window.__dropEvents = false; });
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("Second change while conflicted");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+  // While a conflict is open every save is preserved as another conflict (saveAcademicSnapshot), so nothing is
+  // overwritten and no event is published; the receiving tab's adoption gate is a second layer behind that.
+  await expect(page.getByRole("link", { name: "Second change while conflicted" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1").includes("Second change while conflicted"))).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-conflicts-v1")).length)).toBeGreaterThanOrEqual(2);
+  expect(await second.evaluate(() => window.__received)).toBe(0);
+  await expect(second.getByRole("link", { name: "Second change while conflicted" })).toHaveCount(0);
+  await expect(second.getByText("Updated with changes saved in another NORTHSTAR tab.")).toBeHidden();
+  await expect(second.getByText("Concurrent academic edit preserved")).toBeVisible();
+});
+
+test("FC-4: an edit made offline is saved locally and survives an offline reload", async ({ page, context }) => {
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.goto("/assignments");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("Written while offline");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+  await expect(page.getByRole("link", { name: "Written while offline" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Written while offline" })).toBeVisible();
+  await context.setOffline(false);
+});

@@ -3,12 +3,14 @@ import {
   ACADEMIC_CONFLICTS_KEY,
   ACADEMIC_RECOVERY_KEY,
   ACADEMIC_STORAGE_KEY,
+  ACADEMIC_STORAGE_PROBE_KEY,
   archiveUnreadableStoredData,
   clearAcademicConflict,
   clearAllAcademicConflicts,
   createAssignment,
   getUnreadableStoredData,
   initialSnapshot,
+  isAcademicStorageWritable,
   loadAcademicConflicts,
   loadAcademicRecoveryEntries,
   loadAcademicSnapshot,
@@ -280,5 +282,15 @@ describe("persistence failure and recovery qualification (NSX-022)", () => {
     expect(loadAcademicConflicts()).toHaveLength(0);
     expect(clearAllAcademicConflicts()).toBe(true);
     expect(JSON.parse(storage.values.get(ACADEMIC_CONFLICTS_KEY)!)).toEqual([foreign]);
+  });
+
+  it("reports whether storage accepts writes without touching the workspace", () => {
+    const store = stubStorage();
+    store.setItem(ACADEMIC_STORAGE_KEY, "{\"keep\":true}");
+    expect(isAcademicStorageWritable()).toBe(true);
+    expect(store.getItem(ACADEMIC_STORAGE_PROBE_KEY)).toBeNull();
+    store.failWrites = true;
+    expect(isAcademicStorageWritable()).toBe(false);
+    expect(store.getItem(ACADEMIC_STORAGE_KEY)).toBe("{\"keep\":true}");
   });
 });

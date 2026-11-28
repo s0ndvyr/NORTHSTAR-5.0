@@ -513,6 +513,23 @@ function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnap
  * A competing same/newer revision is preserved as a two-sided conflict instead
  * of silently replacing the other tab's academic snapshot.
  */
+export const ACADEMIC_STORAGE_PROBE_KEY = "northstar-5-storage-probe-v1";
+
+/**
+ * Checks, without touching the workspace, that browser storage accepts a write right now. Used before storing
+ * attachment bytes, whose owning metadata must be persistable (otherwise the bytes would become an orphan).
+ */
+export function isAcademicStorageWritable(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(ACADEMIC_STORAGE_PROBE_KEY, "1");
+    window.localStorage.removeItem(ACADEMIC_STORAGE_PROBE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** True only when the saved workspace is exactly this snapshot (it was written, not preserved as a conflict). */
 export function isPersistedSnapshot(snapshot: AcademicSnapshot): boolean {
   if (typeof window === "undefined") return false;
