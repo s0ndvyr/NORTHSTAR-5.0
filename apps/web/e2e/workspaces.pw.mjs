@@ -673,3 +673,100 @@ test("FC-4: an edit made offline is saved locally and survives an offline reload
   await expect(page.getByRole("link", { name: "Written while offline" })).toBeVisible();
   await context.setOffline(false);
 });
+
+test("WC-03: the course editor has no progress field and progress is derived from the course's assignments", async ({ page }) => {
+  const STORAGE_KEY = "northstar-5-academic-demo-v1";
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Courses/ }).click();
+  await page.getByRole("button", { name: "Add course" }).click();
+  const editor = page.locator("form.editor-panel");
+  await expect(editor.getByLabel("Course code")).toBeVisible();
+  await expect(editor.getByLabel(/progress/i)).toHaveCount(0);
+  await expect(editor.locator('input[type="number"]')).toHaveCount(0);
+  await editor.getByLabel("Course code").fill("QA 310");
+  await editor.getByLabel("Course name").fill("Derived Progress");
+  await editor.getByLabel("Instructor").fill("Dr. Northstar");
+  await editor.getByRole("button", { name: "Add course" }).click();
+  const card = page.locator(".course-card").filter({ hasText: "QA 310" });
+  await expect(card).toContainText("0% course progress · 0 assignments");
+
+  // A stored value (kept for compatibility, never migrated) is not shown as progress, and assignments at four
+  // completion states give the derived ratio: graded and submitted are closed (2 of 4 = 50%).
+  await page.evaluate(key => {
+    const snapshot = JSON.parse(localStorage.getItem(key));
+    const course = snapshot.courses.find(item => item.code === "QA 310");
+    course.progress = 73;
+    localStorage.setItem(key, JSON.stringify(snapshot));
+  }, STORAGE_KEY);
+  await page.reload();
+  await expect(page.locator(".course-card").filter({ hasText: "QA 310" })).toContainText("0% course progress · 0 assignments");
+
+  await page.evaluate(key => {
+    const snapshot = JSON.parse(localStorage.getItem(key));
+    const course = snapshot.courses.find(item => item.code === "QA 310");
+    const template = snapshot.assignments[0];
+    ["graded", "submitted", "in_progress", "not_started"].forEach((status, index) => {
+      snapshot.assignments.push({ ...template, id: `wc03-${index}`, courseId: course.id, title: `WC-03 ${status}`, status });
+    });
+    snapshot.revision = (snapshot.revision ?? 0) + 1;
+    localStorage.setItem(key, JSON.stringify(snapshot));
+  }, STORAGE_KEY);
+  await page.reload();
+  await expect(page.locator(".course-card").filter({ hasText: "QA 310" })).toContainText("50% course progress · 4 assignments");
+
+  // Editing the course keeps the stored value untouched.
+  await page.getByRole("button", { name: "Edit QA 310" }).click();
+  await expect(page.locator("form.editor-panel").getByLabel(/progress/i)).toHaveCount(0);
+  await page.locator("form.editor-panel").getByLabel("Course name").fill("Derived Progress (renamed)");
+  await page.locator("form.editor-panel").getByRole("button", { name: "Save course" }).click();
+  await expect(page.locator(".course-card").filter({ hasText: "QA 310" })).toContainText("Derived Progress (renamed)");
+  await expect(page.locator(".course-card").filter({ hasText: "QA 310" })).toContainText("50% course progress");
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).courses.find(item => item.code === "QA 310").progress, STORAGE_KEY);
+  expect(stored).toBe(73);
+
+  await page.locator(".course-card").filter({ hasText: "QA 310" }).getByRole("link", { name: /Open course hub/ }).click();
+  await expect(page.locator(".course-detail-progress strong")).toHaveText("50%");
+});
+
+test("WC-05: the Gradebook shows Scored while the stored grade status stays graded", async ({ page }) => {
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Gradebook/ }).click();
+  await page.getByRole("button", { name: "Add grade record" }).click();
+  await expect(page.getByLabel("Status").locator('option[value="graded"]')).toHaveText("Scored");
+  await expect(page.getByLabel("Status").locator("option", { hasText: /^Graded$/ })).toHaveCount(0);
+  await page.getByLabel("Grade item title").fill("WC-05 label check");
+  await page.getByLabel("Status").selectOption("graded");
+  await page.getByLabel("Points possible").fill("10");
+  await page.getByLabel("Score earned").fill("9");
+  await page.getByRole("button", { name: "Save grade" }).click();
+  const row = page.locator(".grade-record").filter({ hasText: "WC-05 label check" });
+  await expect(row.locator("small")).toContainText("SCORED");
+  await expect(row.locator("small")).not.toContainText("GRADED");
+  await expect(row.locator("strong")).toHaveText("9 / 10");
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).gradeItems.find(item => item.title === "WC-05 label check").status);
+  expect(stored).toBe("graded");
+  await expect(page.locator(".grade-record-list")).not.toContainText("GRADED");
+
+  // Provider-owned assignment states keep their own label.
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Assignments/ }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.some(item => item.status === "graded"))).toBe(true);
+  await expect(page.locator("main")).toContainText("Graded");
+});
+
+test("preview identity: every screen says NORTHSTAR 5.0.0 development preview and names the exact commit", async ({ page }) => {
+  const badge = page.locator(".preview-state");
+  await expect(badge).toHaveText(/^PREVIEW · 5\.0\.0 · ([0-9a-f]{7}|unknown)( \+ LOCAL CHANGES)?$/);
+  await expect(page).toHaveTitle(/^NORTHSTAR 5\.0\.0 · Preview ([0-9a-f]{7}|unknown)$/);
+  const short = (await badge.textContent()).split(" · ")[2].slice(0, 7);
+  for (const name of [/^Assignments/, /^Courses/, /^Gradebook/]) {
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name }).click();
+    await expect(badge).toBeVisible();
+  }
+  await page.goto("/settings");
+  const panel = page.locator(".build-panel");
+  await expect(panel).toContainText("NORTHSTAR 5.0.0 · Development preview");
+  await expect(panel).toContainText("Development preview — not production");
+  const commit = await panel.locator("dt", { hasText: "Commit" }).locator("xpath=following-sibling::dd[1]").textContent();
+  expect(commit).toMatch(/^([0-9a-f]{40}|unknown)$/);
+  if (commit !== "unknown") expect(commit.slice(0, 7)).toBe(short);
+  // When the suite is given the expected commit (qualify.sh and CI do), the build must name exactly that commit.
+  if (process.env.NORTHSTAR_EXPECT_COMMIT) expect(commit).toBe(process.env.NORTHSTAR_EXPECT_COMMIT);
+});

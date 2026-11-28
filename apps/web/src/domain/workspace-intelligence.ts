@@ -59,7 +59,9 @@ export function selectCourseProgress(snapshot: AcademicSnapshot, courseId: strin
   const course = snapshot.courses.find(item => item.id === courseId);
   if (!course) return 0;
   const assignments = snapshot.assignments.filter(item => item.courseId === courseId);
-  if (!assignments.length) return course.progress;
+  // WC-03 (owner decision 2026-11-28): progress is always derived. A course with no assignments is 0%; the stored
+  // `course.progress` value is kept untouched for compatibility (no migration) but is no longer read or edited.
+  if (!assignments.length) return 0;
   const completed = assignments.filter(isAssignmentClosed).length;
   return Math.round(completed / assignments.length * 100);
 }

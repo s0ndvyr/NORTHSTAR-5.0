@@ -648,7 +648,8 @@ describe("shared course projections", () => {
     const completed = { ...snapshot, assignments: snapshot.assignments.map(item => item.courseId === course.id ? { ...item, status: "submitted" as const } : item) };
     expect(selectCourseProgress(completed, course.id)).toBe(100);
     const noAssignments = { ...snapshot, assignments: snapshot.assignments.filter(item => item.courseId !== course.id) };
-    expect(selectCourseProgress(noAssignments, course.id)).toBe(course.progress);
+    // WC-03 (owner decision 2026-11-28) replaced the stored-value fallback: no assignments means 0%.
+    expect(selectCourseProgress(noAssignments, course.id)).toBe(0);
     expect(selectCourseProgress(snapshot, "unknown-course")).toBe(0);
   });
 });

@@ -204,6 +204,17 @@ export interface AcademicSnapshot {
   practiceAttempts?: PracticeAttempt[];
 }
 
+/**
+ * WC-05 (owner decision 2026-11-28): a personal grade record's stored value `graded` is shown as "Scored", so it is
+ * never confused with the provider-owned assignment state "Graded". Stored values are unchanged.
+ */
+export const GRADE_ITEM_STATUS_LABELS: Record<GradeItemStatus, string> = {
+  graded: "Scored",
+  pending: "Pending",
+  missing: "Missing",
+  excused: "Excused",
+};
+
 export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
   not_started: "Not started",
   in_progress: "In progress",

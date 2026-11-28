@@ -665,3 +665,6 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-blue-75
 .assignment-main h3 a{padding-block:6px}
 .eyebrow .origin-label{color:rgb(var(--ns-slate-83a));font:inherit;letter-spacing:inherit}
 .app[data-theme="light"] .eyebrow .origin-label{color:rgb(var(--ns-slate-83a))}
+.build-panel{flex-wrap:wrap}.build-details{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font:10px var(--mono)}.build-details dt{color:rgb(var(--ns-blue-60i))}.build-details dd{margin:0;overflow-wrap:anywhere}
+.app[data-theme="light"] .build-details dt{color:rgb(var(--ns-blue-48b))}
+@media(max-width:560px){.topbar{height:auto;min-height:51px;flex-wrap:wrap;row-gap:4px;padding-block:6px}.top-actions{flex-wrap:wrap;row-gap:4px}}

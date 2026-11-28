@@ -1,6 +1,23 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { injectCspMeta, northstarCspDirectives, serializeCsp } from "./src/domain/content-security-policy";
+import { resolveBuildIdentity } from "./src/domain/build-info";
+
+/**
+ * Preview identity (src/domain/build-info.ts). Read once when the build or the dev server starts: Cloudflare Pages and
+ * GitHub Actions values first, then the Git checkout (a Codespace). Restart `npm run dev` after committing to refresh it.
+ */
+function git(args: string[]): string | undefined {
+  try { return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return undefined; }
+}
+const northstarBuild = resolveBuildIdentity(
+  JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version,
+  process.env,
+  { commit: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), dirty: (git(["status", "--porcelain"]) ?? "") !== "" },
+  new Date().toISOString(),
+);
 
 /**
  * Build-only, opt-in CSP (NSX-025, CSP-SECURITY-ASSESSMENT.md section 6). Never applied to `vite dev` (React Refresh needs
@@ -19,5 +36,10 @@ export default defineConfig({
   // Root base: BrowserRouter routes are absolute, so a relative base never supported sub-path hosting, and it made the
   // built index.html request ./assets/... from deep links such as /assignments/:id (blank page; SW registered at the wrong path).
   base: "/",
+  define: { __NORTHSTAR_BUILD__: JSON.stringify(northstarBuild) },
+  // GitHub Codespaces forwards ports through https://<codespace>-<port>.app.github.dev; Vite (>= 6.0.9) answers only
+  // hosts it allows. The dev port is fixed so the forwarded URL the iPad guide names is always the right one.
+  server: { port: 5173, strictPort: true, allowedHosts: [".app.github.dev"] },
+  preview: { allowedHosts: [".app.github.dev"] },
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 650 },
 });
