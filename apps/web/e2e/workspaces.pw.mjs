@@ -565,3 +565,25 @@ test("a tab showing unreadable-data recovery never adopts another tab's workspac
   await expect(other.getByText("Your saved academic data could not be loaded")).toBeVisible();
   await expect(other.getByText("Updated with changes saved in another NORTHSTAR tab.")).toBeHidden();
 });
+
+test("D-3: demo assignments are labelled DEMO and stay editable; your own assignments are labelled PERSONAL", async ({ page }) => {
+  const demo = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.find(item => item.source === "demo" && item.status === "not_started"));
+  await page.goto("/assignments");
+  const demoRow = page.locator(".assignment-row").filter({ has: page.getByRole("link", { name: demo.title, exact: true }) });
+  await expect(demoRow.locator(".origin-label")).toHaveText("DEMO");
+  await page.goto("/assignments/" + demo.id);
+  await expect(page.locator(".eyebrow .origin-label")).toHaveText("DEMO");
+
+  await page.goto("/assignments");
+  await page.getByRole("button", { name: "New assignment" }).click();
+  await page.getByLabel("Assignment title").fill("My own planning item");
+  await page.getByRole("button", { name: "Create assignment" }).click();
+  const mine = page.locator(".assignment-row").filter({ has: page.getByRole("link", { name: "My own planning item", exact: true }) });
+  await expect(mine.locator(".origin-label")).toHaveText("PERSONAL");
+
+  // Demo records remain editable (D-3): rename the demo assignment through the editor.
+  await demoRow.getByRole("button", { name: /^Edit/ }).click();
+  await page.getByLabel("Assignment title").fill(demo.title + " (edited)");
+  await page.getByRole("button", { name: /Save/ }).click();
+  await expect(page.getByRole("link", { name: demo.title + " (edited)", exact: true })).toBeVisible();
+});

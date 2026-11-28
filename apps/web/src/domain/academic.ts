@@ -14,6 +14,19 @@ export function isAssignmentClosed(assignment: { status: AssignmentStatus }): bo
   return isProviderOwnedStatus(assignment.status);
 }
 
+/**
+ * D-3 field authority (owner direction 2026-11-27; CAI-DEC-03). Demo and NORTHSTAR records are locally editable. A
+ * record from a real provider (any source other than "demo" or "northstar"; none can exist until a provider adapter is
+ * authorized, because the v1 validator accepts only those two) keeps its official fields read-only, while the personal
+ * NORTHSTAR overlay stays editable.
+ */
+export const OFFICIAL_ASSIGNMENT_FIELDS = ["title", "courseId", "description", "dueAt", "pointsPossible"] as const;
+export const PERSONAL_ASSIGNMENT_FIELDS = ["priority", "estimatedMinutes", "personalNotes", "status"] as const;
+
+export function isProviderRecordSource(source: string | undefined): boolean {
+  return source !== undefined && source !== "demo" && source !== "northstar";
+}
+
 export type AssignmentPriority = "low" | "normal" | "high" | "urgent";
 
 export interface AcademicCourse {

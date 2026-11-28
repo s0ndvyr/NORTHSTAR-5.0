@@ -1,5 +1,5 @@
 import type { AcademicAssignment, AcademicCourse, AcademicEvent, AssignmentArtifact, AcademicResource, AcademicSnapshot, AssignmentStatus, PersonalAssignmentStatus, GradeItem, PracticeAttempt, PracticeQuestion, StudyCard, StudyRating, WritingDraft } from "./academic";
-import { isProviderOwnedStatus } from "./academic";
+import { OFFICIAL_ASSIGNMENT_FIELDS, isProviderOwnedStatus, isProviderRecordSource } from "./academic";
 import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources, demoStudyCards, demoTerm } from "./demo-data";
 
 export const ACADEMIC_STORAGE_KEY = "northstar-5-academic-demo-v1";
@@ -610,6 +610,8 @@ export function updateAssignment(snapshot: AcademicSnapshot, id: string, patch: 
   if (!current) return snapshot;
   // Runtime guard (types are erased): a local edit must not create, change or clear provider-owned Submitted/Graded state.
   if (patch.status !== undefined && (!PERSONAL_STATUSES.includes(patch.status) || isProviderOwnedStatus(current.status))) return snapshot;
+  // D-3: official fields of a real provider record are read-only locally; only the personal overlay may change.
+  if (isProviderRecordSource(current.source) && OFFICIAL_ASSIGNMENT_FIELDS.some(field => patch[field] !== undefined && patch[field] !== current[field])) return snapshot;
   const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
   const input: AssignmentInput = {
     courseId: next.courseId, title: next.title, description: next.description, dueAt: next.dueAt,

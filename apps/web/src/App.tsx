@@ -191,7 +191,7 @@ function AssignmentDetail({ snapshot, onStatus, onArtifactAttach, onArtifactDown
   const draft=(snapshot.writingDrafts??[]).find(item=>item.assignmentId===assignment.id);
   const overdue=Date.parse(assignment.dueAt)<Date.now()&&!isAssignmentClosed(assignment);
   return <div className="content workspace-page assignment-detail-page">
-    <div className="page-intro"><NavLink className="text-link" to="/assignments"><ArrowLeft size={13}/> All assignments</NavLink><div className="eyebrow"><i/> ASSIGNMENT BRIEF · {course?.code??"COURSE"}</div><h1>{assignment.title}<em>.</em></h1><p>{course?.name??"Course unavailable"} · {course?.instructor??"Instructor not listed"}</p></div>
+    <div className="page-intro"><NavLink className="text-link" to="/assignments"><ArrowLeft size={13}/> All assignments</NavLink><div className="eyebrow"><i/> ASSIGNMENT BRIEF · {course?.code??"COURSE"} · <span className="origin-label">{originLabel(assignment.source)}</span></div><h1>{assignment.title}<em>.</em></h1><p>{course?.name??"Course unavailable"} · {course?.instructor??"Instructor not listed"}</p></div>
     <div className="assignment-detail-grid">
       <section className="panel assignment-brief">
         <div className="panel-head"><div><span className="eyebrow">COURSEWORK DETAILS</span><h3>Assignment brief</h3></div><span className={overdue?"status-pill status-missing":"status-pill status-"+assignment.status}>{overdue&&assignment.status!=="missing"?"Past due":ASSIGNMENT_STATUS_LABELS[assignment.status]}</span></div>

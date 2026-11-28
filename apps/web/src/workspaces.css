@@ -668,3 +668,5 @@ a.course-card:hover{transform:translateY(-2px);border-color:#9ebce34a}
 .assignment-draft-link{margin-top:0}
 .activity>a{padding-inline:6px;margin-inline:-6px}
 .assignment-main h3 a{padding-block:6px}
+.eyebrow .origin-label{color:#c3d0e2;font:inherit;letter-spacing:inherit}
+.app[data-theme="light"] .eyebrow .origin-label{color:#c3d0e2}
