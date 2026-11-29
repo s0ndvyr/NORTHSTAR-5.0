@@ -2,7 +2,7 @@
 
 **Packet issued:** 2026-11-27 · **Owner answers received and recorded:** 2026-11-28 · **Register:** `PHASE-5.0.0-COMPLETION-REGISTER.md` §3, §4 and §6
 
-**Status: ALL 11 DECISIONS APPROVED BY THE OWNER ON 2026-11-28.** No owner decision affecting the Phase 5.0.0 gate is open. The only remaining owner-side item is the mandatory action **A-1** (qualification on the final commit), which is not a decision and cannot be deferred.
+**Status: ALL 11 DECISIONS APPROVED BY THE OWNER ON 2026-11-28. A-1 PASSED ON 2026-11-29 (run 2, commit `c9ea27f`). PHASE 5.0.0 CLOSED ON 2026-11-29.** The closure re-checked every decision below against the register, the contracts, the architecture, the ADR, the risk register and the checklists, and found them consistent (`PHASE-5.0.0-CLOSURE-RECORD.md` §4).
 
 Approved deferrals are recorded as explicit, owner-approved boundaries. Each one leaves the 5.0.0 gate and becomes an **entry criterion of the phase named** (§3). None of them is described anywhere as completed implementation.
 
@@ -28,7 +28,7 @@ Informal review of the live preview on the owner's iPad (`LIVE-DEVELOPMENT-PREVI
 
 | ID | Action | Status |
 |---|---|---|
-| A-1 | Run `bash apps/web/scripts/qualify.sh` in a GitHub Codespace (or any machine with npm registry access) on the **final delivered commit**, and return `apps/web/qualification-<sha7>.log`. Alternatively, push the branch yourself and return the `NORTHSTAR Web Qualification` run ID for that commit. Step-by-step from an iPad: `CODESPACES-IPAD-SETUP-GUIDE.md` §7 | **Open.** Required for the gate; cannot be deferred. The phase stays open until it passes |
+| A-1 | Run `bash apps/web/scripts/qualify.sh` in a GitHub Codespace (or any machine with npm registry access) on the **final delivered commit**, and return `apps/web/qualification-<sha7>.log`. Alternatively, push the branch yourself and return the `NORTHSTAR Web Qualification` run ID for that commit. Step-by-step from an iPad: `CODESPACES-IPAD-SETUP-GUIDE.md` §7 | **PASSED.** Run 1 on `e17c252` failed and was remediated. Run 2 on `c9ea27fb0f6219ddf60f0bfa9050b81a27d3e0f7` / tree `e217e1de094cbd0bfa3cb8488faa6df13d898c6c` passed all 18 checks on 2026-11-29; log `evidence/A-1-run-2-qualification-c9ea27f.log` |
 
 ## 3. Entry criteria created by the approved deferrals
 
@@ -36,7 +36,7 @@ Informal review of the live preview on the owner's iPad (`LIVE-DEVELOPMENT-PREVI
 |---|---|
 | 5.0.2 Assignment & Coursework | O-2 migration authorization and CI evidence (T-M5..T-M15); NSX-029 binary attachment archive/restore and cross-store atomicity; NS-DATA-008 schema split and personal `completed` state; NS-DATA-004 required-field gaps that need a schema change |
 | 5.0.3 Courses, Calendar & Resources | WC-04 course archive/hide with the no-orphan rule |
-| 5.0.6 Visual Refinement & Release | D-4 hosting target and response headers (R-11); D-6 checklists A and B on a physical iPad (NS-UX-002 device part, NS-UX-003 manual AT part, NS-OFF-002 measured quota/eviction, R-05 device part, R-19, R-20); NSX-028 legacy retirement decision |
+| 5.0.6 Visual Refinement & Release | D-4 hosting target and response headers (R-11), and making the CSP default-on in production builds (the approved D-4 disposition keeps 5.0.0 on the build-only meta CSP; the CSP-enforced suite passed with the real libraries in A-1 run 2, so this is now only a deployment decision; clarified at the 5.0.0 closure); D-6 checklists A and B on a physical iPad (NS-UX-002 device part, NS-UX-003 manual AT part, NS-OFF-002 measured quota/eviction, R-05 device part, R-19, R-20); NSX-028 legacy retirement decision |
 
 ## 4. Original packet (2026-11-27), kept for the record
 

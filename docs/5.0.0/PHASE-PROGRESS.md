@@ -2,7 +2,16 @@
 
 **Date:** 2026-11-27, updated 2026-11-28 (owner decisions applied) · **Controls:** this file reports progress only. Task status lives in `EXECUTION-PLAN-AND-EVIDENCE-REGISTER.md`; requirement status lives in `REQUIREMENTS-TRACEABILITY.md`. It uses the existing product phases (`README.md`) and the existing seven engineering stages (`IMPLEMENTATION-ROADMAP.md`); it is not a second roadmap.
 
-**Authoritative Phase 5.0.0 status:** `PHASE-5.0.0-COMPLETION-REGISTER.md` (gate review: OPEN, waiting only on A-1). **No phase or stage is complete.** None has CI evidence on the current commits. All owner decisions were approved on 2026-11-28; NSX-023 (physical iPad) is deferred to 5.0.6 by D-6.
+**Authoritative Phase 5.0.0 status:** `PHASE-5.0.0-COMPLETION-REGISTER.md`. **Phase 5.0.0 is CLOSED (2026-11-29).**
+- **Qualifying commit:** `c9ea27fb0f6219ddf60f0bfa9050b81a27d3e0f7`, tree `e217e1de094cbd0bfa3cb8488faa6df13d898c6c`.
+- **Evidence:** A-1 run 2 passed all 18 checks; the log is in `evidence/`. The record is in `PHASE-5.0.0-CLOSURE-RECORD.md`.
+- **Phase history for 5.0.0:**
+  - owner decisions approved 2026-11-28;
+  - A-1 run 1 failed on `e17c252` (2026-11-29);
+  - remediated in `c97374d`;
+  - A-1 run 2 passed on `c9ea27f`;
+  - gate passed 2026-11-29.
+- **Next:** Phase 5.0.1 has **not** started. It starts only on the owner's instruction, and provider work needs NSX-027. The entry criteria carried forward are in the decision packet §3.
 
 ## Mapping
 

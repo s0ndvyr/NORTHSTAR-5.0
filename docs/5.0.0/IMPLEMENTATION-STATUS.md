@@ -151,3 +151,29 @@ The owner ran A-1 in a GitHub Codespace on `e17c252`. It was the first run with 
 - **Environment:** the run used Node 24, and the generated `tsconfig.tsbuildinfo` failed the clean-tree check.
 
 All four are fixed in `c97374d`, with regression tests and reproductions (completion register §5 PV-5..PV-7). Phase 5.0.0 stays **open** until A-1 passes on the final remediation commit.
+
+## Phase 5.0.0 — CLOSED (2026-11-29)
+
+**A-1 run 2 passed** on `c9ea27fb0f6219ddf60f0bfa9050b81a27d3e0f7`, tree `e217e1de094cbd0bfa3cb8488faa6df13d898c6c`, in the owner's GitHub Codespace. It ran on Node v22.23.4, with the tree clean before and after.
+
+| Check | Result |
+|---|---|
+| `tsc -b` | Passed |
+| Architecture guard | Passed |
+| Tooling self-test | 26/26 |
+| Audits | 0 vulnerabilities |
+| Vitest | 146/146 (17 files) |
+| `vite build` and bundle budget | Passed |
+| Playwright 1.56.1, default build | 45 passed, plus the CSP journey's by-design skip |
+| Playwright 1.56.1, CSP enforced | 46 passed |
+
+The log is stored in `evidence/`.
+
+The closure review also closed the legacy 4.4 persistence lifecycle (inventory §10), with repository evidence and without changing a legacy file. The formal gate review (register §6) passed on all 10 criteria.
+
+The deferred work is not done, and it is recorded as entry criteria:
+- **5.0.2:** migration; attachment archive/restore.
+- **5.0.3:** course archive/hide.
+- **5.0.6:** hosting, headers and CSP default-on; physical iPad and manual AT checks; the legacy retirement decision.
+
+Phase 5.0.1 has not started.

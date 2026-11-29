@@ -38,7 +38,7 @@ for rid in cat_ids:
     in_reg = rid in reg or re.search(re.escape(prefix) + r"-(\d+)\.\.(\d+)", reg) and any(int(a) <= int(num) <= int(b) for a, b in re.findall(re.escape(prefix) + r"-(\d+)\.\.(\d+)", reg)) or re.search(re.escape(prefix) + r"-\d+(?: / \d+)*" , reg) and any(num in grp.split(" / ") for grp in re.findall(re.escape(prefix) + r"-\d+((?: / \d+)+)", reg))
     if not in_reg: findings.append(f"catalogue ID {rid} not in register")
     row = next(l for l in cat.splitlines() if l.startswith(f"| {rid} |"))
-    if "Register 2026-11-28:" not in row: findings.append(f"catalogue ID {rid} status not reconciled to the register")
+    if "Register 2026-11-29" not in row: findings.append(f"catalogue ID {rid} status not reconciled to the register")
 # 3. counts
 web = "apps/web"
 journeys = 0

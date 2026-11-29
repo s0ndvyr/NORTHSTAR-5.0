@@ -329,3 +329,74 @@ Every function in `apps/web/src` that reads, writes or deletes browser persisten
 | IndexedDB `northstar-5-assignment-artifacts` / `files` (opened and upgraded by `openDatabase`) | `readAssignmentArtifactFile`, `listAssignmentArtifactFiles` | `saveAssignmentArtifactFile` (25 MB per file) | `deleteAssignmentArtifactFile`, called only via `releaseArtifactBytes` (after ownership is settled), the attach rollback and Settings cleanup (confirmed, re-audited) | Orphans are reported by Settings, never removed automatically |
 | Cache Storage `northstar-shell-*` | `sw.js` fetch handler | `sw.js` install (`precacheShell`: shell plus entry assets), navigation and asset caching | `sw.js` activate (other `northstar-shell-*` caches), `trimAssetCache` (60 non-pinned entries) | Per deployment `CACHE_NAME` |
 | BroadcastChannel `northstar-academic-events-v1` | `App` listener | `App` save effect | — | Not persistent (in-memory messages only) |
+
+## 10. Legacy 4.4 persistence lifecycle — call-site level (NS-MIG-004 / NS-DATA-006, 2026-11-29)
+
+**Scope.** Every browser-storage call site in the frozen 4.4 runtime (`scripts/*.js`, `index.html`) and the native iOS shell, traced to its key or database. For each one the table gives the writers, readers, deleters and retention. Line numbers are at `c9ea27f` and have not moved since `71dced0` (the legacy runtime is frozen by NSX-028).
+
+**Enforced.** `docs/5.0.0/tooling/check-legacy-persistence-lifecycle.py` fails in three cases:
+- a storage call site is missing from this table;
+- a citation points at a line with no storage call;
+- a legacy file changed after `71dced0`.
+
+The scan covers localStorage and sessionStorage, `indexedDB.open`, IndexedDB object-store operations, the `store` JSON helper, the `NorthstarVault` API, the document-storage API and `WKWebsiteDataStore`. Nothing here changes a legacy file. Disposition of the data itself (destination, preservation, credentials excluded from any import) is in `LEGACY-CAPABILITY-AND-DATA-MIGRATION-MAP.md` §12.3.
+
+**Helpers** (each call site is the storage operation on behalf of the keys below):
+- **`store` (localStorage, JSON):** `scripts/premium.js:12` (get) and `scripts/premium.js:13` (set). It swallows errors; a failed write returns `false`.
+- **`NorthstarVault` (IndexedDB `northstar-secure-vault` v1, store `secrets`):**
+  - open: `scripts/vault.js:14`;
+  - non-extractable AES-GCM device key `__device_key__`: read `scripts/vault.js:32`, created `scripts/vault.js:35`;
+  - encrypted values: written `scripts/vault.js:42`, read and decrypted `scripts/vault.js:46`, deleted `scripts/vault.js:54`.
+- **Document storage (IndexedDB `northstar-document-studio` v1, stores `documents` and `drafts`):**
+  - open: `scripts/document-storage.js:20`;
+  - read: `scripts/document-storage.js:42`;
+  - write: `scripts/document-storage.js:58`;
+  - delete: `scripts/document-storage.js:71`.
+
+| Store | Key or key family | Writers | Readers | Deleters | Retention and notes |
+|---|---|---|---|---|---|
+| localStorage | `northstar_settings_v1` | `scripts/app.js:420` | `scripts/app.js:410` | none | Indefinite. App settings object |
+| localStorage (`store`) | `northstar_notes_v2` | `scripts/premium.js:1828` (create), `scripts/premium.js:1829` (save), `scripts/premium.js:1831` (delete = rewrite without the note) | `scripts/premium.js:22` | none (the key itself is never removed) | Indefinite |
+| localStorage (`store`) | `northstar_periods_v1` | `scripts/premium.js:1931` | `scripts/premium.js:23` | none | Indefinite |
+| localStorage (`store`) | `northstar_hidden_assignments_v1` | `scripts/premium.js:440` | `scripts/premium.js:434` | none | Indefinite |
+| localStorage (`store`) | `northstar_gemini_model_v1` | `scripts/premium.js:1979` | `scripts/premium.js:1978` | none | Indefinite. Model name only, never the API key |
+| localStorage (`store`) | `northstar_ignored_courses_v1` | `scripts/premium.js:2495` | `scripts/premium.js:2266` | none | Indefinite |
+| localStorage (`store`) | `northstar_ledger_period_v1` | `scripts/premium.js:2417` | `scripts/premium.js:2268` | none | Indefinite |
+| localStorage | `canvas_token`, `canvas_base` (old plaintext credentials) | none in the current runtime | `scripts/premium.js:18` (presence check only) | `scripts/premium.js:19`, `scripts/premium.js:20` | Removed at every boot, before vault hydration |
+| sessionStorage | `northstar_canvas_session` | none in the current runtime (written by older builds) | `scripts/premium.js:50` | `scripts/premium.js:55`, `scripts/premium.js:2181` | Tab session; migrated into the vault, then removed |
+| sessionStorage | `northstar_gemini_session` | none in the current runtime | `scripts/premium.js:51` | `scripts/premium.js:55` | Tab session; migrated into the vault, then removed |
+| sessionStorage | `northstar_gemini_model` | none in the current runtime | none | `scripts/premium.js:55` | Removed at boot (leftover from older builds) |
+| sessionStorage | `northstar_[preview_]active_quiz_v1_{course}_{quiz}` | `scripts/premium.js:544` (called at `premium.js` 639, 642, 685, 724) | `scripts/premium.js:543` (called at 621) | `scripts/premium.js:545` (called at 628, 793, 829) | Tab session; cleared when the attempt ends. Legacy-only quiz workflow (excluded from 5.0) |
+| localStorage | `northstar_[preview_]discussion_draft_v1_{course}_{topic}_{slot}` | `scripts/premium.js:969`, `scripts/premium.js:1035` | `scripts/premium.js:968`, `scripts/premium.js:977`, `scripts/premium.js:1026` | `scripts/premium.js:994` (after an ambiguous post is reconciled), `scripts/premium.js:1080` (after a confirmed post) | Until posted; otherwise indefinite |
+| localStorage | `northstar_[preview_]discussion_uncertain_v1_{course}_{topic}` | `scripts/premium.js:1077`, `scripts/premium.js:1091` | `scripts/premium.js:990`, `scripts/premium.js:1054`, `scripts/premium.js:1095` | `scripts/premium.js:994`, `scripts/premium.js:1080` | Until provider read-back reconciles it; blocks blind retry |
+| localStorage | `northstar_[preview_]draft_{localAssignmentId}` | `scripts/premium.js:1400` | `scripts/premium.js:1399` | **none** | **Indefinite: never removed**, including after submission |
+| localStorage | `northstar_[preview_]canvas_staged_uploads_v1_{course}_{assignment}_{localAssignment}` | `scripts/premium.js:1597` | `scripts/premium.js:1584` | `scripts/premium.js:1590` (when every entry is expired or invalid), `scripts/premium.js:1805` (after submission) | Per-file `expiresAt`, defaulting to 7 days from staging. Expired entries are dropped on read. IDs and metadata only, no bytes |
+| localStorage | `northstar_[preview_]canvas_submission_uncertain_v1_{canvasAssignment}_{localAssignment}` | `scripts/premium.js:1608` | `scripts/premium.js:1603` | `scripts/premium.js:1613` | Until reconciled; blocks repeat submission |
+| localStorage | `northstar_[preview_]external_return_v2` | `scripts/premium.js:2220` | `scripts/premium.js:2215` | `scripts/premium.js:2226` (once the return is handled) | Until the return is handled. No launch URL or credentials |
+| localStorage | `northstar-last-seen-release` | `scripts/release.js:111` | **none in the runtime** | none | Indefinite. **Write-only** marker |
+| localStorage | `northstar_studentvue_grades_v1` (legacy plaintext import) | `scripts/studentvue.js:85` (`save`, **no runtime caller**; tests only) | `scripts/studentvue.js:81` (`load`, used by the migration at `premium.js` 2504 and by `forCourse`/`historyForCourse` at 2304 and 2610 when no data is passed) | `scripts/studentvue.js:100` (`remove`, called at `premium.js` 2507, 2537, 2546) | Migrated into the vault value `studentvue-grades`, then removed |
+| localStorage | `northstar_[preview_]pdf_markup_v2_{assignment}_{file}` | `scripts/assignment-room.js:169` (compatibility copy) | `scripts/assignment-room.js:830` | none | Indefinite. IndexedDB `drafts` is primary |
+| localStorage | `northstar_[preview_]pdf_markup_v1_{assignment}_{file}` (previous format) | none in the current runtime | `scripts/assignment-room.js:830` (fallback) | none | Read-only fallback |
+| localStorage | `northstar_[preview_]pdf_identity_v1_{assignment}_{file}` | `scripts/assignment-room.js:92` | **none in the runtime** | none | Indefinite. **Write-only** fallback identity |
+| IndexedDB `northstar-document-studio` / `documents` | key = PDF key | `scripts/assignment-room.js:141` (`saveDocument`: PDF header checked, at most 100 MB) | `scripts/assignment-room.js:118` (`getDocument`) | `deleteDocument` exported, **no runtime caller** | **Indefinite: never deleted, no eviction policy** |
+| IndexedDB `northstar-document-studio` / `drafts` | key = PDF key | `scripts/assignment-room.js:155` (`saveDraft`, queued) | `scripts/assignment-room.js:119` (`getDraft`) | `deleteDraft` exported, **no runtime caller** | **Indefinite: never deleted** |
+| IndexedDB vault | `canvas-credentials` | `scripts/premium.js:36`, `scripts/premium.js:53` (migration) | `scripts/premium.js:45` | `scripts/premium.js:39`, `scripts/premium.js:2180` (sign-out) | Until sign-out. Encrypted at rest; credentials are never imported into 5.0 |
+| IndexedDB vault | `gemini-api-key` | `scripts/premium.js:54` (migration), `scripts/premium.js:1974` | `scripts/premium.js:46` | `scripts/premium.js:1975` | Until removed by the user. Encrypted at rest |
+| IndexedDB vault | `canvas-snapshot` | `scripts/premium.js:1902`, `scripts/premium.js:1918` | `scripts/premium.js:2209` | none | Replaced on each sync; otherwise indefinite |
+| IndexedDB vault | `studentvue-grades` | `scripts/premium.js:2506` (migration from localStorage), `scripts/premium.js:2536` (import merge) | `scripts/premium.js:2500` | `scripts/premium.js:2545` | Until removed by the user |
+| Native iOS `WKWebView` | Website data store (cookies, web storage, caches of Canvas and LTI pages) | WebKit, for pages loaded in the secure content view (`native/ios/NorthstarSecureContentPresenter.swift:79` selects `WKWebsiteDataStore.default()`, the persistent store) | WebKit | none by the app | Persistent, managed by iOS/WebKit. The repository has no Xcode project, so this is source evidence only |
+
+**Findings** (recorded; nothing changed, because the 4.4 runtime is frozen):
+1. Assignment response drafts and the document-studio PDFs and drafts are never deleted.
+2. `northstar-last-seen-release` and the PDF identity fallback are written but never read.
+3. The StudentVUE localStorage writer has no runtime caller; the key exists only to be migrated.
+
+These are inputs to the legacy import and retirement decision owned by 5.0.6 (NSX-028), and they change nothing in 5.0.
+
+**§9.5 closure:**
+- **Item 1 (dynamic key helpers to every writer, reader, expiry and clear):** done by this table.
+- **Item 6 (data class, retention, export and deletion):** done by this table plus legacy map §12.3.
+- **Item 2 (source graph):** resolved for persistence. Every storage access in every legacy runtime file is scanned and attributed, so no unscanned path to storage exists in the tracked runtime.
+- **Item 3 (native iOS):** inventoried from source. Building against an Xcode project is impossible because the repository has none; on-device behaviour belongs to the D-6 checklists (5.0.6).
+- **Item 4 (deployed Worker/Pages state):** not browser persistence. Live environment access is not authorized; it belongs to D-4 (5.0.6).
+- **Item 5 (Safari quota, IndexedDB aborts on device, eviction):** deferred to 5.0.6 by D-6. The IndexedDB interruption and quota paths are covered by `tests/document-storage.test.mjs`.

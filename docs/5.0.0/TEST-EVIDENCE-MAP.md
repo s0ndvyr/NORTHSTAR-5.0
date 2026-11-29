@@ -1,6 +1,6 @@
 # NORTHSTAR 5.0 — Requirement-to-Test and Evidence Map (NSX-016)
 
-**Date:** 2026-11-27, updated 2026-11-28 (owner decisions WC-03/WC-05, preview identity) · **Source:** `apps/web/e2e/*.pw.mjs` and `apps/web/src/domain/*.test.ts` at the commit that adds this file.
+**Date:** 2026-11-27, updated 2026-11-28 (owner decisions WC-03/WC-05, preview identity) and 2026-11-29 (A-1 run 1 remediation; **A-1 run 2 passed; Phase 5.0.0 closed**) · **Source:** `apps/web/e2e/*.pw.mjs` and `apps/web/src/domain/*.test.ts` at the commit that adds this file.
 **Status:** Partial. It maps every automated test that exists today. It does not claim that every requirement has a test. Requirements with no row below have **no automated evidence**.
 
 ## Evidence classes (strongest first)
@@ -8,6 +8,7 @@
 | Class | Meaning | Qualifies a requirement? |
 |---|---|---|
 | **CI** | GitHub Actions `northstar-web-qualification.yml` on the exact commit: `npm ci`, `tsc -b`, `npm audit`, Vitest, `vite build`, Playwright | Yes, for automated scope |
+| **A-1** | The owner's run of `apps/web/scripts/qualify.sh` on the exact commit: the CI workflow's commands in the same order, with the real libraries, in a clean GitHub Codespace. The full log is reviewed | Yes, for automated scope (owner-approved equivalent of CI) |
 | **PW-Q** | Real Playwright Test runner and real Chromium running the repository's journeys against the **offline qualification bundle** (`e2e/offline-qualification/`): real `src/`, `public/sw.js` and `index.html`; esbuild instead of Vite; stand-ins for react-router-dom, framer-motion and lucide-react; static server instead of `vite preview` | No. Strong corroboration only |
 | **SHIM** | Domain tests under the vitest-compatible shim (`run-domain-tests.sh`) | No. Corroboration only |
 | **NODE** | A repository check script run with real Node (identical in CI) | No, until it runs in CI; the tool itself is real |
@@ -22,9 +23,19 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 - **Failed:** J34 (reduced motion) and J25 (service-worker update), in both browser suites.
 - **Environment:** the run used Node v24.22.2, and the clean-tree check tripped on `tsconfig.tsbuildinfo`.
 
-All four are remediated in `c97374d`. The final commit needs a new A-1.
+All four are remediated in `c97374d`.
 
-## Browser journeys (46) — the latest local result is recorded in the current change report (PW-Q; J24 skips without a policy)
+**A-1 run 2 — PASSED** (owner, GitHub Codespace, 2026-11-29T06:44:48Z–06:50:12Z). Commit `c9ea27fb0f6219ddf60f0bfa9050b81a27d3e0f7`, tree `e217e1de094cbd0bfa3cb8488faa6df13d898c6c`, Node v22.23.4, npm 11.6.2. The log is stored byte for byte in `evidence/A-1-run-2-qualification-c9ea27f.log`.
+- **Preconditions:** all 3 passed.
+- **Install and checks:** `npm ci` (104 packages); `tsc -b`; architecture guard; tooling self-test 26/26; audits found 0 vulnerabilities.
+- **Domain tests:** Vitest 4.1.12, **17 files / 146 tests passed**.
+- **Build:** `vite build` 6.4.6; bundle budget passed (CSS 94.92 of 100 KiB raw).
+- **Browser:** Playwright 1.56.1 with real Chromium. Default build: **45 passed, 1 skipped** (only J24, the CSP journey). CSP-enforced build: **46 passed, 0 skipped**.
+- **Clean tree:** 0 changed paths afterwards.
+
+This is the evidence for every journey and domain test below on the qualifying commit. No retries are configured.
+
+## Browser journeys (46) — all passed in A-1 run 2 on `c9ea27f` (J24 runs in the CSP-enforced suite and skips by design in the default build)
 
 | # | Journey | Requirements | Task | Failure case covered | Negative control |
 |---|---|---|---|---|---|
@@ -71,20 +82,21 @@ All four are remediated in `c97374d`. The final commit needs a new A-1.
 | 44 | WC-05: the Gradebook shows "Scored" (option, row label) and never "GRADED"; the stored status stays `graded`; provider assignment state still shows "Graded" | NS-INT-001..003, NS-DATA-002 | WC-05 | Personal score mistaken for provider state | Fails on the previous App ("Graded" option) |
 | 45 | Preview identity: every screen shows `PREVIEW · 5.0.0 · <commit>`; tab title names the commit; Settings shows the full commit and "Development preview — not production"; with `NORTHSTAR_EXPECT_COMMIT` (qualify.sh, CI) the build must name exactly that commit | NS-GOV-005, NS-ARCH-001 | PV-1 | Preview mistaken for production or for another commit | A build of another commit fails the expected-commit check |
 
-## Repository checks run with real Node (NODE)
+## Repository checks (NODE: real Node in A-1 and CI; the legacy check is a read-only Python repository check)
 
 | Check | Requirements | Result | Negative controls |
 |---|---|---|---|
 | `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass. Output on the final commit: "Architecture check passed over 20 source files (15 domain), 7 persistent names." (earlier: 18 source files and 13 domain files on `f919dcf`; 19 and 14 on `e17c252`. The files added since are `src/domain/build-info.ts` and `src/domain/route-transition.ts`. The cache-name rule now also matches the `northstar-shell-` prefix) Rules added since: lifecycle table (`20ad829`), colour tokens (`c7e0ea3`). It found the missing recovery-key and probe-key inventory rows | 5 injected violations each fail |
+| Legacy persistence lifecycle (`docs/5.0.0/tooling/check-legacy-persistence-lifecycle.py`, 2026-11-29) | NS-MIG-004, NS-DATA-006, NS-CAN-012 | Pass: "90 storage call sites in 8 legacy files, all in the lifecycle table; legacy runtime unchanged since 71dced0." | Dropping a call site, citing a wrong line, and changing a legacy file each fail it |
 
 ## Qualification tooling tests (real bash and Git)
 
 | Script | Cases | What it proves | Negative control |
 |---|---|---|---|
-| `apps/web/scripts/test-qualify-lib.sh` (run by CI and by `qualify.sh`) | 26 | The Node gate accepts only major 22 (v24.22.2, A-1's version, is rejected). `.nvmrc` and CI name Node 22. Every generated output (`tsconfig.tsbuildinfo`, `dist`, audit report, Playwright output, the log, `node_modules`) is ignored. Every real change is still detected: untracked file, file in a new directory, modified tracked file, staged deletion, look-alike names, a `.tsbuildinfo` outside the app root. `qualify.sh` end to end with a fake node, npm and nvm: switches Node 24 to 22 and logs it; stops before any step without nvm or when nvm cannot provide 22 (once, no loop); still writes its log; passes with only `tsbuildinfo` present; stops on and names an untracked source file | The `e17c252` `.gitignore` counts `tsconfig.tsbuildinfo` as a change (A-1's failure) |
+| `apps/web/scripts/test-qualify-lib.sh` (run by CI and by `qualify.sh`; 26/26 in A-1 run 2) | 26 | The Node gate accepts only major 22 (v24.22.2, A-1's version, is rejected). `.nvmrc` and CI name Node 22. Every generated output (`tsconfig.tsbuildinfo`, `dist`, audit report, Playwright output, the log, `node_modules`) is ignored. Every real change is still detected: untracked file, file in a new directory, modified tracked file, staged deletion, look-alike names, a `.tsbuildinfo` outside the app root. `qualify.sh` end to end with a fake node, npm and nvm: switches Node 24 to 22 and logs it; stops before any step without nvm or when nvm cannot provide 22 (once, no loop); still writes its log; passes with only `tsbuildinfo` present; stops on and names an untracked source file | The `e17c252` `.gitignore` counts `tsconfig.tsbuildinfo` as a change (A-1's failure) |
 | `docs/5.0.0/tooling/test-import-bundle-into-codespace.sh` | 13 | The import fails closed when GitHub cannot be queried or fetched; covers every branch state and every local refusal; the remote stays unchanged | The previous script fails 5 |
 
-## Domain tests (17 files, 146 cases under the shim)
+## Domain tests (17 files, 146 cases; all passed under real Vitest 4.1.12 in A-1 run 2)
 
 | File | Cases | Requirements | Task |
 |---|---|---|---|
