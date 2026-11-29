@@ -172,6 +172,30 @@ export function ConflictReview({ conflicts }: { conflicts: ConflictRecord[] }) {
   </section>;
 }
 
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const anchor = document.createElement("a"); anchor.href = url; anchor.download = name; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+}
+
+function DeviceDataPanel() {
+  const provider = useProvider();
+  const [message, setMessage] = useState("");
+  const [preview, setPreview] = useState<ReturnType<typeof provider.previewRestore> | null>(null);
+  const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
+  const mb = (bytes: number) => (bytes / 1_048_576).toFixed(1) + " MB";
+  return <section className="panel" aria-label="Canvas data on this device"><span className="eyebrow">ON THIS DEVICE</span><h3>Your Canvas-related data</h3>
+    <p className="editor-hint">{provider.durable ? "Stored in this browser (IndexedDB)." : "This browser offers no durable storage: data lasts for this session only."}{provider.storage ? " Site storage used: " + mb(provider.storage.usage) + (provider.storage.quota ? " of about " + mb(provider.storage.quota) : "") + (provider.storage.persisted ? " · protected from automatic eviction" : " · the browser may evict it under storage pressure") + "." : ""}</p>
+    <div className="editor-actions">
+      <button type="button" className="quiet-action" onClick={() => { download("northstar-canvas-personal-data-" + stamp() + ".json", provider.exportPersonal()); setMessage("Export started: your personal plans and notes for Canvas items (no Canvas content, grades or credentials)."); }}>Export my plans and notes</button>
+      <label className="quiet-action">Restore from export<input type="file" accept="application/json" hidden onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; const result = provider.previewRestore(await file.text()); setPreview(result); setMessage(result.ok ? "Ready to restore: " + result.matched + " item(s) match current Canvas records (" + result.changes + " would change), " + result.unmatched + " not found" + (result.tenantMismatch ? " · exported from a different Canvas tenant" : "") + "." : "Not restored: " + result.reason); }}/></label>
+      {preview?.ok && <button type="button" className="primary-action" onClick={async () => { const ok = await provider.applyRestore(preview); setPreview(null); setMessage(ok ? "Restored. Values that differ from what you saved since are kept for review in Conflicts." : "The restore could not be saved; nothing was changed."); }}>Apply restore</button>}
+      <button type="button" className="quiet-action" onClick={() => { const report = provider.verifyIntegrity(); setMessage(report.ok ? "Integrity check passed (" + report.checked + " records)." : "Integrity check found " + report.problems.length + " problem(s): " + report.problems.slice(0, 3).join("; ")); }}>Verify data integrity</button>
+      {provider.storageMessage && <button type="button" className="quiet-action" onClick={async () => { const raw = await provider.readUnreadableData(); if (raw) { download("northstar-provider-store-" + stamp() + ".json", raw); setMessage("Download started. Keep the file before removing Canvas data."); } else setMessage("No stored provider data could be read."); }}>Download stored Canvas data</button>}
+    </div>
+    {message && <p className="editor-hint" role="status">{message}</p>}
+  </section>;
+}
+
 export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
   const provider = useProvider();
   const { state, bridge } = provider;
@@ -209,6 +233,7 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
     </section>}
     <section className="panel" aria-label="Content coverage"><span className="eyebrow">WHAT NORTHSTAR SHOWS</span><h3>Content coverage</h3>{CONTENT_COVERAGE.map(row => <p className="editor-hint" key={row.contentType}><b>{row.contentType}</b> · {COVERAGE_LABELS[row.support]} — {row.note}</p>)}</section>
     <section className="panel canvas-boundary-panel"><span className="eyebrow">INTEGRATION SAFEGUARDS</span><h3>How the connection is protected</h3><ul><li>Canvas operations run through the server-side NORTHSTAR bridge; your browser never holds a Canvas token.</li><li>Only read-only requests on an exact allowlist are possible; native quizzes, assignment submissions, discussions and document editing stay with Canvas.</li><li>Official records and your personal data are stored separately; a refresh never overwrites your notes or plans, and conflicts are kept for your review.</li><li>Real Canvas access stays closed until the written authorization required by NSX-027 is recorded.</li></ul></section>
+    <DeviceDataPanel/>
     {connection && <section className="panel"><span className="eyebrow">DISCONNECT</span><h3>Disconnect {name}</h3><p className="editor-hint">Disconnecting revokes the authorization. Your personal notes, plans, drafts and flashcards are always kept.</p><div className="editor-actions"><button className="quiet-action" onClick={() => void provider.disconnect(false)}>Disconnect and keep cached data</button><button className="quiet-action danger-action" onClick={() => { if (window.confirm("Disconnect and remove cached " + name + " records from this device? Your personal notes and plans are kept.")) void provider.disconnect(true); }}>Disconnect and remove cached records</button><button className="quiet-action danger-action" onClick={() => { if (window.confirm("Remove ALL " + name + " data from this device, including your personal plans for " + name + " items? Export first if you need them.")) void provider.removeAllProviderData(); }}>Remove all {name} data</button></div></section>}
   </div>;
 }

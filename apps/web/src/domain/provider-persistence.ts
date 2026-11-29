@@ -163,6 +163,42 @@ export function createIndexedDbProviderPersistence(): ProviderPersistence {
   };
 }
 
+/**
+ * Reads the stored provider data without validating it, for the recovery download offered when the store cannot be
+ * loaded (unknown format or corruption). Read-only: nothing is changed or deleted.
+ */
+export async function readRawProviderData(): Promise<string | null> {
+  if (typeof indexedDB === "undefined") return null;
+  return new Promise(resolve => {
+    const request = indexedDB.open(PROVIDER_DATABASE_NAME);
+    request.onerror = () => resolve(null);
+    request.onsuccess = () => {
+      const handle = request.result;
+      if (!handle.objectStoreNames.contains(META_STORE) || !handle.objectStoreNames.contains(RECORD_STORE)) { handle.close(); resolve(null); return; }
+      const transaction = handle.transaction([META_STORE, RECORD_STORE], "readonly");
+      const meta = transaction.objectStore(META_STORE).get(META_KEY);
+      const records = transaction.objectStore(RECORD_STORE).getAll();
+      transaction.oncomplete = () => { handle.close(); resolve(JSON.stringify({ database: PROVIDER_DATABASE_NAME, meta: meta.result ?? null, records: records.result ?? [] })); };
+      transaction.onerror = () => { handle.close(); resolve(null); };
+    };
+  });
+}
+
+/** Storage estimate for the Canvas page (bytes used/quota for the whole origin, when the browser reports it). */
+export async function estimateProviderStorage(): Promise<{ usage: number; quota: number; persisted: boolean } | null> {
+  if (typeof navigator === "undefined" || !navigator.storage?.estimate) return null;
+  try {
+    const estimate = await navigator.storage.estimate();
+    const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    return { usage: estimate.usage ?? 0, quota: estimate.quota ?? 0, persisted };
+  } catch { return null; }
+}
+
+/** Asks the browser to keep this site's data under storage pressure (best effort; Safari may decline). */
+export async function requestPersistentProviderStorage(): Promise<boolean> {
+  try { return navigator.storage?.persist ? await navigator.storage.persist() : false; } catch { return false; }
+}
+
 /** IndexedDB when the browser offers it; otherwise an in-memory store (data then lasts for this session only). */
 export function createDefaultProviderPersistence(): ProviderPersistence {
   return typeof indexedDB === "undefined" ? createMemoryProviderPersistence() : createIndexedDbProviderPersistence();

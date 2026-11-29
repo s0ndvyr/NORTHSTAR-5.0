@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createBffClient, type BridgeProbe } from "../domain/provider-transport";
-import { createDefaultProviderPersistence, deleteProviderDatabase, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
+import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
   applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
@@ -9,6 +9,7 @@ import { readPageBody, runProviderSync, type SyncEnvironment } from "../domain/p
 import { createAcademicEventConsumer } from "../domain/academic-events";
 import { PROVIDER_EVENT_CHANNEL, createProviderEvent, parseProviderEvent, type ProviderChangeEvent, type ProviderEventType } from "../domain/provider-events";
 import type { BffConnectionStatus } from "../domain/bff-contract";
+import { applyProviderPersonalRestore, createProviderPersonalExport, previewProviderPersonalRestore, verifyProviderIntegrity, type IntegrityReport, type RestorePreview } from "../domain/provider-lifecycle";
 import { projectWorkspace, type ProviderViewIndex } from "../domain/academic-projection";
 import { initialSnapshot } from "../domain/academic-repository";
 
@@ -33,6 +34,12 @@ export interface ProviderController {
   resolve(conflictId: string, choice: ConflictChoice): Promise<{ ok: boolean; message: string }>;
   setSettings(settings: Partial<ProviderSettings>): Promise<void>;
   removeAllProviderData(): Promise<boolean>;
+  storage: { usage: number; quota: number; persisted: boolean } | null;
+  exportPersonal(): string;
+  previewRestore(raw: string): RestorePreview;
+  applyRestore(preview: Extract<RestorePreview, { ok: true }>): Promise<boolean>;
+  verifyIntegrity(): IntegrityReport;
+  readUnreadableData(): Promise<string | null>;
 }
 
 const holder = newLocalId("tab");
@@ -62,6 +69,7 @@ export function useProviderStore(): ProviderController {
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   const [syncing, setSyncing] = useState<SyncRun | null>(null);
   const [storageMessage, setStorageMessage] = useState("");
+  const [storage, setStorage] = useState<ProviderController["storage"]>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const consumer = useRef(createAcademicEventConsumer<ProviderChangeEvent>(0));
   const running = useRef(false);
@@ -107,7 +115,10 @@ export function useProviderStore(): ProviderController {
     if (running.current) return;
     running.current = true;
     try {
+      // Ask the browser to protect this data under storage pressure once a connection is in use (best effort).
+      if (trigger === "initial") void requestPersistentProviderStorage();
       const outcome = await runProviderSync(environment(), trigger);
+      void estimateProviderStorage().then(setStorage);
       announce(outcome.run.status === "failed" ? "provider.sync.failed.v1" : "provider.sync.progressed.v1", outcome.state, [], "provider-sync");
     } catch { /* storage errors are surfaced through storageMessage */ } finally {
       running.current = false;
@@ -138,6 +149,7 @@ export function useProviderStore(): ProviderController {
       await reload();
       if (cancelled) return;
       setReady(true);
+      void estimateProviderStorage().then(setStorage);
       const result = await probe();
       const params = new URLSearchParams(window.location.search);
       if (result.available && result.status.state === "connected" && params.get("canvas") === "connected") void refresh("initial");
@@ -232,8 +244,19 @@ export function useProviderStore(): ProviderController {
     return ok;
   }, [persistence, reload, probe]);
 
+  const applyRestore = useCallback<ProviderController["applyRestore"]>(async preview => {
+    const next = await update(current => { const restored = applyProviderPersonalRestore(current, preview.data, new Date().toISOString()); return restored === current ? current : { ...restored, revision: Math.max(restored.revision, current.revision + 1) }; }).catch(() => null);
+    if (next) announce("provider.overlay.saved.v1", next);
+    return next !== null;
+  }, [update, announce]);
+
   return {
-    ready, state, bridge, online, syncing, storageMessage, durable: persistence.durable,
+    ready, state, bridge, online, syncing, storageMessage, durable: persistence.durable, storage,
+    exportPersonal: () => JSON.stringify(createProviderPersonalExport(state, new Date().toISOString()), null, 2),
+    previewRestore: raw => previewProviderPersonalRestore(state, raw),
+    applyRestore,
+    verifyIntegrity: () => verifyProviderIntegrity(state),
+    readUnreadableData: readRawProviderData,
     connect: () => window.location.assign(client.authorizationStartPath()),
     disconnect, refresh, readPage, saveOverlay, resolve, setSettings, removeAllProviderData,
   };
