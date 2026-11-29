@@ -2,7 +2,18 @@
 - Academic notification center derived from the shared snapshot: missing/overdue work, due-today assignments, upcoming seven-day events, due flashcards and pending grades. The bell count and displayed list use the same selector.
 # NORTHSTAR Web Application
 
-> Implementation progress: [NORTHSTAR 5.0.0 status board](../../docs/5.0.0/IMPLEMENTATION-STATUS.md).
+> Implementation progress: [NORTHSTAR 5.0.0 status board](../../docs/5.0.0/IMPLEMENTATION-STATUS.md) · [Phase 5.0.1 Academic Data & Canvas Intelligence](../../docs/5.0.1/README.md).
+
+## Phase 5.0.1 — Academic Data & Canvas Intelligence
+
+- **Canonical provider store** (`src/domain/provider-*.ts`, IndexedDB `northstar-5-provider-v1`): official Canvas records with field-level provenance and lifecycle, NORTHSTAR personal overlays, conflicts, history, checkpoints and runs. The v1 workspace snapshot is unchanged.
+- **Unified projection** (`academic-projection.ts`): every workspace shows local and Canvas records together; Canvas records are read-only and labelled with source and freshness; personal plans are edited separately and never sent to Canvas.
+- **Read-only sync engine** (`provider-sync.ts`): sequential, checkpointed pagination, bounded retry with Retry-After, per-scope failure isolation, deletion/archival detection, offline queueing and reconnect reconciliation.
+- **BFF** (`server/bff`): OAuth 2.0, sealed tokens, CSRF defences, exact GET allowlist, signed cursors, redacted logs; the NSX-027 gate keeps real Canvas closed until the written authorization is recorded. **Simulated provider** (`server/fixtures`) for development and tests — never Canvas.
+- Run with the simulated provider: `npm run dev:simulated` (or `npm run preview:simulated` after a build). Real Canvas: `docs/5.0.1/CANVAS-AUTHORIZATION-PROCEDURE.md`.
+- Network rule: the app's only network module is `src/domain/provider-transport.ts`, which may call only relative `/api/northstar/v1` paths (architecture guard).
+
+> The 5.0.0 feature list below is kept as written; where it mentions an "unconfigured Canvas adapter" or a "local turn-in simulation", those were superseded (NS-SCOPE-001 in 5.0.0; the adapter was retired in 5.0.1).
 
 The NORTHSTAR 5.0 client lives in `apps/web/`, isolated from the legacy root application and Canvas Worker.
 
