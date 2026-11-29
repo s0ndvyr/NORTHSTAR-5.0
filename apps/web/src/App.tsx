@@ -11,7 +11,8 @@ import { buildCourseStudyGuide, searchWorkspaceResults, selectAcademicNotificati
 import { createSimulationAssistant, summarizeAcademicContext, type AssistanceAction } from "./domain/ai-assistance";
 import { deleteAssignmentArtifactFile, readAssignmentArtifactFile, saveAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 import { projectWorkspace } from "./domain/academic-projection";
-import { ProjectionIndexContext, ProviderContext, useProjectionIndex, useProviderStore } from "./provider/useProviderStore";
+import { buildAssistantContext, selectRecentScheduleChanges, selectWorkload } from "./domain/academic-intelligence";
+import { ProjectionIndexContext, ProviderContext, useProjectionIndex, useProvider, useProviderStore } from "./provider/useProviderStore";
 import { AssignmentOfficialPanel, CanvasConnectionPage, CourseContentPanel, SourceNote, SyncStatusIndicator } from "./provider/ProviderViews";
 import { ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createCourse, updateCourse, createAcademicEvent, updateAcademicEvent, createGradeItem, createAssignment, createResource, createStudyCard, deleteAcademicEvent, deleteGradeItem, deleteAssignment, deleteResource, deleteStudyCard, loadAcademicSnapshotResult, isPersistedSnapshot, isAcademicStorageWritable, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateResource, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AcademicEventInput, type CourseInput, type AssignmentInput, type GradeItemInput, type ResourceInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
 import { releaseArtifactBytes } from "./domain/artifact-audit";
@@ -148,7 +149,7 @@ function Dashboard({ snapshot }: { snapshot: AcademicSnapshot }) {
         <div className="dashboard-meter"><div><span>Semester progress</span><b>{semesterProgress}%</b></div><div className="bar"><i style={{width:`${semesterProgress}%`}}/></div></div>
         <div className="activity"><i><Target size={14}/></i><span><b>{gradeSummary.percentage===null?"No scored items":gradeSummary.percentage+"% recorded points"}</b><small>{gradeSummary.earned} of {gradeSummary.possible} points · excludes pending and missing</small></span><NavLink to="/gradebook" aria-label="Open Gradebook"><ChevronRight size={14}/></NavLink></div>
         <div className="activity"><i><CalendarDays size={14}/></i><span><b>{nextEvent?.title??"No upcoming calendar event"}</b><small>{eventTime}{nextEvent?" · "+(nextEvent.courseId?courseName(nextEvent.courseId):"Personal schedule"):" · Add a class or study block"}</small></span><NavLink to="/calendar" aria-label="Open Calendar"><ChevronRight size={14}/></NavLink></div>
-        <div className="activity"><i><FileText size={14}/></i><span><b>{draftCount} saved writing {draftCount===1?"draft":"drafts"}</b><small>{latestDraft?latestDraft.title:"Create and resume work in Review Center"}</small></span><NavLink to="/review" aria-label="Open Review Center"><ChevronRight size={14}/></NavLink></div>
+        <DashboardIntelligence snapshot={snapshot}/><div className="activity"><i><FileText size={14}/></i><span><b>{draftCount} saved writing {draftCount===1?"draft":"drafts"}</b><small>{latestDraft?latestDraft.title:"Create and resume work in Review Center"}</small></span><NavLink to="/review" aria-label="Open Review Center"><ChevronRight size={14}/></NavLink></div>
       </article>
     </section>
     <div className="dashboard-term-note"><span>TERM</span><b>{snapshot.term.name}</b><span>{new Date(snapshot.term.startsAt).toLocaleDateString()} — {new Date(snapshot.term.endsAt).toLocaleDateString()}</span></div>
@@ -460,6 +461,22 @@ function ReviewCenter({ snapshot, onSaveDraft, onDeleteDraft }: { snapshot: Acad
   </div>;
 }
 
+function AssistantContextNote({ snapshot }: { snapshot: AcademicSnapshot }) {
+  const index=useProjectionIndex();
+  const items=buildAssistantContext(snapshot,index,{includeOfficialGrades:false,includePersonalNotes:false});
+  const canvas=items.filter(item=>item.provenance==="canvas").length;
+  return <div className="footnote">Assistant context contract: {items.length} permission-filtered items would be available ({canvas} from Canvas, each with source and freshness); official grades and personal notes are excluded unless you allow them. No model is called and nothing leaves this device.</div>;
+}
+function DashboardIntelligence({ snapshot }: { snapshot: AcademicSnapshot }) {
+  const provider=useProvider();
+  const index=useProjectionIndex();
+  const now=Date.now();
+  const workload=selectWorkload(snapshot,now,7);
+  const changes=index.connected||provider.state.connection?selectRecentScheduleChanges(provider.state,now):[];
+  const hours=Math.round(workload.days.reduce((sum,day)=>sum+day.minutes,0)/6)/10;
+  return <><div className="activity"><i><Timer size={14}/></i><span><b>{hours} h of open work due in the next 7 days</b><small>{workload.assumedEstimates?workload.assumedEstimates+" item(s) use a 60-minute assumption · ":""}Estimate from your effort values · {workload.undated} undated</small></span><NavLink to="/assignments" aria-label="Open Assignments"><ChevronRight size={14}/></NavLink></div>
+    {index.connected&&<div className="activity"><i><CalendarDays size={14}/></i><span><b>{changes.length} official schedule change{changes.length===1?"":"s"} in the last 14 days</b><small>{changes[0]?"Latest: "+changes[0].field+" changed "+new Date(changes[0].at).toLocaleDateString():"No due-date or title changes recorded by Canvas"}</small></span><NavLink to="/integrations/canvas" aria-label="Open Canvas status"><ChevronRight size={14}/></NavLink></div>}</>;
+}
 function DashboardSourceNote() {
   const index=useProjectionIndex();
   return <div className="footnote"><Sparkles size={13}/> {index.connected?(index.mode==="simulated"?"Simulated provider connected (not Canvas)":"Canvas connected · read-only")+" · last sync "+(index.lastSuccessfulSync?new Date(index.lastSuccessfulSync).toLocaleString():"not yet")+(index.openConflicts.length?" · "+index.openConflicts.length+" item(s) to review":"")+" · personal changes save in this browser only.":"Local demo workspace · Changes save in this browser only. No Canvas connection."}</div>;
@@ -512,7 +529,7 @@ function AIWorkspace({ snapshot }: { snapshot:AcademicSnapshot }) {
     <div className="ai-workspace-grid"><section className="panel ai-actions"><div className="panel-head"><div><span className="eyebrow">SIMULATED ASSISTANCE</span><h3>Choose a starting point</h3></div><Sparkles size={17}/></div><button disabled={!enabled} onClick={()=>request("study-plan")}><span><b>Prepare a study plan</b><small>Illustrative outline based on current courses and deadlines</small></span><ArrowUpRight size={14}/></button><button disabled={!enabled} onClick={()=>request("priority-review")}><span><b>Review academic priorities</b><small>Demonstrate how urgent work could be surfaced</small></span><ArrowUpRight size={14}/></button><button disabled={!enabled} onClick={()=>request("course-summary")}><span><b>Summarize course context</b><small>Show the intended cross-workspace context entry point</small></span><ArrowUpRight size={14}/></button>{prepared&&<div className="ai-prepared"><span className="eyebrow">SIMULATION OUTPUT</span><b>{prepared}</b><p>This is a placeholder state, not generated advice. The live assistant service is not connected.</p></div>}</section>
     <section className="panel ai-context"><div className="panel-head"><div><span className="eyebrow">ACADEMIC CONTEXT</span><h3>What NORTHSTAR knows locally</h3></div><BookOpen size={17}/></div><div className="ai-context-stat"><b>{context.courses}</b><span>Courses</span></div><div className="ai-context-stat"><b>{context.assignments}</b><span>Assignments</span></div><div className="ai-context-stat"><b>{context.openAssignments}</b><span>Open assignments</span></div><div className="ai-context-stat"><b>{context.overdueAssignments}</b><span>Overdue / missing</span></div><div className="ai-context-stat"><b>{context.resources}</b><span>Resources</span></div><div className="ai-context-stat"><b>{context.studyCards}</b><span>Study cards</span></div><small>All context shown here remains in the local browser. Nothing is sent to an AI provider.</small></section>
     <section className="panel ai-notifications"><div className="panel-head"><div><span className="eyebrow">ACTIVITY</span><h3>Co-pilot notifications</h3></div><Bell size={16}/></div>{notifications.map((item,index)=><div className="ai-notification" key={index}><i/><span>{item}</span></div>)}</section></div>
-    <div className="footnote">When a provider is authorized in a future phase, this workspace will require a secure server-side integration, explicit data controls, and visible source/provenance indicators.</div>
+    <AssistantContextNote snapshot={snapshot}/>
   </div>;
 }
 

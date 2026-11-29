@@ -74,7 +74,7 @@ export function useProviderStore(): ProviderController {
   const update = useCallback(async (updater: (current: ProviderState) => ProviderState): Promise<ProviderState> => {
     try {
       const next = await persistence.update(updater);
-      setState(next);
+      setState(previous => (previous.revision === next.revision ? previous : next));
       setStorageMessage("");
       return next;
     } catch (error) {
@@ -86,7 +86,7 @@ export function useProviderStore(): ProviderController {
   }, [persistence]);
 
   const reload = useCallback(async () => {
-    try { const next = await persistence.load(); setState(next); consumer.current.observe(next.revision); } catch { setStorageMessage("Saved Canvas data could not be read on this device."); }
+    try { const next = await persistence.load(); setState(previous => (previous.revision === next.revision ? previous : next)); consumer.current.observe(next.revision); } catch { setStorageMessage("Saved Canvas data could not be read on this device."); }
   }, [persistence]);
 
   const environment = useCallback((): SyncEnvironment => ({
@@ -97,7 +97,7 @@ export function useProviderStore(): ProviderController {
     random: Math.random,
     isOnline: () => navigator.onLine,
     holder,
-    onProgress: run => setSyncing(run.finishedAt ? null : run),
+    onProgress: run => setSyncing(previous => (run.finishedAt ? null : previous && previous.pagesRead === run.pagesRead && previous.status === run.status ? previous : run)),
     onChanges: (changes, conflicts, current) => {
       announce("provider.records.changed.v1", current, [...changes.map(change => ({ entityType: change.entityType, entityId: change.entityId, kind: change.kind })), ...conflicts.map(conflict => ({ entityType: conflict.entityType, entityId: conflict.entityId, kind: "conflict" as const }))], "provider-sync");
     },
@@ -117,7 +117,8 @@ export function useProviderStore(): ProviderController {
 
   const probe = useCallback(async (): Promise<BridgeProbe> => {
     const result = await client.probe();
-    setBridge(result);
+    // Re-render only when the bridge answer changed (route transitions should not be disturbed by an unchanged probe).
+    setBridge(previous => (JSON.stringify(previous) === JSON.stringify(result) ? previous : result));
     if (result.available) {
       const now = new Date().toISOString();
       const current = await persistence.load().catch(() => null);

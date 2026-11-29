@@ -37,7 +37,7 @@ export function SyncStatusIndicator({ index }: { index: ProviderViewIndex }) {
   return <NavLink className="sync-indicator" to="/integrations/canvas" aria-label={"Canvas sync: " + label + (conflicts ? ", " + conflicts + " to review" : "")}>{provider.online ? <RefreshCw size={12}/> : <CloudOff size={12}/>}<span>{connection?.mode === "simulated" ? "SIMULATED · " : ""}{label}</span>{conflicts > 0 && <b>{conflicts}</b>}</NavLink>;
 }
 
-function OverlayEditor({ detail }: { detail: AssignmentProviderDetail }) {
+function OverlayEditor({ detail, message, setMessage }: { detail: AssignmentProviderDetail; message: string; setMessage(value: string): void }) {
   const provider = useProvider();
   const overlay = detail.overlay;
   const [priority, setPriority] = useState<OverlayPriority>(overlay?.fields.priority ?? "normal");
@@ -45,7 +45,6 @@ function OverlayEditor({ detail }: { detail: AssignmentProviderDetail }) {
   const [estimate, setEstimate] = useState(String(overlay?.fields.estimatedMinutes ?? 0));
   const [target, setTarget] = useState(overlay?.fields.personalTargetAt ? overlay.fields.personalTargetAt.slice(0, 16) : "");
   const [notes, setNotes] = useState(overlay?.fields.personalNotes ?? "");
-  const [message, setMessage] = useState("");
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const result = await provider.saveOverlay("assignment", detail.record.id, { priority, personalStatus: status, estimatedMinutes: Number(estimate) || 0, personalTargetAt: target ? new Date(target).toISOString() : null, personalNotes: notes }, "Personal plan for " + detail.record.fields.title);
@@ -66,6 +65,7 @@ function OverlayEditor({ detail }: { detail: AssignmentProviderDetail }) {
 }
 
 export function AssignmentOfficialPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
+  const [message, setMessage] = useState("");
   const detail = index.assignments.get(id);
   if (!detail) return null;
   const fields = detail.record.fields;
@@ -93,7 +93,7 @@ export function AssignmentOfficialPanel({ index, id }: { index: ProviderViewInde
       {(fields.descriptionLinks.length > 0 || detail.moduleContext.length > 0 || fields.externalToolUrl) && <div><span className="eyebrow">MATERIALS</span>{detail.moduleContext.map(context => <p className="editor-hint" key={context.module}>In module “{context.module}”</p>)}{fields.descriptionLinks.map(link => <p key={link.url}><a className="text-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label} <ArrowUpRight size={12}/></a></p>)}{fields.externalToolUrl && <p className="editor-hint">This assignment uses an external tool. Launch it from {name}; NORTHSTAR does not launch tools.</p>}</div>}
       {changes.length > 0 && <div><span className="eyebrow">OFFICIAL CHANGES</span>{changes.map((entry, position) => <p className="editor-hint" key={position}>{when(entry.at)} · {entry.kind === "changed" ? "Changed: " + entry.fields.join(", ") + Object.entries(entry.detail).map(([field, change]) => field === "dueAt" ? " (due " + when(String(change.from)) + " → " + when(String(change.to)) + ")" : "").join("") : entry.kind}</p>)}</div>}
     </section>
-    <OverlayEditor key={detail.overlay?.revision ?? 0} detail={detail}/>
+    <OverlayEditor key={detail.overlay?.revision ?? 0} detail={detail} message={message} setMessage={setMessage}/>
   </>;
 }
 
@@ -109,11 +109,10 @@ function PageBody({ detail, page }: { detail: CourseProviderDetail; page: Course
   </div></article>;
 }
 
-function CourseOverlayEditor({ detail }: { detail: CourseProviderDetail }) {
+function CourseOverlayEditor({ detail, message, setMessage }: { detail: CourseProviderDetail; message: string; setMessage(value: string): void }) {
   const provider = useProvider();
   const [label, setLabel] = useState(detail.overlay?.fields.personalLabel ?? "");
   const [color, setColor] = useState(detail.overlay?.fields.color ?? "blue");
-  const [message, setMessage] = useState("");
   return <form className="panel editor-panel" aria-label="Your course settings" onSubmit={async event => { event.preventDefault(); setMessage((await provider.saveOverlay("course", detail.record.id, { personalLabel: label, color }, "Course label")).message); }}>
     <div className="panel-head"><div><span className="eyebrow">NORTHSTAR · YOURS</span><h3>Personal label and colour</h3></div></div>
     <div className="editor-grid"><label>Personal label<input maxLength={120} value={label} onChange={event => setLabel(event.target.value)} placeholder="Shown next to the official name"/></label><label>Colour<select value={color} onChange={event => setColor(event.target.value)}>{["blue", "violet", "teal", "amber", "rose", "slate"].map(value => <option key={value} value={value}>{value}</option>)}</select></label></div>
@@ -122,6 +121,7 @@ function CourseOverlayEditor({ detail }: { detail: CourseProviderDetail }) {
 }
 
 export function CourseContentPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
+  const [message, setMessage] = useState("");
   const detail = index.courses.get(id);
   if (!detail) return null;
   const name = providerName(index);
@@ -152,7 +152,7 @@ export function CourseContentPanel({ index, id }: { index: ProviderViewIndex; id
       {detail.files.map(file => <div className="priority" key={file.id}><i className="next"/><span><b>{file.fields.displayName}</b><small>{file.fields.contentType ?? "unknown type"} · updated {when(file.fields.providerUpdatedAt)}{file.fields.lockedForUser ? " · locked" : ""}</small></span>{safeExternalUrl(file.fields.htmlUrl) && <a className="text-link" href={safeExternalUrl(file.fields.htmlUrl)!} target="_blank" rel="noopener noreferrer">Open in {name} <ArrowUpRight size={12}/></a>}</div>)}
       <p className="editor-hint">Announcements and discussions are not retrieved; open the course in {name} for them. Embedded media is not shown.</p>
     </section>
-    <CourseOverlayEditor key={detail.overlay?.revision ?? 0} detail={detail}/>
+    <CourseOverlayEditor key={detail.overlay?.revision ?? 0} detail={detail} message={message} setMessage={setMessage}/>
   </>;
 }
 
