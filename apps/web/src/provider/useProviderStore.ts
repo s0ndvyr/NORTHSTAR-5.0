@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createBffClient, type BridgeProbe } from "../domain/provider-transport";
-import { createIndexedDbProviderPersistence, createMemoryProviderPersistence, deleteProviderDatabase, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
+import { createDefaultProviderPersistence, deleteProviderDatabase, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
   applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
@@ -54,7 +54,7 @@ function sameConnection(a: ProviderConnection | null, b: ProviderConnection | nu
 }
 
 export function useProviderStore(): ProviderController {
-  const persistence = useMemo<ProviderPersistence>(() => (typeof indexedDB === "undefined" ? createMemoryProviderPersistence() : createIndexedDbProviderPersistence()), []);
+  const persistence = useMemo<ProviderPersistence>(() => createDefaultProviderPersistence(), []);
   const client = useMemo(() => createBffClient(), []);
   const [state, setState] = useState<ProviderState>(() => emptyProviderState());
   const [ready, setReady] = useState(false);

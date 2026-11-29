@@ -163,6 +163,11 @@ export function createIndexedDbProviderPersistence(): ProviderPersistence {
   };
 }
 
+/** IndexedDB when the browser offers it; otherwise an in-memory store (data then lasts for this session only). */
+export function createDefaultProviderPersistence(): ProviderPersistence {
+  return typeof indexedDB === "undefined" ? createMemoryProviderPersistence() : createIndexedDbProviderPersistence();
+}
+
 /** Deletes the provider database (explicit, user-confirmed "remove Canvas data from this device" only). */
 export async function deleteProviderDatabase(): Promise<boolean> {
   if (typeof indexedDB === "undefined") return false;
