@@ -140,3 +140,14 @@ All 11 owner decisions were approved on 2026-11-28 (`PHASE-5.0.0-OWNER-DECISION-
 - **Deferred by owner approval, not implemented:** v1→v2 migration and binary attachment archive/restore (5.0.2); course archive/hide (5.0.3); hosting/headers, physical iPad and manual AT qualification, legacy retirement (5.0.6).
 
 Phase 5.0.0 stays **open**, gated only on A-1 (qualification on the final commit). Not run in this environment: Vitest, `tsc -b`, `vite build`, `npm audit`, bundle budget, CI (ENV-1).
+
+## Phase 5.0.0 checkpoint — A-1 run 1 failed; remediation (2026-11-29)
+
+The owner ran A-1 in a GitHub Codespace on `e17c252`. It was the first run with the real toolchain since `71dced0`.
+- **Passed:** `tsc -b`, the architecture guard, the production audit (0 vulnerabilities), Vitest 141/141, `vite build`, the bundle budget and the CSP build.
+- **Failed in both browser suites:**
+  - J34: the real framer-motion moved content under reduced motion.
+  - J25: no deployment ever installed a new service worker, and the fixture's routed worker script was not applied by Playwright 1.56.1.
+- **Environment:** the run used Node 24, and the generated `tsconfig.tsbuildinfo` failed the clean-tree check.
+
+All four are fixed in `c97374d`, with regression tests and reproductions (completion register §5 PV-5..PV-7). Phase 5.0.0 stays **open** until A-1 passes on the final remediation commit.

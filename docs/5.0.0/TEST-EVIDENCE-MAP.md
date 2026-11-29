@@ -17,7 +17,14 @@
 
 Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 45744014664) and `d6622c8d` (run 45744506192). **No commit after `71dced0` has CI evidence.**
 
-## Browser journeys (45) — the latest local result is recorded in the current change report (PW-Q; J24 skips without a policy)
+**A-1 run 1** (owner, GitHub Codespace, 2026-11-29, commit `e17c252`, tree `39814fd`) is the first run with the real libraries since `71dced0`. It is real evidence for `e17c252` only:
+- **Passed:** `tsc -b`, the architecture guard, the production audit (0 vulnerabilities), Vitest 141/141, `vite build`, the bundle budget, and the CSP build.
+- **Failed:** J34 (reduced motion) and J25 (service-worker update), in both browser suites.
+- **Environment:** the run used Node v24.22.2, and the clean-tree check tripped on `tsconfig.tsbuildinfo`.
+
+All four are remediated in `c97374d`. The final commit needs a new A-1.
+
+## Browser journeys (46) — the latest local result is recorded in the current change report (PW-Q; J24 skips without a policy)
 
 | # | Journey | Requirements | Task | Failure case covered | Negative control |
 |---|---|---|---|---|---|
@@ -45,12 +52,13 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | 22 | Attachment removal while save fails keeps bytes | NS-DATA-007, NS-CAI-007 | NSX-029 | Storage refuses writes | Fails on previous App.tsx |
 | 23 | Reset keeps bytes a conflict copy names | NS-DATA-007, NS-CAI-005 | NSX-029 | Reset with preserved conflict | Fails on previous App.tsx |
 | 24 | Enforced CSP: no violations on any workspace or core action | NS-SEC-001 | NSX-025 | Inline style props, downloads, attachments, offline | `style-src 'none'` makes it fail |
-| 25 | New deployment's worker replaces the old cache; app opens offline after the update (`service-worker.pw.mjs`) | NS-ARCH-001, NS-DATA-005 | NSX-022 | First offline launch after update | Fails on previous sw.js (blank page) |
+| 25 | Each build registers its own worker (`sw.js?v=<build id>`), with its shell and entry bundle precached. A new deployment (same real file, new `?v=`, no request routing) replaces the old cache, including the legacy constant `northstar-shell-v5.0.0`. The app opens offline after the update (`service-worker.pw.mjs`; rewritten 2026-11-29 after A-1 run 1) | NS-ARCH-001, NS-DATA-005, NS-OFF-002 | NSX-022 | First offline launch after update; a deployment that never installs a new worker | Fails on the `e17c252` sw.js (cache stays `northstar-shell-v5.0.0`, A-1's failure). The older fixture's routed worker script was not applied by Playwright 1.56.1 |
+| 46 | A malformed build ID (`../../evil name`) cannot choose a cache name; the worker falls back to `northstar-shell-unversioned` | NS-DATA-005, NS-SEC-001 | NSX-022 | Hostile or broken registration URL | Fails on the `e17c252` sw.js |
 | 26 | Asset cache bounded; shell and entry bundle never evicted | NS-DATA-005 | NSX-022 | 90 extra assets | Fails on previous sw.js (entry evicted) |
 | 27–28 | Per theme: accessible names, unique ids, one main/h1, lang, WCAG AA text contrast incl. pixel-sampled gradients (`accessibility.pw.mjs`) | NS-UX-001, NS-UX-003 | NSX-021 | Light-theme overrides missing | 68 failing rules before `d243477` |
 | 29 | Keyboard: visible focus indicator on every tabbed element; no trap | NS-UX-003 | NSX-021 | — | — |
 | 30–33 | 320px reflow, iPad mini, iPad Pro portrait/landscape (emulated): no horizontal overflow; 24x24 targets | NS-UX-002 (emulated), NS-UX-003 | NSX-021 | Small targets | Removing the hit-area CSS fails them |
-| 34 | Reduced motion: no CSS transitions/animations, and during a route change no transform on `main` and no Web Animation with a transform (`e22a25c`). Locally it passes trivially because the framer-motion stand-in never animates; **with the real library in CI it answers F-2** | NS-UX-003 | NSX-021 | Real framer-motion ignoring the setting | An injected framer-style slide-in is detected |
+| 34 | Reduced motion: no CSS transitions or animations; during a route change, no transform on `main` and no Web Animation with a transform (`e22a25c`). **A-1 run 1 answered F-2: it failed with the real framer-motion** (`matrix(1, 0, 0, 1, 0, 7)` and `(…, -5)`): under `reducedMotion="user"` the library applies transform values instead of animating them. Fixed in `c97374d` (no transform at all under reduced motion). The stand-in now applies `initial`/`animate` transforms the same way, so it no longer passes trivially | NS-UX-003 | NSX-021 | Real framer-motion applying transforms under reduced motion | The `e17c252` App fails it locally with A-1's `matrix(1, 0, 0, 1, 0, 7)`; an injected framer-style slide-in is detected |
 | 35 | A change saved in one tab appears in another open tab without a reload; both keep editing without conflict | NS-CAI-002, NS-CAI-010 | U-1 | Storage event racing the channel event | Previous App.tsx fails; race reproduced 1/25 before the fix |
 | 36 | Forged, malformed, duplicate and stale events change nothing | NS-CAI-002, NS-SEC-001 | U-1 | Untrusted messages | — |
 | 37 | A tab in unreadable-data recovery never adopts another tab's workspace automatically | NS-CAI-002, NS-DATA-005 | U-1 | Recovery plus cross-tab | — |
@@ -67,9 +75,16 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 
 | Check | Requirements | Result | Negative controls |
 |---|---|---|---|
-| `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass. Output on the final commit: "Architecture check passed over 19 source files (14 domain), 7 persistent names." (earlier, on `f919dcf`: 18 source files, 13 domain; the added domain file is `src/domain/build-info.ts`) Rules added since: lifecycle table (`20ad829`), colour tokens (`c7e0ea3`). It found the missing recovery-key and probe-key inventory rows | 5 injected violations each fail |
+| `npm run check:architecture` (`scripts/check-architecture.mjs`) | NS-ARCH-002, NS-MIG-004, NS-DATA-006, NS-SCOPE-001, NS-SEC-001 | Pass. Output on the final commit: "Architecture check passed over 20 source files (15 domain), 7 persistent names." (earlier: 18 source files and 13 domain files on `f919dcf`; 19 and 14 on `e17c252`. The files added since are `src/domain/build-info.ts` and `src/domain/route-transition.ts`. The cache-name rule now also matches the `northstar-shell-` prefix) Rules added since: lifecycle table (`20ad829`), colour tokens (`c7e0ea3`). It found the missing recovery-key and probe-key inventory rows | 5 injected violations each fail |
 
-## Domain tests (16 files, 141 cases under the shim)
+## Qualification tooling tests (real bash and Git)
+
+| Script | Cases | What it proves | Negative control |
+|---|---|---|---|
+| `apps/web/scripts/test-qualify-lib.sh` (run by CI and by `qualify.sh`) | 26 | The Node gate accepts only major 22 (v24.22.2, A-1's version, is rejected). `.nvmrc` and CI name Node 22. Every generated output (`tsconfig.tsbuildinfo`, `dist`, audit report, Playwright output, the log, `node_modules`) is ignored. Every real change is still detected: untracked file, file in a new directory, modified tracked file, staged deletion, look-alike names, a `.tsbuildinfo` outside the app root. `qualify.sh` end to end with a fake node, npm and nvm: switches Node 24 to 22 and logs it; stops before any step without nvm or when nvm cannot provide 22 (once, no loop); still writes its log; passes with only `tsbuildinfo` present; stops on and names an untracked source file | The `e17c252` `.gitignore` counts `tsconfig.tsbuildinfo` as a change (A-1's failure) |
+| `docs/5.0.0/tooling/test-import-bundle-into-codespace.sh` | 13 | The import fails closed when GitHub cannot be queried or fetched; covers every branch state and every local refusal; the remote stays unchanged | The previous script fails 5 |
+
+## Domain tests (17 files, 146 cases under the shim)
 
 | File | Cases | Requirements | Task |
 |---|---|---|---|
@@ -88,7 +103,8 @@ Last CI-qualified commit for the 13 original journeys: `4aaa2984` (run 457440146
 | `ai-assistance.test.ts` | 2 | NS-AI-001 | — |
 | `canvas-adapter.test.ts` | 2 | NS-CAN-001, NS-SCOPE-001 | — |
 | `course-progress-and-grade-labels.test.ts` | 5 | NS-INT-001..003, NS-ACAD-003 (WC-03, WC-05) | WC-03/WC-05 |
-| `build-info.test.ts` | 4 | NS-GOV-005, NS-ARCH-001 (preview identity) | PV-1 |
+| `build-info.test.ts` | 6 | NS-GOV-005, NS-ARCH-001 (preview identity); NS-DATA-005 (service-worker build ID, unique per build and always accepted by sw.js) | PV-1, A-1 remediation |
+| `route-transition.test.ts` | 3 | NS-UX-003 (no transform at all under reduced motion; the slide is kept otherwise) | A-1 remediation |
 
 ## Requirements with no automated evidence (non-exhaustive, highest priority first)
 
