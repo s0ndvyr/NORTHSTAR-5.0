@@ -59,6 +59,17 @@ export function buildBadgeLabel(info: BuildInfo): string {
   return `PREVIEW · ${info.version} · ${shortCommit(info)}${info.dirty ? " + LOCAL CHANGES" : ""}`;
 }
 
+/**
+ * Service-worker build ID: unique per build, so every deployment registers a new worker (public/sw.js derives its
+ * cache name from it). Characters are limited to the set sw.js accepts. A build with no known time or commit still
+ * gets a stable, valid ID.
+ */
+export function serviceWorkerBuildId(info: BuildInfo): string {
+  const stamp = info.builtAt.replace(/[^0-9]/g, "").slice(0, 14) || "0";
+  const id = `${info.version}-${shortCommit(info)}${info.dirty ? "-dirty" : ""}-${stamp}`;
+  return id.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 80);
+}
+
 declare const __NORTHSTAR_BUILD__: BuildInfo | undefined;
 
 /** The identity of the running build. Falls back to "unknown" when no build-time value was injected (domain tests). */

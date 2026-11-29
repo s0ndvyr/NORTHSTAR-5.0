@@ -1,40 +1,64 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-// NSX-022: service-worker lifecycle against the real public/sw.js. The script is served through context.route so a test
-// can publish a "new deployment" (a different CACHE_NAME) without a special server. Chromium's own update check for an
-// unchanged script URL is not visible to Playwright routing, so the new deployment is delivered by registering the same
-// script under a new URL; install/activate/cache cleanup are still the real sw.js code paths.
+// NSX-022: service-worker lifecycle against the real public/sw.js, served by the real server (no request routing).
+// Every build registers the worker as sw.js?v=<build id>, so a "new deployment" is the same file under a new ?v= value,
+// exactly as in production. (Until 2026-11-29 this fixture rewrote CACHE_NAME through context.route; A-1 on e17c252
+// showed the pinned Playwright 1.56.1 never applied that route to the worker's own script fetch, so the real file was
+// installed. The product had the matching defect: sw.js and its URL never changed between deployments.)
 const SW_SOURCE = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
-const withCacheName = name => SW_SOURCE.replace(/const CACHE_NAME = "[^"]+";/, `const CACHE_NAME = "${name}";`);
-
-async function serveWorker(context, name) {
-  await context.unroute(/\/sw\.js(\?.*)?$/).catch(() => {});
-  await context.route(/\/sw\.js(\?.*)?$/, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "Cache-Control": "no-cache" }, body: withCacheName(name) }));
-}
 async function cacheNames(page) { return page.evaluate(() => caches.keys()); }
 async function controlled(page) {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 }
+async function cachedPaths(page, name) {
+  return page.evaluate(async cacheName => (await (await caches.open(cacheName)).keys()).map(request => new URL(request.url).pathname), name);
+}
+async function entryAssets(page) {
+  return page.evaluate(() => [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(element => new URL(element.src || element.href).pathname).filter(path => path.startsWith("/assets/")));
+}
+async function registerDeployment(page, buildId) {
+  await page.evaluate(async id => { await navigator.serviceWorker.register("/sw.js?v=" + encodeURIComponent(id)); }, buildId);
+}
 
-test.beforeEach(async ({ context }) => { await serveWorker(context, "northstar-shell-v5.0.0"); });
-
-test("a new deployment's worker replaces the old cache, and the app still opens offline", async ({ page, context }) => {
-  expect(SW_SOURCE).toMatch(/const CACHE_NAME = "northstar-shell-v[\d.]+";/);
+test("each build registers its own worker; a new deployment replaces the old cache, and the app still opens offline", async ({ page, context }) => {
+  // Negative control for the old defect: the cache name may not be a constant baked into the file.
+  expect(SW_SOURCE).not.toMatch(/const CACHE_NAME = "northstar-shell-/);
   await page.goto("/");
   await controlled(page);
-  await expect.poll(() => cacheNames(page)).toEqual(["northstar-shell-v5.0.0"]);
 
-  await serveWorker(context, "northstar-shell-v5.0.1");
-  await page.evaluate(async () => { await navigator.serviceWorker.register("/sw.js?deployment=2"); });
-  await expect.poll(() => cacheNames(page), { timeout: 15_000 }).toEqual(["northstar-shell-v5.0.1"]);
+  // This build's worker: registered under its build ID, with that deployment's shell and entry bundle precached.
+  const scriptURL = await page.evaluate(() => navigator.serviceWorker.controller.scriptURL);
+  const buildId = new URL(scriptURL).searchParams.get("v");
+  expect(new URL(scriptURL).pathname).toBe("/sw.js");
+  expect(buildId).toMatch(/^5\.0\.0-([0-9a-f]{7}|unknown)(-dirty)?-\d{14}$/);
+  await expect.poll(() => cacheNames(page)).toEqual(["northstar-shell-" + buildId]);
+  const entry = await entryAssets(page);
+  expect(entry.length).toBeGreaterThan(0);
+  expect(await cachedPaths(page, "northstar-shell-" + buildId)).toEqual(expect.arrayContaining(["/", "/index.html", ...entry]));
+
+  // A cache left by a pre-2026-11-29 build (constant name) must be cleaned up too.
+  await page.evaluate(async () => { await (await caches.open("northstar-shell-v5.0.0")).put("/legacy-probe", new Response("old")); });
+
+  // The next deployment: same file, new build ID. Install precaches, activate deletes every older northstar-shell-* cache.
+  await registerDeployment(page, "qualification-deployment-2");
+  await expect.poll(() => cacheNames(page), { timeout: 15_000 }).toEqual(["northstar-shell-qualification-deployment-2"]);
+  expect(await cachedPaths(page, "northstar-shell-qualification-deployment-2")).toEqual(expect.arrayContaining(["/", "/index.html", ...entry]));
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/sw\.js\?v=qualification-deployment-2$/);
 
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
   await context.setOffline(false);
+});
+
+test("a malformed build ID cannot choose an arbitrary cache name", async ({ page }) => {
+  await page.goto("/");
+  await controlled(page);
+  await registerDeployment(page, "../../evil name");
+  await expect.poll(() => cacheNames(page), { timeout: 15_000 }).toEqual(["northstar-shell-unversioned"]);
 });
 
 test("the asset cache stays bounded and never evicts the app shell or its entry bundle", async ({ page, context }) => {

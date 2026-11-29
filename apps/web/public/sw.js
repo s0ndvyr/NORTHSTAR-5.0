@@ -1,4 +1,13 @@
-const CACHE_NAME = "northstar-shell-v5.0.0";
+// Each build registers this worker as sw.js?v=<build id> (src/main.tsx, serviceWorkerBuildId in build-info.ts), so
+// every deployment is a new worker: install precaches that deployment's shell and entry assets, and activate deletes
+// every older northstar-shell-* cache. Before 2026-11-29 the name was a constant ("northstar-shell-v5.0.0") and the
+// script URL never changed, so a real deployment never installed a new worker and none of that ever ran (A-1, e17c252).
+const CACHE_PREFIX = "northstar-shell-";
+const BUILD_ID = (() => {
+  const value = new URL(self.location.href).searchParams.get("v") || "";
+  return /^[A-Za-z0-9._-]{1,80}$/.test(value) ? value : "unversioned";
+})();
+const CACHE_NAME = CACHE_PREFIX + BUILD_ID;
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./northstar-icon.svg"];
 // Hashed build assets are cached on first use under a fixed cache name, so without a bound every deployment's files
 // would accumulate forever. Keep the most recent assets (a few builds' worth) and drop the oldest.
@@ -54,7 +63,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key.startsWith("northstar-shell-") && key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });

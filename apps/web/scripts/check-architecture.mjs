@@ -59,7 +59,7 @@ for (const line of code(join(APP, "src/App.tsx")).split("\n")) {
 const inventory = read(INVENTORY);
 const persistentNames = new Set();
 for (const file of [...productionFiles, join(APP, "public/sw.js")]) {
-  for (const match of code(file).matchAll(/["'`](northstar-(?:5-[a-z-]+(?:-v\d+)?|theme|shell-v[\d.]+))["'`]/g)) persistentNames.add(match[1]);
+  for (const match of code(file).matchAll(/["'`](northstar-(?:5-[a-z-]+(?:-v\d+)?|theme|shell-(?:v[\d.]+)?))["'`]/g)) persistentNames.add(match[1]);
 }
 for (const name of persistentNames) if (!inventory.includes("`" + name + "`")) fail("NS-MIG-004 persistent name missing from SOURCE-TREE-AND-PERSISTENCE-INVENTORY.md", INVENTORY, name);
 

@@ -5,3 +5,4 @@ apps/web/qualification-*.log
 apps/web/dist/
 apps/web/audit-report.json
 apps/web/playwright-report/
+apps/web/*.tsbuildinfo

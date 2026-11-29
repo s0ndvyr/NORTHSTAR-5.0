@@ -49,6 +49,8 @@ jobs:
         run: npm run typecheck
       - name: Architecture, persistence-boundary and scope guard
         run: npm run check:architecture
+      - name: Qualification tooling self-test (Node gate, clean-tree check)
+        run: bash scripts/test-qualify-lib.sh
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
       - name: Report development dependency advisories
