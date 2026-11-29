@@ -54,6 +54,10 @@ test("J47 connect the simulated provider: canonical Canvas records appear once i
   await expect(page.getByText("NOT CONNECTED")).toBeVisible();
   await connect(page);
   await expect(page.getByText(/Partly synchronized|Synchronized/).first()).toBeVisible();
+  const device = page.getByRole("region", { name: "Data on this device" });
+  await expect(device.getByRole("button", { name: "Export my plans and notes" })).toBeVisible();
+  await device.getByRole("button", { name: "Verify data integrity" }).click();
+  await expect(device.getByRole("status")).toContainText("Integrity check passed");
 
   await page.goto("/assignments");
   const row = page.locator(".assignment-row", { hasText: "Lab Report 3: Enzyme Kinetics" });

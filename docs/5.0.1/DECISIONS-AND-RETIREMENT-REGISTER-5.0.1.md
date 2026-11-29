@@ -15,7 +15,7 @@ Deliverable 16. Owner decisions from 5.0.0 (CAI-DEC-01..05, O-2, NSX-029, WC-03/
 | ED-501-07 | Sequential reads, 3 attempts, 1 s base, 30 s cap with jitter; tombstone after 2 complete absences; calendar window −14 d … +120 d | Approved contract §14; conservative defaults | Yes (constants) |
 | ED-501-08 | No new runtime or development dependency was added (Web Crypto, IndexedDB, fetch, BroadcastChannel only) | Instruction §9 (dependency discipline) | — |
 | ED-501-09 | The 5.0.1 branch was attached to its pre-existing remote pointer with an "ours" merge (tree unchanged) instead of a force-push | Repository governance | — |
-| ED-501-10 | Bundle budgets unchanged (JS 640.9 / 650 KiB raw at the last build); the reduced margin is a risk, not a budget change | 5.0.0 closure advisory | — |
+| ED-501-10 | Bundle budgets unchanged (JS 648.6 / 650 KiB raw, 194.5 / 200 gzip at the final build); the margin is a risk and an owner decision, not a silent budget change | 5.0.0 closure advisory | — |
 | ED-501-11 | App version `5.0.1` in package.json; browser tests read the version from package.json | Build identity | Yes |
 
 ## 2. Owner decisions — authorized by the 2026-11-29 instruction or proposed
@@ -26,6 +26,7 @@ Deliverable 16. Owner decisions from 5.0.0 (CAI-DEC-01..05, O-2, NSX-029, WC-03/
 | OD-501-02 | Live Canvas access | **Open — external (NSX-027 / NS-CAN-011)** | Obtain written authorization; record its reference here, then follow CANVAS-AUTHORIZATION-PROCEDURE.md |
 | OD-501-03 | Confirm provisional numeric defaults: freshness 6 h current / 24 h aging; auto-refresh default 30 min; history 400; runs 30; session 30 days; text bound 20 000 chars | Proposed (non-blocking) | Keep as defaults; revisit with D-6 measurements |
 | OD-501-04 | Production host and durable BFF session/token store | Deferred to 5.0.6 (D-4) | No action in 5.0.1 |
+| OD-501-06 | JavaScript budget for 5.0.2 onward: raise the 650 KiB raw / 200 KiB gzip budget, or require code-splitting/trimming first (the checker sums all chunks, so splitting alone does not reduce the measured total) | **Proposed — needed before 5.0.2 adds code** | Recommend: decide the budget model (initial-route vs total) and a new total with the 5.0.2 plan |
 | OD-501-05 | Read-only retrieval of course announcements (discussion topics are outside the approved 5.0 integration scope) | Proposed (non-blocking) | Keep link-only for 5.0.1; decide for 5.0.3 if wanted |
 
 ## 3. Retirement register
