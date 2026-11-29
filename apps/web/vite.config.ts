@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { injectCspMeta, northstarCspDirectives, serializeCsp } from "./src/domain/content-security-policy";
 import { resolveBuildIdentity } from "./src/domain/build-info";
+import { northstarBffPlugin } from "./server/vite-plugin";
 
 /**
  * Preview identity (src/domain/build-info.ts). Read once when the build or the dev server starts: Cloudflare Pages and
@@ -32,7 +33,8 @@ function northstarCsp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), northstarCsp()],
+  // The BFF is mounted on dev/preview only when NORTHSTAR_BFF is set (server/vite-plugin.ts); builds never contain it.
+  plugins: [react(), northstarCsp(), northstarBffPlugin(process.env)],
   // Root base: BrowserRouter routes are absolute, so a relative base never supported sub-path hosting, and it made the
   // built index.html request ./assets/... from deep links such as /assignments/:id (blank page; SW registered at the wrong path).
   base: "/",

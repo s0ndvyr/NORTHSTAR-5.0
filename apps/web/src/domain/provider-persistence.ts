@@ -23,6 +23,8 @@ export interface ProviderPersistence {
   load(): Promise<ProviderState>;
   /** Applies a synchronous, pure updater to the latest persisted state and stores the result atomically. */
   update(updater: (state: ProviderState) => ProviderState): Promise<ProviderState>;
+  /** Releases the database connection (required before the database can be deleted). */
+  close(): void;
 }
 
 export class ProviderStorageError extends Error {
@@ -70,6 +72,7 @@ export function createMemoryProviderPersistence(initial: ProviderState = emptyPr
       return structuredClone(stored);
     },
     snapshot() { return structuredClone(stored); },
+    close() {},
   };
 }
 
@@ -98,7 +101,8 @@ export function createIndexedDbProviderPersistence(): ProviderPersistence {
   let database: Promise<IDBDatabase> | null = null;
   // Records cached at a known revision, so an unchanged revision needs only the small meta read.
   let cache: { revision: number; records: Record<string, ProviderRecord> } | null = null;
-  const db = () => (database ??= openProviderDatabase());
+  // Another tab deleting or upgrading the database must not be blocked by this connection; the next call reopens it.
+  const db = () => (database ??= openProviderDatabase().then(handle => { handle.onversionchange = () => { handle.close(); database = null; cache = null; }; return handle; }));
 
   async function transact(updater: ((state: ProviderState) => ProviderState) | null): Promise<ProviderState> {
     const handle = await db();
@@ -143,6 +147,7 @@ export function createIndexedDbProviderPersistence(): ProviderPersistence {
 
   return {
     durable: true,
+    close() { void database?.then(handle => handle.close()).catch(() => undefined); database = null; cache = null; },
     async load() { return transact(null); },
     async update(updater) {
       try {

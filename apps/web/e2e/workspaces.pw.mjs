@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -751,10 +752,14 @@ test("WC-05: the Gradebook shows Scored while the stored grade status stays grad
   await expect(page.locator("main")).toContainText("Graded");
 });
 
-test("preview identity: every screen says NORTHSTAR 5.0.0 development preview and names the exact commit", async ({ page }) => {
+// The product version comes from package.json (5.0.0 in Phase 5.0.0, 5.0.1 since Phase 5.0.1).
+const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const VERSION_PATTERN = APP_VERSION.replaceAll(".", "\\.");
+
+test("preview identity: every screen says the NORTHSTAR version's development preview and names the exact commit", async ({ page }) => {
   const badge = page.locator(".preview-state");
-  await expect(badge).toHaveText(/^PREVIEW · 5\.0\.0 · ([0-9a-f]{7}|unknown)( \+ LOCAL CHANGES)?$/);
-  await expect(page).toHaveTitle(/^NORTHSTAR 5\.0\.0 · Preview ([0-9a-f]{7}|unknown)$/);
+  await expect(badge).toHaveText(new RegExp("^PREVIEW · " + VERSION_PATTERN + " · ([0-9a-f]{7}|unknown)( \\+ LOCAL CHANGES)?$"));
+  await expect(page).toHaveTitle(new RegExp("^NORTHSTAR " + VERSION_PATTERN + " · Preview ([0-9a-f]{7}|unknown)$"));
   const short = (await badge.textContent()).split(" · ")[2].slice(0, 7);
   for (const name of [/^Assignments/, /^Courses/, /^Gradebook/]) {
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name }).click();
@@ -762,7 +767,7 @@ test("preview identity: every screen says NORTHSTAR 5.0.0 development preview an
   }
   await page.goto("/settings");
   const panel = page.locator(".build-panel");
-  await expect(panel).toContainText("NORTHSTAR 5.0.0 · Development preview");
+  await expect(panel).toContainText("NORTHSTAR " + APP_VERSION + " · Development preview");
   await expect(panel).toContainText("Development preview — not production");
   const commit = await panel.locator("dt", { hasText: "Commit" }).locator("xpath=following-sibling::dd[1]").textContent();
   expect(commit).toMatch(/^([0-9a-f]{40}|unknown)$/);

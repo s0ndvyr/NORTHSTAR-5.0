@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 
 // NSX-022: service-worker lifecycle against the real public/sw.js, served by the real server (no request routing).
 // Every build registers the worker as sw.js?v=<build id>, so a "new deployment" is the same file under a new ?v= value,
@@ -33,7 +34,9 @@ test("each build registers its own worker; a new deployment replaces the old cac
   const scriptURL = await page.evaluate(() => navigator.serviceWorker.controller.scriptURL);
   const buildId = new URL(scriptURL).searchParams.get("v");
   expect(new URL(scriptURL).pathname).toBe("/sw.js");
-  expect(buildId).toMatch(/^5\.0\.0-([0-9a-f]{7}|unknown)(-dirty)?-\d{14}$/);
+  // The build ID starts with the product version from package.json (5.0.0 in Phase 5.0.0, 5.0.1 since Phase 5.0.1).
+  const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version.replaceAll(".", "\\.");
+  expect(buildId).toMatch(new RegExp("^" + version + "-([0-9a-f]{7}|unknown)(-dirty)?-\\d{14}$"));
   await expect.poll(() => cacheNames(page)).toEqual(["northstar-shell-" + buildId]);
   const entry = await entryAssets(page);
   expect(entry.length).toBeGreaterThan(0);

@@ -73,6 +73,9 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // The NORTHSTAR bridge (5.0.1) is never cached or answered from cache: provider data lives only in IndexedDB, and
+  // OAuth redirects must reach the network.
+  if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(

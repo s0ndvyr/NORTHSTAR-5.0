@@ -1,0 +1,254 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createBffClient, type BridgeProbe } from "../domain/provider-transport";
+import { createIndexedDbProviderPersistence, createMemoryProviderPersistence, deleteProviderDatabase, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
+import {
+  applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, resolveConflict, validateOverlayPatch,
+  type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
+} from "../domain/provider-store";
+import { readPageBody, runProviderSync, type SyncEnvironment } from "../domain/provider-sync";
+import { createAcademicEventConsumer } from "../domain/academic-events";
+import { PROVIDER_EVENT_CHANNEL, createProviderEvent, parseProviderEvent, type ProviderChangeEvent, type ProviderEventType } from "../domain/provider-events";
+import type { BffConnectionStatus } from "../domain/bff-contract";
+import { projectWorkspace, type ProviderViewIndex } from "../domain/academic-projection";
+import { initialSnapshot } from "../domain/academic-repository";
+
+/**
+ * React binding of the provider domain (CAI-DEC-02 event-driven updates, CAI-DEC-05 offline behaviour). Owns no
+ * academic data itself: it loads the provider store from IndexedDB, runs read-only syncs through the BFF, applies
+ * NORTHSTAR-owned overlay edits, and re-reads the store when another tab announces a committed revision.
+ */
+export interface ProviderController {
+  ready: boolean;
+  state: ProviderState;
+  bridge: BridgeProbe | null;
+  online: boolean;
+  syncing: SyncRun | null;
+  storageMessage: string;
+  durable: boolean;
+  connect(): void;
+  disconnect(removeCachedData: boolean): Promise<void>;
+  refresh(trigger?: SyncTrigger): Promise<void>;
+  readPage(courseExternalId: string, slug: string): Promise<string>;
+  saveOverlay(entityType: OverlayEntityType, entityId: string, patch: Record<string, unknown>, description: string): Promise<{ ok: boolean; message: string }>;
+  resolve(conflictId: string, choice: ConflictChoice): Promise<{ ok: boolean; message: string }>;
+  setSettings(settings: Partial<ProviderSettings>): Promise<void>;
+  removeAllProviderData(): Promise<boolean>;
+}
+
+const holder = newLocalId("tab");
+
+function connectionFrom(status: BffConnectionStatus, previous: ProviderConnection | null, now: string): ProviderConnection | null {
+  if (!status.tenantScope || !status.tenantOrigin) return previous;
+  const state = status.state === "connected" ? "connected" : status.state === "needs-reauthorization" ? "needs-reauthorization" : "disconnected";
+  if (state === "disconnected" && !previous) return null;
+  return {
+    provider: "canvas", mode: status.mode, tenantScope: status.tenantScope, tenantOrigin: status.tenantOrigin, state,
+    userExternalId: status.user?.externalId ?? previous?.userExternalId ?? null, userName: status.user?.name ?? previous?.userName ?? null,
+    connectedAt: status.connectedAt ?? previous?.connectedAt ?? null, disconnectedAt: state === "connected" ? null : previous?.disconnectedAt ?? now,
+    grantedResources: state === "connected" ? status.grantedResources : [],
+  };
+}
+
+function sameConnection(a: ProviderConnection | null, b: ProviderConnection | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function useProviderStore(): ProviderController {
+  const persistence = useMemo<ProviderPersistence>(() => (typeof indexedDB === "undefined" ? createMemoryProviderPersistence() : createIndexedDbProviderPersistence()), []);
+  const client = useMemo(() => createBffClient(), []);
+  const [state, setState] = useState<ProviderState>(() => emptyProviderState());
+  const [ready, setReady] = useState(false);
+  const [bridge, setBridge] = useState<BridgeProbe | null>(null);
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const [syncing, setSyncing] = useState<SyncRun | null>(null);
+  const [storageMessage, setStorageMessage] = useState("");
+  const channel = useRef<BroadcastChannel | null>(null);
+  const consumer = useRef(createAcademicEventConsumer<ProviderChangeEvent>(0));
+  const running = useRef(false);
+
+  const announce = useCallback((type: ProviderEventType, next: ProviderState, changes: ProviderChangeEvent["payload"]["changes"] = [], source: ProviderChangeEvent["source"] = "user-action") => {
+    consumer.current.observe(next.revision);
+    try { channel.current?.postMessage(createProviderEvent(type, next.revision, source, changes)); } catch { /* channel closed */ }
+  }, []);
+
+  const update = useCallback(async (updater: (current: ProviderState) => ProviderState): Promise<ProviderState> => {
+    try {
+      const next = await persistence.update(updater);
+      setState(next);
+      setStorageMessage("");
+      return next;
+    } catch (error) {
+      setStorageMessage(error instanceof ProviderStorageError && error.reason === "quota"
+        ? "This device is out of storage. Canvas data could not be saved; your personal NORTHSTAR data was not removed."
+        : "Canvas data could not be saved on this device. Nothing was deleted; try again.");
+      throw error;
+    }
+  }, [persistence]);
+
+  const reload = useCallback(async () => {
+    try { const next = await persistence.load(); setState(next); consumer.current.observe(next.revision); } catch { setStorageMessage("Saved Canvas data could not be read on this device."); }
+  }, [persistence]);
+
+  const environment = useCallback((): SyncEnvironment => ({
+    transport: client.transport,
+    update,
+    now: () => new Date(),
+    sleep: (ms, signal) => new Promise(resolve => { const timer = setTimeout(resolve, ms); signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true }); }),
+    random: Math.random,
+    isOnline: () => navigator.onLine,
+    holder,
+    onProgress: run => setSyncing(run.finishedAt ? null : run),
+    onChanges: (changes, conflicts, current) => {
+      announce("provider.records.changed.v1", current, [...changes.map(change => ({ entityType: change.entityType, entityId: change.entityId, kind: change.kind })), ...conflicts.map(conflict => ({ entityType: conflict.entityType, entityId: conflict.entityId, kind: "conflict" as const }))], "provider-sync");
+    },
+  }), [client, update, announce]);
+
+  const refresh = useCallback(async (trigger: SyncTrigger = "manual") => {
+    if (running.current) return;
+    running.current = true;
+    try {
+      const outcome = await runProviderSync(environment(), trigger);
+      announce(outcome.run.status === "failed" ? "provider.sync.failed.v1" : "provider.sync.progressed.v1", outcome.state, [], "provider-sync");
+    } catch { /* storage errors are surfaced through storageMessage */ } finally {
+      running.current = false;
+      setSyncing(null);
+    }
+  }, [environment, announce]);
+
+  const probe = useCallback(async (): Promise<BridgeProbe> => {
+    const result = await client.probe();
+    setBridge(result);
+    if (result.available) {
+      const now = new Date().toISOString();
+      const current = await persistence.load().catch(() => null);
+      const next = connectionFrom(result.status, current?.connection ?? null, now);
+      if (current && !sameConnection(current.connection, next)) {
+        const committed = await update(previous => markConnection(previous, next, now)).catch(() => null);
+        if (committed) announce("provider.connection.changed.v1", committed);
+      }
+    }
+    return result;
+  }, [client, persistence, update, announce]);
+
+  // Load, probe, and finish an OAuth return (?canvas=connected) with the initial read.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await reload();
+      if (cancelled) return;
+      setReady(true);
+      const result = await probe();
+      const params = new URLSearchParams(window.location.search);
+      if (result.available && result.status.state === "connected" && params.get("canvas") === "connected") void refresh("initial");
+    })();
+    return () => { cancelled = true; };
+  }, [reload, probe, refresh]);
+
+  // Cross-tab propagation: re-read the store when another tab commits a newer revision.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const bc = new BroadcastChannel(PROVIDER_EVENT_CHANNEL);
+    channel.current = bc;
+    bc.onmessage = message => {
+      const event = parseProviderEvent(message.data);
+      if (event && consumer.current.accept(event) === "apply") void reload();
+    };
+    return () => { bc.close(); channel.current = null; };
+  }, [reload]);
+
+  // Reconnect: replay a queued refresh; visible-status refresh when data is older than the configured interval.
+  useEffect(() => {
+    const onOnline = () => { setOnline(true); void (async () => { const result = await probe(); if (result.available && result.status.state === "connected") { const current = await persistence.load(); if (current.pendingRefresh || Object.values(current.overlays).some(item => item.reconciliation === "pending-reconciliation")) void refresh("reconnect"); } })(); };
+    const onOffline = () => setOnline(false);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      void (async () => {
+        const current = await persistence.load().catch(() => null);
+        if (!current || current.connection?.state !== "connected" || current.settings.autoRefreshMinutes === 0) return;
+        const last = [...current.runs].reverse().find(run => run.finishedAt)?.finishedAt;
+        if (!last || Date.now() - Date.parse(last) > current.settings.autoRefreshMinutes * 60_000) void refresh("automatic");
+      })();
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); document.removeEventListener("visibilitychange", onVisible); };
+  }, [probe, persistence, refresh]);
+
+  const saveOverlay = useCallback<ProviderController["saveOverlay"]>(async (entityType, entityId, patch, description) => {
+    const valid = validateOverlayPatch(entityType, patch);
+    if (!valid.ok) return { ok: false, message: "Not saved: " + valid.reason + "." };
+    const base = await persistence.load();
+    const record = base.records[entityId];
+    if (!record) return { ok: false, message: "Not saved: the Canvas record is no longer available on this device." };
+    const unverified = !navigator.onLine || base.connection?.state !== "connected" || recordFreshness(base, record, Date.now()) !== "current";
+    const operationId = newLocalId("op");
+    const now = new Date().toISOString();
+    try {
+      const next = await update(current => applyOverlayOperation(current, { operationId, entityId, patch: valid.value, baseOverlayRevision: base.overlays[entityId]?.revision ?? 0, baseRecordRevision: record.localRevision, createdAt: now, unverified, description }, now).state);
+      announce("provider.overlay.saved.v1", next, [{ entityType: record.entityType, entityId, kind: "overlay" }]);
+      const conflicted = next.operations.find(item => item.operationId === operationId)?.state === "conflict";
+      return { ok: true, message: conflicted ? "Saved on this device, but another tab changed the same field first. Review it in Canvas › Conflicts." : unverified ? "Saved on this device. It will be checked against Canvas when data is current." : "Saved on this device." };
+    } catch {
+      return { ok: false, message: "Not saved: this device could not store the change." };
+    }
+  }, [persistence, update, announce]);
+
+  const resolve = useCallback<ProviderController["resolve"]>(async (conflictId, choice) => {
+    let error = "";
+    try {
+      const next = await update(current => { const result = resolveConflict(current, conflictId, choice, new Date().toISOString()); if ("error" in result) { error = result.error; return current; } return result.state; });
+      if (error) return { ok: false, message: error };
+      announce("provider.conflict.resolved.v1", next);
+      return { ok: true, message: "Resolution saved." };
+    } catch { return { ok: false, message: "The resolution could not be saved." }; }
+  }, [update, announce]);
+
+  const disconnect = useCallback(async (removeCachedData: boolean) => {
+    await client.disconnect();
+    const now = new Date().toISOString();
+    const next = await update(current => {
+      const disconnected = markConnection(current, current.connection ? { ...current.connection, state: "disconnected", disconnectedAt: now, grantedResources: [] } : null, now);
+      return removeCachedData ? forgetProviderRecords(disconnected, false) : disconnected;
+    }).catch(() => null);
+    if (next) announce("provider.connection.changed.v1", next);
+    await probe();
+  }, [client, update, announce, probe]);
+
+  const readPage = useCallback(async (courseExternalId: string, slug: string) => {
+    const result = await readPageBody(environment(), courseExternalId, slug).catch(() => null);
+    return result?.status ?? "failed";
+  }, [environment]);
+
+  const setSettings = useCallback(async (settings: Partial<ProviderSettings>) => {
+    await update(current => ({ ...current, revision: current.revision + 1, settings: { ...current.settings, ...settings } })).catch(() => undefined);
+  }, [update]);
+
+  const removeAllProviderData = useCallback(async () => {
+    persistence.close();
+    const ok = await deleteProviderDatabase();
+    if (ok) { setState(emptyProviderState()); await reload(); await probe(); }
+    return ok;
+  }, [persistence, reload, probe]);
+
+  return {
+    ready, state, bridge, online, syncing, storageMessage, durable: persistence.durable,
+    connect: () => window.location.assign(client.authorizationStartPath()),
+    disconnect, refresh, readPage, saveOverlay, resolve, setSettings, removeAllProviderData,
+  };
+}
+
+export const ProviderContext = createContext<ProviderController | null>(null);
+
+export function useProvider(): ProviderController {
+  const value = useContext(ProviderContext);
+  if (!value) throw new Error("ProviderContext is missing");
+  return value;
+}
+
+const EMPTY_INDEX: ProviderViewIndex = projectWorkspace(initialSnapshot(), emptyProviderState()).index;
+export const ProjectionIndexContext = createContext<ProviderViewIndex>(EMPTY_INDEX);
+
+export function useProjectionIndex(): ProviderViewIndex {
+  return useContext(ProjectionIndexContext);
+}

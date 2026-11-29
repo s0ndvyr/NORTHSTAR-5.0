@@ -77,6 +77,16 @@ export function canonicalIdFor(ref: Pick<ExternalReference, "provider" | "tenant
   return "ns-" + ENTITY_ID_PREFIX[ref.objectType] + "-" + stableHash(externalKey(ref));
 }
 
+const CANONICAL_ID = /^ns-(crs|asg)-[0-9a-z]{14}(-\d{1,3})?$/;
+/**
+ * A reference from a NORTHSTAR record to a canonical provider course/assignment (5.0.1 cross-application linking).
+ * The reference may outlive the provider record (disconnect, removal); readers then show it as unavailable.
+ */
+export function isCanonicalProviderReference(id: unknown, kind: "course" | "assignment"): id is string {
+  const match = typeof id === "string" ? id.match(CANONICAL_ID) : null;
+  return match !== null && match[1] === (kind === "course" ? "crs" : "asg");
+}
+
 export interface RubricRating { description: string; points: number | null }
 export interface RubricCriterion { id: string; description: string; points: number | null; ratings: RubricRating[] }
 export interface ProviderLink { label: string; url: string }

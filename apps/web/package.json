@@ -13,7 +13,9 @@
     "typecheck": "tsc -b --pretty tsconfig.json tsconfig.server.json",
     "test": "vitest run",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
-    "check:architecture": "node scripts/check-architecture.mjs"
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "dev:simulated": "NORTHSTAR_BFF=simulated vite",
+    "preview:simulated": "NORTHSTAR_BFF=simulated vite preview"
   },
   "dependencies": {
     "framer-motion": "^12.23.12",

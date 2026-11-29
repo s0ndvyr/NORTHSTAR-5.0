@@ -1,5 +1,6 @@
 import type { AcademicAssignment, AcademicCourse, AcademicEvent, AssignmentArtifact, AcademicResource, AcademicSnapshot, AssignmentStatus, PersonalAssignmentStatus, GradeItem, PracticeAttempt, PracticeQuestion, StudyCard, StudyRating, WritingDraft } from "./academic";
 import { OFFICIAL_ASSIGNMENT_FIELDS, isProviderOwnedStatus, isProviderRecordSource } from "./academic";
+import { isCanonicalProviderReference } from "./provider-model";
 import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources, demoStudyCards, demoTerm } from "./demo-data";
 
 export const ACADEMIC_STORAGE_KEY = "northstar-5-academic-demo-v1";
@@ -20,6 +21,19 @@ export type StudyCardInput = Pick<StudyCard, "courseId" | "prompt" | "answer">;
 export type WritingDraftInput = Pick<WritingDraft, "title" | "body"> & { id?: string; assignmentId?: string };
 export type AcademicEventInput = Pick<AcademicEvent, "title" | "kind" | "startsAt" | "endsAt" | "notes"> & { courseId?: string; assignmentId?: string };
 export type GradeItemInput = Pick<GradeItem, "courseId" | "title" | "score" | "pointsPossible" | "status"> & { assignmentId?: string; feedback?: string };
+
+/**
+ * Reference check used by validators: a local ID, or a canonical provider reference (5.0.1). The provider store may
+ * not hold that record now; the projection then shows the link as unavailable. Attachment ownership stays local-only.
+ */
+class ReferenceSet extends Set<string> {
+  constructor(ids: Iterable<string>, private readonly kind: "course" | "assignment") { super(ids); }
+  override has(id: string): boolean { return super.has(id) || isCanonicalProviderReference(id, this.kind); }
+}
+const hasCourse = (snapshot: AcademicSnapshot, id: string | undefined) => id !== undefined && (snapshot.courses.some(course => course.id === id) || isCanonicalProviderReference(id, "course"));
+const assignmentCourseMismatch = (snapshot: AcademicSnapshot, assignmentId: string, courseId: string | undefined) =>
+  !isCanonicalProviderReference(assignmentId, "assignment") && snapshot.assignments.find(item => item.id === assignmentId)?.courseId !== courseId;
+const hasAssignment = (snapshot: AcademicSnapshot, id: string | undefined) => id !== undefined && (snapshot.assignments.some(item => item.id === id) || isCanonicalProviderReference(id, "assignment"));
 
 function isValidAssignmentInput(input: AssignmentInput, courseIds: Set<string>): boolean {
   return courseIds.has(input.courseId)
@@ -214,19 +228,21 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
     if (courseIds.has(course.id)) return false;
     courseIds.add(course.id);
   }
+  const courseRefs = new ReferenceSet(courseIds, "course");
   const assignmentIds = new Set<string>();
   for (const assignment of value.assignments) {
-    if (!isValidAssignment(assignment, courseIds) || assignmentIds.has(assignment.id)) return false;
+    if (!isValidAssignment(assignment, courseRefs) || assignmentIds.has(assignment.id)) return false;
     assignmentIds.add(assignment.id);
   }
+  const assignmentRefs = new ReferenceSet(assignmentIds, "assignment");
   const resourceIds = new Set<string>();
   for (const resource of (value.resources ?? [])) {
-    if (!isValidResource(resource, courseIds) || resourceIds.has(resource.id)) return false;
+    if (!isValidResource(resource, courseRefs) || resourceIds.has(resource.id)) return false;
     resourceIds.add(resource.id);
   }
   const studyCardIds = new Set<string>();
   for (const card of (value.studyCards ?? [])) {
-    if (!isValidStudyCard(card, courseIds) || studyCardIds.has(card.id)) return false;
+    if (!isValidStudyCard(card, courseRefs) || studyCardIds.has(card.id)) return false;
     studyCardIds.add(card.id);
   }
   const practiceQuestionIds = new Set<string>();
@@ -235,8 +251,8 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
   for (const attempt of (value.practiceAttempts ?? [])) { if (!isValidPracticeAttempt(attempt, value.practiceQuestions ?? [], courseIds) || practiceAttemptIds.has(attempt.id)) return false; practiceAttemptIds.add(attempt.id); }
   const eventIds = new Set<string>();
   for (const event of (value.events ?? [])) {
-    if (!isValidEvent(event, courseIds, assignmentIds) || eventIds.has(event.id)) return false;
-    if (event.assignmentId) {
+    if (!isValidEvent(event, courseRefs, assignmentRefs) || eventIds.has(event.id)) return false;
+    if (event.assignmentId && !isCanonicalProviderReference(event.assignmentId, "assignment")) {
       const linkedAssignment = value.assignments.find((entry: unknown) => isRecord(entry) && entry.id === event.assignmentId);
       if (!isRecord(linkedAssignment) || linkedAssignment.courseId !== event.courseId) return false;
     }
@@ -244,7 +260,7 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
   }
   const gradeItemIds = new Set<string>();
   for (const item of (value.gradeItems ?? [])) {
-    if (!isValidGradeItem(item, courseIds, assignmentIds) || gradeItemIds.has(item.id)) return false;
+    if (!isValidGradeItem(item, courseRefs, assignmentRefs) || gradeItemIds.has(item.id)) return false;
     const linkedAssignment = item.assignmentId ? value.assignments.find((entry: unknown) => isRecord(entry) && entry.id === item.assignmentId) : undefined;
     if (linkedAssignment && isRecord(linkedAssignment) && linkedAssignment.courseId !== item.courseId) return false;
     gradeItemIds.add(item.id);
@@ -256,7 +272,7 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
   }
   const draftIds = new Set<string>();
   for (const draft of (value.writingDrafts ?? [])) {
-    if (!isValidWritingDraft(draft, assignmentIds) || draftIds.has(draft.id)) return false;
+    if (!isValidWritingDraft(draft, assignmentRefs) || draftIds.has(draft.id)) return false;
     draftIds.add(draft.id);
   }
   return true;
@@ -607,7 +623,7 @@ export function updateCourse(snapshot: AcademicSnapshot, id: string, input: Cour
 }
 
 export function createAssignment(snapshot: AcademicSnapshot, input: AssignmentInput): AcademicSnapshot {
-  if (!isValidAssignmentInput(input, new Set(snapshot.courses.map(course => course.id)))) return snapshot;
+  if (!isValidAssignmentInput(input, new ReferenceSet(snapshot.courses.map(course => course.id), "course"))) return snapshot;
   const now = new Date().toISOString();
   const assignment: AcademicAssignment = {
     ...input,
@@ -635,7 +651,7 @@ export function updateAssignment(snapshot: AcademicSnapshot, id: string, patch: 
     pointsPossible: next.pointsPossible, priority: next.priority, estimatedMinutes: next.estimatedMinutes,
     personalNotes: next.personalNotes,
   };
-  if (!VALID_STATUSES.includes(next.status) || !isValidAssignmentInput(input, new Set(snapshot.courses.map(course => course.id)))) return snapshot;
+  if (!VALID_STATUSES.includes(next.status) || !isValidAssignmentInput(input, new ReferenceSet(snapshot.courses.map(course => course.id), "course"))) return snapshot;
   const assignments = snapshot.assignments.map(assignment => assignment.id === id ? next : assignment);
   if (next.courseId === current.courseId) return revise(snapshot, assignments);
   // Moving an assignment to another course must keep linked records valid: events and grade items that
@@ -677,7 +693,7 @@ export function resetAcademicSnapshot(): AcademicSnapshot | null {
 }
 
 export function createResource(snapshot: AcademicSnapshot, input: ResourceInput): AcademicSnapshot {
-  if (!snapshot.courses.some(course => course.id === input.courseId) || !input.title.trim()) return snapshot;
+  if (!hasCourse(snapshot, input.courseId) || !input.title.trim()) return snapshot;
   if (input.url) { try { if (new URL(input.url).protocol !== "https:") return snapshot; } catch { return snapshot; } }
   const now = new Date().toISOString();
   const resource: AcademicResource = {
@@ -694,7 +710,7 @@ export function updateResource(snapshot: AcademicSnapshot, id: string, patch: Pa
   const current = resources.find(resource => resource.id === id);
   if (!current) return snapshot;
   const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
-  if (!next.title || !snapshot.courses.some(course => course.id === next.courseId)) return snapshot;
+  if (!next.title || !hasCourse(snapshot, next.courseId)) return snapshot;
   if (next.url) { try { if (new URL(next.url).protocol !== "https:") return snapshot; } catch { return snapshot; } }
   return { ...snapshot, revision: snapshot.revision + 1, resources: resources.map(resource => resource.id === id ? next : resource) };
 }
@@ -706,7 +722,7 @@ export function deleteResource(snapshot: AcademicSnapshot, id: string): Academic
 }
 
 export function createStudyCard(snapshot: AcademicSnapshot, input: StudyCardInput): AcademicSnapshot {
-  if (!snapshot.courses.some(course => course.id === input.courseId) || !input.prompt.trim() || !input.answer.trim()) return snapshot;
+  if (!hasCourse(snapshot, input.courseId) || !input.prompt.trim() || !input.answer.trim()) return snapshot;
   const now = new Date().toISOString();
   const card: StudyCard = { ...input, id: "study-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2)), prompt: input.prompt.trim(), answer: input.answer.trim(), nextReviewAt: now, intervalDays: 0, easeFactor: 2.5, repetitions: 0, createdAt: now, updatedAt: now, source: "northstar" };
   return { ...snapshot, revision: snapshot.revision + 1, studyCards: [...(snapshot.studyCards ?? []), card] };
@@ -717,7 +733,7 @@ export function updateStudyCard(snapshot: AcademicSnapshot, id: string, patch: P
   const current = cards.find(card => card.id === id);
   if (!current) return snapshot;
   const next = { ...current, ...patch, prompt: (patch.prompt ?? current.prompt).trim(), answer: (patch.answer ?? current.answer).trim(), updatedAt: new Date().toISOString() };
-  if (!next.prompt || !next.answer || !snapshot.courses.some(course => course.id === next.courseId)) return snapshot;
+  if (!next.prompt || !next.answer || !hasCourse(snapshot, next.courseId)) return snapshot;
   return { ...snapshot, revision: snapshot.revision + 1, studyCards: cards.map(card => card.id === id ? next : card) };
 }
 
@@ -749,7 +765,7 @@ export function rateStudyCard(snapshot: AcademicSnapshot, id: string, rating: St
 export function saveWritingDraft(snapshot: AcademicSnapshot, input: WritingDraftInput): AcademicSnapshot {
   const title = input.title.trim();
   if (!title || !input.body.trim()) return snapshot;
-  if (input.assignmentId && !snapshot.assignments.some(item => item.id === input.assignmentId)) return snapshot;
+  if (input.assignmentId && !hasAssignment(snapshot, input.assignmentId)) return snapshot;
   const drafts = snapshot.writingDrafts ?? [];
   const existing = input.id ? drafts.find(draft => draft.id === input.id) : undefined;
   const id = input.id?.trim() || `draft-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
@@ -807,8 +823,8 @@ export function parseAcademicBackup(raw: string): AcademicSnapshot | null {
 export function createAcademicEvent(snapshot: AcademicSnapshot, input: AcademicEventInput): AcademicSnapshot {
   if (!input.title.trim() || !Number.isFinite(Date.parse(input.startsAt)) || !Number.isFinite(Date.parse(input.endsAt))
     || Date.parse(input.endsAt) <= Date.parse(input.startsAt)
-    || (input.courseId && !snapshot.courses.some(course => course.id === input.courseId))
-    || (input.assignmentId && snapshot.assignments.find(item => item.id === input.assignmentId)?.courseId !== input.courseId)) return snapshot;
+    || (input.courseId && !hasCourse(snapshot, input.courseId))
+    || (input.assignmentId && assignmentCourseMismatch(snapshot, input.assignmentId, input.courseId))) return snapshot;
   const now = new Date().toISOString();
   const event: AcademicEvent = {
     ...input, id: "event-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)),
@@ -824,8 +840,8 @@ export function updateAcademicEvent(snapshot: AcademicSnapshot, id: string, patc
   const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), notes: (patch.notes ?? current.notes).trim(), updatedAt: new Date().toISOString() };
   if (!next.title || !Number.isFinite(Date.parse(next.startsAt)) || !Number.isFinite(Date.parse(next.endsAt))
     || Date.parse(next.endsAt) <= Date.parse(next.startsAt)
-    || (next.courseId && !snapshot.courses.some(course => course.id === next.courseId))
-    || (next.assignmentId && snapshot.assignments.find(item => item.id === next.assignmentId)?.courseId !== next.courseId)) return snapshot;
+    || (next.courseId && !hasCourse(snapshot, next.courseId))
+    || (next.assignmentId && assignmentCourseMismatch(snapshot, next.assignmentId, next.courseId))) return snapshot;
   return { ...snapshot, revision: snapshot.revision + 1, events: events.map(event => event.id === id ? next : event) };
 }
 
@@ -836,9 +852,9 @@ export function deleteAcademicEvent(snapshot: AcademicSnapshot, id: string): Aca
 }
 
 export function createGradeItem(snapshot: AcademicSnapshot, input: GradeItemInput): AcademicSnapshot {
-  if (!snapshot.courses.some(course => course.id === input.courseId) || !input.title.trim()
+  if (!hasCourse(snapshot, input.courseId) || !input.title.trim()
     || !Number.isFinite(input.pointsPossible) || input.pointsPossible <= 0
-    || (input.assignmentId && snapshot.assignments.find(item => item.id === input.assignmentId)?.courseId !== input.courseId)
+    || (input.assignmentId && assignmentCourseMismatch(snapshot, input.assignmentId, input.courseId))
     || (input.status === "graded" ? typeof input.score !== "number" || !Number.isFinite(input.score) || input.score < 0 : input.score !== null)) return snapshot;
   const now = new Date().toISOString();
   const item: GradeItem = {
@@ -853,9 +869,9 @@ export function updateGradeItem(snapshot: AcademicSnapshot, id: string, input: G
   const items = snapshot.gradeItems ?? [];
   const current = items.find(item => item.id === id);
   if (!current || current.source !== "northstar") return snapshot;
-  if (!snapshot.courses.some(course => course.id === input.courseId) || !input.title.trim()
+  if (!hasCourse(snapshot, input.courseId) || !input.title.trim()
     || !Number.isFinite(input.pointsPossible) || input.pointsPossible <= 0
-    || (input.assignmentId && snapshot.assignments.find(item => item.id === input.assignmentId)?.courseId !== input.courseId)
+    || (input.assignmentId && assignmentCourseMismatch(snapshot, input.assignmentId, input.courseId))
     || (input.status === "graded" ? typeof input.score !== "number" || !Number.isFinite(input.score) || input.score < 0 : input.score !== null)) return snapshot;
   const now = new Date().toISOString();
   const next: GradeItem = { ...input, id, title: input.title.trim(), feedback: input.feedback?.trim(), gradedAt: input.status === "graded" ? current.gradedAt ?? now : undefined, source: "northstar", updatedAt: now };
