@@ -1,4 +1,4 @@
-import { isAssignmentClosed, type AcademicSnapshot } from "./academic";
+import { isAssignmentClosed, isPastDue, type AcademicSnapshot } from "./academic";
 
 export type AssistanceAction = "study-plan" | "priority-review" | "course-summary";
 
@@ -32,7 +32,7 @@ export function summarizeAcademicContext(snapshot: AcademicSnapshot, now = new D
     courses: snapshot.courses.length,
     assignments: snapshot.assignments.length,
     openAssignments: open.length,
-    overdueAssignments: open.filter(item => item.status === "missing" || Date.parse(item.dueAt) < now.getTime()).length,
+    overdueAssignments: open.filter(item => item.status === "missing" || isPastDue(item, now.getTime())).length,
     resources: (snapshot.resources ?? []).length,
     studyCards: (snapshot.studyCards ?? []).length,
   };

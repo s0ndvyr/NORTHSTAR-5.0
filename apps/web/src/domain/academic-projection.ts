@@ -1,0 +1,231 @@
+import type { AcademicAssignment, AcademicCourse, AcademicEvent, AcademicResource, AcademicSnapshot, AcademicTerm, AssignmentStatus, GradeItem } from "./academic";
+import { CONTENT_COVERAGE, coverageForItemType, type CoverageRow } from "./content-coverage";
+import type { ProviderLifecycle, RecordOf } from "./provider-model";
+import {
+  latestSuccessfulSync, recordFreshness, recordsOfType,
+  type ConflictRecord, type Freshness, type OverlayReconciliation, type PersonalOverlay, type ProviderState, type SyncCheckpoint,
+} from "./provider-store";
+
+/**
+ * Unified workspace projection (NS-CAI-001, NS-CAI-010, CAI-DEC-01). Every workspace reads ONE view built from the
+ * canonical sources: the v1 local workspace snapshot (NORTHSTAR and demo records) and the 5.0.1 provider store
+ * (official Canvas records + NORTHSTAR personal overlays). The view is rebuildable and never persisted: writes go to the
+ * owning store (v1 repository for local records, overlay service for provider records).
+ *
+ * Projection rules (status-1 etc. are the rule names in the field authority matrix):
+ * - status-1: a provider assignment shows Canvas "Graded"/"Submitted" only when the provider-owned submission state says
+ *   so; otherwise it shows the personal planning status. A local action can never produce Submitted/Graded.
+ * - Official due dates come only from the assignment record; calendar deadlines are projected from it, not duplicated.
+ * - Tombstoned provider records leave the working lists; unavailable ones stay visible and are labelled.
+ */
+export const PROJECTION_RULE_VERSION = "projection-1";
+const COLOURS = ["blue", "violet", "teal", "amber", "rose", "slate"];
+
+export interface ProviderEntityInfo {
+  entityType: "course" | "assignment" | "calendar-event" | "grade" | "resource";
+  recordId: string;
+  lifecycle: ProviderLifecycle;
+  freshness: Freshness;
+  observedAt: string;
+  sourceUrl: string | null;
+}
+
+export interface AssignmentProviderDetail {
+  record: RecordOf<"assignment">;
+  submission: RecordOf<"submission-state"> | null;
+  group: RecordOf<"assignment-group"> | null;
+  overlay: PersonalOverlay | null;
+  /** Module items in this course that point at this assignment (materials context). */
+  moduleContext: Array<{ module: string; item: string }>;
+  history: ProviderState["history"];
+}
+
+export interface CourseProviderDetail {
+  record: RecordOf<"course">;
+  term: RecordOf<"term"> | null;
+  enrollment: RecordOf<"enrollment"> | null;
+  overlay: PersonalOverlay | null;
+  groups: Array<RecordOf<"assignment-group">>;
+  modules: Array<{ module: RecordOf<"module">; items: Array<{ item: RecordOf<"module-item">; coverage: CoverageRow }> }>;
+  pages: Array<RecordOf<"page">>;
+  files: Array<RecordOf<"file">>;
+  scopes: Record<string, SyncCheckpoint | undefined>;
+}
+
+export interface ProviderViewIndex {
+  connected: boolean;
+  mode: "canvas" | "simulated" | null;
+  lastSuccessfulSync: string | null;
+  entities: Map<string, ProviderEntityInfo>;
+  assignments: Map<string, AssignmentProviderDetail>;
+  courses: Map<string, CourseProviderDetail>;
+  openConflicts: ConflictRecord[];
+  pendingReconciliation: number;
+  /** Overlays whose provider record no longer exists in the store (preserved personal data). */
+  orphanedOverlays: PersonalOverlay[];
+}
+
+export interface WorkspaceProjection { view: AcademicSnapshot; index: ProviderViewIndex }
+
+function colourFor(id: string): string {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return COLOURS[hash % COLOURS.length];
+}
+
+export function providerAssignmentStatus(submission: RecordOf<"submission-state"> | null, overlay: PersonalOverlay | null): AssignmentStatus {
+  const state = submission?.lifecycle === "active" ? submission.fields.workflowState : null;
+  if (state === "graded" && submission?.fields.excused !== true) return "graded";
+  if (state === "submitted" || state === "pending_review" || (state === "graded" && submission?.fields.excused === true)) return "submitted";
+  return overlay?.fields.personalStatus ?? "not_started";
+}
+
+export function reconciliationLabel(state: OverlayReconciliation): string {
+  switch (state) {
+    case "saved-locally": return "Saved on this device";
+    case "pending-reconciliation": return "Saved on this device · pending check against Canvas";
+    case "reconciled": return "Saved on this device · checked against current Canvas data";
+    case "needs-review": return "Needs your review";
+  }
+}
+
+export function projectWorkspace(local: AcademicSnapshot, provider: ProviderState, now: number = Date.now()): WorkspaceProjection {
+  const connected = provider.connection?.state === "connected";
+  const index: ProviderViewIndex = {
+    connected, mode: provider.connection?.mode ?? null, lastSuccessfulSync: latestSuccessfulSync(provider),
+    entities: new Map(), assignments: new Map(), courses: new Map(),
+    openConflicts: provider.conflicts.filter(conflict => conflict.state !== "resolved"),
+    pendingReconciliation: Object.values(provider.overlays).filter(overlay => overlay.reconciliation === "pending-reconciliation").length,
+    orphanedOverlays: Object.values(provider.overlays).filter(overlay => !provider.records[overlay.entityId]),
+  };
+  const visible = (lifecycle: ProviderLifecycle) => lifecycle !== "tombstoned";
+  const info = (entityType: ProviderEntityInfo["entityType"], record: { id: string; lifecycle: ProviderLifecycle; observedAt: string; externalRef: { sourceUrl: string | null } }, viewId = record.id) => {
+    const full = provider.records[record.id];
+    index.entities.set(viewId, { entityType, recordId: record.id, lifecycle: record.lifecycle, freshness: full ? recordFreshness(provider, full, now) : "unknown", observedAt: record.observedAt, sourceUrl: record.externalRef.sourceUrl });
+  };
+
+  const terms = new Map(recordsOfType(provider, "term").map(term => [term.externalRef.externalId, term]));
+  const coursesByExternal = new Map<string, RecordOf<"course">>();
+  const courses: AcademicCourse[] = [];
+  const enrollments = recordsOfType(provider, "enrollment");
+  const groups = recordsOfType(provider, "assignment-group");
+  const modules = recordsOfType(provider, "module");
+  const items = recordsOfType(provider, "module-item");
+  const pages = recordsOfType(provider, "page");
+  const files = recordsOfType(provider, "file");
+  for (const course of recordsOfType(provider, "course").filter(record => visible(record.lifecycle))) {
+    coursesByExternal.set(course.externalRef.externalId, course);
+    const overlay = provider.overlays[course.id] ?? null;
+    const external = course.externalRef.externalId;
+    courses.push({
+      id: course.id, code: course.fields.courseCode, name: course.fields.name,
+      instructor: course.fields.instructors === null ? "Instructor not shared" : course.fields.instructors.join(", ") || "No instructor listed",
+      termId: course.fields.termId ? "provider-term-" + course.fields.termId : local.term.id, color: overlay?.fields.color ?? colourFor(course.id), progress: 0,
+      source: "canvas", updatedAt: course.updatedAt,
+    });
+    info("course", course);
+    const scopeKeys = ["assignments", "submissions", "assignment-groups", "modules", "pages", "files"].map(resource => resource + "/course:" + external);
+    index.courses.set(course.id, {
+      record: course, term: course.fields.termId ? terms.get(course.fields.termId) ?? null : null,
+      enrollment: enrollments.find(item => item.fields.courseId === external && item.lifecycle !== "tombstoned") ?? null, overlay,
+      groups: groups.filter(group => group.fields.courseId === external && visible(group.lifecycle)).sort((a, b) => (a.fields.position ?? 0) - (b.fields.position ?? 0)),
+      modules: modules.filter(module => module.fields.courseId === external && visible(module.lifecycle)).sort((a, b) => (a.fields.position ?? 0) - (b.fields.position ?? 0)).map(module => ({
+        module,
+        items: items.filter(item => item.fields.moduleId === module.externalRef.externalId && item.fields.courseId === external && visible(item.lifecycle))
+          .sort((a, b) => (a.fields.position ?? 0) - (b.fields.position ?? 0)).map(item => ({ item, coverage: coverageForItemType(item.fields.itemType) })),
+      })),
+      pages: pages.filter(page => page.fields.courseId === external && visible(page.lifecycle)).sort((a, b) => a.fields.title.localeCompare(b.fields.title)),
+      files: files.filter(file => file.fields.courseId === external && visible(file.lifecycle)).sort((a, b) => a.fields.displayName.localeCompare(b.fields.displayName)),
+      scopes: Object.fromEntries(scopeKeys.map(key => [key.split("/")[0], provider.checkpoints[key]])),
+    });
+  }
+  const courseIdFor = (external: string | null) => (external ? coursesByExternal.get(external)?.id : undefined);
+
+  const submissions = new Map(recordsOfType(provider, "submission-state").filter(item => visible(item.lifecycle)).map(item => [item.fields.courseId + "/" + item.fields.assignmentId, item]));
+  const assignments: AcademicAssignment[] = [];
+  const gradeItems: GradeItem[] = [];
+  const assignmentIdByExternal = new Map<string, string>();
+  for (const record of recordsOfType(provider, "assignment").filter(item => visible(item.lifecycle))) {
+    const courseId = courseIdFor(record.fields.courseId);
+    if (!courseId) continue; // the course itself is tombstoned: its coursework is history only
+    assignmentIdByExternal.set(record.externalRef.externalId, record.id);
+    const overlay = provider.overlays[record.id] ?? null;
+    const submission = submissions.get(record.fields.courseId + "/" + record.externalRef.externalId) ?? null;
+    assignments.push({
+      id: record.id, courseId, title: record.fields.title, description: record.fields.descriptionText, dueAt: record.fields.dueAt, pointsPossible: record.fields.pointsPossible,
+      status: providerAssignmentStatus(submission, overlay), priority: overlay?.fields.priority ?? "normal", estimatedMinutes: overlay?.fields.estimatedMinutes ?? 0,
+      personalNotes: overlay?.fields.personalNotes ?? "", source: "canvas", updatedAt: record.updatedAt,
+    });
+    info("assignment", record);
+    const courseRecord = coursesByExternal.get(record.fields.courseId)!;
+    index.assignments.set(record.id, {
+      record, submission, overlay, group: groups.find(group => group.externalRef.externalId === record.fields.assignmentGroupId && group.fields.courseId === record.fields.courseId) ?? null,
+      moduleContext: index.courses.get(courseRecord.id)!.modules.flatMap(entry => entry.items.filter(item => item.item.fields.itemType === "Assignment" && item.item.fields.contentExternalId === record.externalRef.externalId).map(item => ({ module: entry.module.fields.name, item: item.item.fields.title }))),
+      history: provider.history.filter(entry => entry.entityId === record.id || (submission && entry.entityId === submission.id)),
+    });
+    if (submission && submission.lifecycle === "active") {
+      const fields = submission.fields;
+      const status: GradeItem["status"] | null = fields.excused ? "excused" : fields.workflowState === "graded" && fields.score !== null ? "graded" : fields.missing ? "missing" : fields.workflowState === "submitted" || fields.workflowState === "pending_review" || fields.workflowState === "graded" ? "pending" : null;
+      if (status && record.fields.pointsPossible !== null && record.fields.pointsPossible > 0) {
+        const id = "grd-" + submission.id;
+        gradeItems.push({
+          id, courseId, assignmentId: record.id, title: record.fields.title, score: status === "graded" ? fields.score : null, pointsPossible: record.fields.pointsPossible, status,
+          feedback: fields.comments.length ? fields.comments[fields.comments.length - 1].text : undefined, gradedAt: fields.gradedAt ?? undefined, source: "canvas", updatedAt: submission.updatedAt,
+        });
+        info("grade", submission, id);
+      }
+    }
+  }
+
+  const events: AcademicEvent[] = [];
+  for (const record of recordsOfType(provider, "calendar-event").filter(item => item.lifecycle === "active")) {
+    const courseId = courseIdFor(record.fields.courseId);
+    events.push({
+      id: record.id, title: record.fields.title, kind: "institution", startsAt: record.fields.startAt, endsAt: record.fields.endAt ?? record.fields.startAt,
+      courseId, notes: [record.fields.locationName, record.fields.descriptionText].filter(Boolean).join(" · "), source: "canvas", updatedAt: record.updatedAt,
+    });
+    info("calendar-event", record);
+  }
+
+  const resources: AcademicResource[] = [];
+  for (const page of pages.filter(item => visible(item.lifecycle))) {
+    const courseId = courseIdFor(page.fields.courseId);
+    if (!courseId) continue;
+    resources.push({ id: page.id, courseId, title: page.fields.title, kind: "page", description: page.fields.lockedForUser ? "Canvas page · locked in Canvas" : "Canvas page", url: page.fields.htmlUrl ?? "", content: page.fields.bodyText ?? "", createdAt: page.createdAt, updatedAt: page.updatedAt, source: "canvas" });
+    info("resource", page);
+  }
+  for (const file of files.filter(item => visible(item.lifecycle))) {
+    const courseId = courseIdFor(file.fields.courseId);
+    if (!courseId) continue;
+    const size = file.fields.sizeBytes === null ? "size unknown" : file.fields.sizeBytes >= 1_048_576 ? (file.fields.sizeBytes / 1_048_576).toFixed(1) + " MB" : Math.max(1, Math.round(file.fields.sizeBytes / 1024)) + " KB";
+    resources.push({ id: file.id, courseId, title: file.fields.displayName, kind: "file", description: "Canvas file · " + (file.fields.contentType ?? "unknown type") + " · " + size, url: file.fields.htmlUrl ?? "", content: "", createdAt: file.createdAt, updatedAt: file.updatedAt, source: "canvas" });
+    info("resource", file);
+  }
+  for (const item of items.filter(entry => visible(entry.lifecycle) && entry.fields.itemType === "ExternalUrl" && entry.fields.externalUrl)) {
+    const courseId = courseIdFor(item.fields.courseId);
+    if (!courseId) continue;
+    resources.push({ id: item.id, courseId, title: item.fields.title, kind: "link", description: "External link from a Canvas module", url: item.fields.externalUrl!, content: "", createdAt: item.createdAt, updatedAt: item.updatedAt, source: "canvas" });
+    info("resource", item);
+  }
+
+  // The workspace term follows the connected institution when one of its terms is current.
+  const currentTerm = [...terms.values()].find(term => term.lifecycle !== "tombstoned" && term.fields.startAt && term.fields.endAt && Date.parse(term.fields.startAt) <= now && now <= Date.parse(term.fields.endAt));
+  const term: AcademicTerm = connected && currentTerm ? { id: "provider-term-" + currentTerm.externalRef.externalId, name: currentTerm.fields.name, startsAt: currentTerm.fields.startAt!, endsAt: currentTerm.fields.endAt! } : local.term;
+
+  const view: AcademicSnapshot = {
+    ...local,
+    term,
+    courses: [...local.courses, ...courses],
+    assignments: [...local.assignments, ...assignments],
+    events: [...(local.events ?? []), ...events],
+    gradeItems: [...(local.gradeItems ?? []), ...gradeItems],
+    resources: [...(local.resources ?? []), ...resources],
+  };
+  return { view, index };
+}
+
+export function isProviderEntity(index: ProviderViewIndex, id: string): boolean {
+  return index.entities.has(id);
+}
+
+export { CONTENT_COVERAGE };

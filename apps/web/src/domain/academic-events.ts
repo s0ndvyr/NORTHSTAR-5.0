@@ -86,15 +86,15 @@ export function parseAcademicEvent(value: unknown): AcademicChangeEvent | null {
 
 export type EventDecision = "apply" | "duplicate" | "stale";
 
-export interface AcademicEventConsumer {
+export interface AcademicEventConsumer<E extends { eventId: string; entityRevision: number } = AcademicChangeEvent> {
   /** Decides what to do with a validated event; "apply" is returned at most once per event and per newer revision. */
-  accept(event: AcademicChangeEvent): EventDecision;
+  accept(event: E): EventDecision;
   /** Records a revision this consumer already has (its own save, or a reload), so older events are stale. */
   observe(revision: number): void;
 }
 
 /** Deduplicates by eventId (bounded memory) and rejects events that cannot advance the known revision. */
-export function createAcademicEventConsumer(initialRevision: number, memory = 200): AcademicEventConsumer {
+export function createAcademicEventConsumer<E extends { eventId: string; entityRevision: number } = AcademicChangeEvent>(initialRevision: number, memory = 200): AcademicEventConsumer<E> {
   let known = initialRevision;
   const seen: string[] = [];
   const seenSet = new Set<string>();

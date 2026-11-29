@@ -22,7 +22,7 @@ describe("D-3 field authority", () => {
   it("demo records stay editable, official fields included", () => {
     const snapshot = initialSnapshot();
     const demo = snapshot.assignments.find(item => item.source === "demo" && item.status === "not_started")!;
-    const next = updateAssignment(snapshot, demo.id, { title: "Renamed demo", pointsPossible: demo.pointsPossible + 1 });
+    const next = updateAssignment(snapshot, demo.id, { title: "Renamed demo", pointsPossible: (demo.pointsPossible ?? 0) + 1 });
     expect(next).not.toBe(snapshot);
     expect(next.assignments.find(item => item.id === demo.id)!.title).toBe("Renamed demo");
   });
@@ -31,7 +31,7 @@ describe("D-3 field authority", () => {
     const { snapshot, id, provider } = withProviderAssignment();
     const changes: Record<(typeof OFFICIAL_ASSIGNMENT_FIELDS)[number], unknown> = {
       title: "Changed", courseId: snapshot.courses.find(course => course.id !== provider.courseId)!.id, description: "Changed",
-      dueAt: "2027-01-01T17:00:00.000Z", pointsPossible: provider.pointsPossible + 10,
+      dueAt: "2027-01-01T17:00:00.000Z", pointsPossible: (provider.pointsPossible ?? 0) + 10,
     };
     for (const field of OFFICIAL_ASSIGNMENT_FIELDS) expect(updateAssignment(snapshot, id, { [field]: changes[field] })).toBe(snapshot);
   });

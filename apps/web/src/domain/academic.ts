@@ -29,6 +29,21 @@ export function isProviderRecordSource(source: string | undefined): boolean {
 
 export type AssignmentPriority = "low" | "normal" | "high" | "urgent";
 
+/**
+ * Origin of a record in the unified workspace view. "canvas" records exist only in the in-memory projection
+ * (academic-projection.ts) built from the 5.0.1 provider store; the v1 snapshot validator accepts only "demo" and
+ * "northstar", so a provider record can never be written into the v1 snapshot (O-2: no v1 schema change in 5.0.1).
+ */
+export type RecordSource = "demo" | "northstar" | "canvas";
+
+/** Official due time in ms; an assignment without an official due date sorts last (never treated as overdue). */
+export function dueTime(assignment: { dueAt: string | null }): number {
+  return assignment.dueAt ? Date.parse(assignment.dueAt) : Number.POSITIVE_INFINITY;
+}
+export function isPastDue(assignment: { dueAt: string | null }, now: number = Date.now()): boolean {
+  return assignment.dueAt !== null && Date.parse(assignment.dueAt) < now;
+}
+
 export interface AcademicCourse {
   id: string;
   code: string;
@@ -38,7 +53,7 @@ export interface AcademicCourse {
   color: string;
   progress: number;
   /** Origin of this course record; absent only in early version-1 browser snapshots. */
-  source?: "demo" | "northstar";
+  source?: RecordSource;
   updatedAt?: string;
 }
 
@@ -47,13 +62,15 @@ export interface AcademicAssignment {
   courseId: string;
   title: string;
   description: string;
-  dueAt: string;
-  pointsPossible: number;
+  /** null only for provider assignments without an official due date (v1 records always have one). */
+  dueAt: string | null;
+  /** null only for provider assignments without official points (v1 records always have a number). */
+  pointsPossible: number | null;
   status: AssignmentStatus;
   priority: AssignmentPriority;
   estimatedMinutes: number;
   personalNotes: string;
-  source: "demo" | "northstar";
+  source: RecordSource;
   updatedAt: string;
 }
 
@@ -64,7 +81,8 @@ export interface AcademicTerm {
   endsAt: string;
 }
 
-export type AcademicResourceKind = "note" | "link" | "reference";
+/** "page" and "file" are provider content (5.0.1 projection only); v1 records use note/link/reference. */
+export type AcademicResourceKind = "note" | "link" | "reference" | "page" | "file";
 
 export interface AcademicResource {
   id: string;
@@ -76,7 +94,7 @@ export interface AcademicResource {
   content: string;
   createdAt: string;
   updatedAt: string;
-  source: "demo" | "northstar";
+  source: RecordSource;
 }
 
 export interface StudyCard {
@@ -105,7 +123,8 @@ export interface WritingDraft {
   source: "northstar";
 }
 
-export type AcademicEventKind = "class" | "study" | "reminder" | "personal";
+/** "institution" marks an official provider calendar event (5.0.1 projection only). */
+export type AcademicEventKind = "class" | "study" | "reminder" | "personal" | "institution";
 
 export interface AcademicEvent {
   id: string;
@@ -116,7 +135,7 @@ export interface AcademicEvent {
   courseId?: string;
   assignmentId?: string;
   notes: string;
-  source: "demo" | "northstar";
+  source: RecordSource;
   updatedAt: string;
 }
 
@@ -142,7 +161,7 @@ export interface GradeItem {
   status: GradeItemStatus;
   feedback?: string;
   gradedAt?: string;
-  source: "demo" | "northstar";
+  source: RecordSource;
   updatedAt: string;
 }
 
