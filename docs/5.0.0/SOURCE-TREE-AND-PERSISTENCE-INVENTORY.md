@@ -400,3 +400,15 @@ These are inputs to the legacy import and retirement decision owned by 5.0.6 (NS
 - **Item 3 (native iOS):** inventoried from source. Building against an Xcode project is impossible because the repository has none; on-device behaviour belongs to the D-6 checklists (5.0.6).
 - **Item 4 (deployed Worker/Pages state):** not browser persistence. Live environment access is not authorized; it belongs to D-4 (5.0.6).
 - **Item 5 (Safari quota, IndexedDB aborts on device, eviction):** deferred to 5.0.6 by D-6. The IndexedDB interruption and quota paths are covered by `tests/document-storage.test.mjs`.
+
+## 11. Phase 5.0.1 additive persistence — provider store, BFF session and provider events (2026-11-29)
+
+Phase 5.0.1 adds persistence; it does not change or migrate any 5.0.0 key (owner decision O-2 keeps the v1 → v2 migration in 5.0.2). `npm run check:architecture` enforces this table for `apps/web/src/domain/provider-persistence.ts` exactly as for the 5.0.0 owners.
+
+| Store / key | Readers | Writers | Deleters | Data class / retention |
+|---|---|---|---|---|
+| IndexedDB `northstar-5-provider-v1`, v1, stores `meta` (one value, key `state`) and `records` (keyPath `id`), opened and upgraded by `openProviderDatabase` | `transact` (read-only for `load`; inside every read-write transaction for the revision compare-and-swap) | `transact` (one read-write transaction over both stores per update: changed records, removed records, meta) | `transact` (records removed from the state); `deleteProviderDatabase` (only after the user confirms "Remove Canvas data from this device") | Classes A/B (overlays, conflicts, queued operations: never evicted), C (official provider snapshot: page bodies, staged pages and old history are evicted first under quota pressure by `evictRebuildableCache`), E (run history: bounded at 30 runs, 400 history entries). Plaintext at rest, like the 5.0.0 stores; no tokens or credentials are ever stored here |
+| BroadcastChannel `northstar-provider-events-v1` | `useProviderStore` listener | `useProviderStore` (after each committed update) | — | Not persistent (in-memory messages; consumers re-read IndexedDB) |
+| HTTP cookie `northstar_bff_session` (HttpOnly, SameSite=Lax, Path=/api/northstar, Secure on https) | BFF only (`apps/web/server/bff/handler.ts`); browser code cannot read it and never touches `document.cookie` | BFF on OAuth start/callback | BFF on disconnect (Max-Age=0); server-side expiry after 30 days | Opaque session identifier only. The provider tokens it refers to are sealed (AES-256-GCM) in the BFF's server-side session store, never sent to the browser |
+
+The service worker never caches `/api/` responses (it returns early for that path), so no provider response reaches Cache Storage.

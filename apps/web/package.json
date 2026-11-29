@@ -1,16 +1,16 @@
 {
   "name": "@northstar/web",
   "private": true,
-  "version": "5.0.0",
+  "version": "5.0.1",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b tsconfig.json tsconfig.server.json && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b --pretty",
+    "typecheck": "tsc -b --pretty tsconfig.json tsconfig.server.json",
     "test": "vitest run",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:architecture": "node scripts/check-architecture.mjs"

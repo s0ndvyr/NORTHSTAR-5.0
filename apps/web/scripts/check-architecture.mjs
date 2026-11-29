@@ -41,6 +41,7 @@ const PERSISTENCE_OWNERS = new Map([
   ["src/domain/academic-repository.ts", /localStorage/],
   ["src/domain/assignment-artifact-storage.ts", /indexedDB/],
   ["src/domain/artifact-audit.ts", /localStorage/], // read-only: conflict and recovery text for protection checks
+  ["src/domain/provider-persistence.ts", /indexedDB/], // 5.0.1 provider store (inventory section 11)
   ["src/App.tsx", /localStorage/], // theme preference only (northstar-theme)
 ]);
 const PERSISTENCE_API = /\b(localStorage|sessionStorage|indexedDB|caches\.(open|keys|match|delete)|document\.cookie)\b/;
@@ -65,10 +66,10 @@ for (const name of persistentNames) if (!inventory.includes("`" + name + "`")) f
 
 // NS-DATA-006: every function in a persistence-owner domain module that touches storage is listed in the inventory's
 // call-site lifecycle table, so the documented lifecycle cannot silently drift from the code.
-for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment-artifact-storage.ts", "src/domain/artifact-audit.ts"]) {
+for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment-artifact-storage.ts", "src/domain/artifact-audit.ts", "src/domain/provider-persistence.ts"]) {
   const text = code(join(APP, owner));
   const starts = [...text.matchAll(/(?:export\s+)?(?:async\s+)?function\s+(\w+)/g)].map(match => ({ index: match.index, name: match[1] }));
-  for (const call of text.matchAll(/localStorage\.(?:getItem|setItem|removeItem)|indexedDB\.open|\.objectStore\(STORE_NAME\)\.(?:put|get|delete|openCursor)|objectStore\(STORE_NAME\)/g)) {
+  for (const call of text.matchAll(/localStorage\.(?:getItem|setItem|removeItem)|indexedDB\.(?:open|deleteDatabase)|\.objectStore\((?:STORE_NAME|META_STORE|RECORD_STORE)\)\.(?:put|get|delete|openCursor)|objectStore\((?:STORE_NAME|META_STORE|RECORD_STORE)\)/g)) {
     const enclosing = starts.filter(start => start.index < call.index).pop();
     if (enclosing && !inventory.includes("`" + enclosing.name + "`")) fail("NS-DATA-006 storage call site missing from the inventory lifecycle table", join(APP, owner), enclosing.name);
   }
@@ -102,14 +103,53 @@ for (const file of productionFiles) {
   for (const [pattern, label] of SCOPE) if (pattern.test(text)) fail("NS-SCOPE-001 excluded capability: " + label, file, text.match(pattern)[0]);
 }
 
-// NS-SEC-001 / CSP assessment assumptions and "no provider connected": no network clients or injection sinks in app code.
-const UNSAFE = /\b(fetch\(|XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon|dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|eval\(|new Function\()/;
+// NS-SEC-001 / CSP assessment assumptions: no injection sinks anywhere in app code, and no network client except the
+// single same-origin BFF transport (5.0.1, NS-SEC-002). That module may only call relative BFF paths: it must not
+// contain an absolute URL, and every fetch goes through its `call` helper, which prefixes BFF_BASE_PATH.
+const NETWORK_OWNER = "src/domain/provider-transport.ts";
+const INJECTION = /\b(dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|eval\(|new Function\()/;
+const NETWORK = /\b(fetch\(|XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon)/;
 for (const file of productionFiles) {
-  const match = code(file).match(UNSAFE);
-  if (match) fail("NS-SEC-001 network client or injection sink in app code", file, match[0]);
+  const text = code(file);
+  const injection = text.match(INJECTION);
+  if (injection) fail("NS-SEC-001 injection sink in app code", file, injection[0]);
+  const network = text.match(NETWORK);
+  if (network && rel(file) !== NETWORK_OWNER) fail("NS-SEC-001 network client outside the BFF transport", file, network[0]);
+}
+{
+  const text = code(join(APP, NETWORK_OWNER));
+  const absolute = text.match(/["'`]\s*(?:https?:|wss?:)?\/\/[^"'`]*/);
+  if (absolute) fail("NS-SEC-002 the BFF transport may only call relative same-origin BFF paths", join(APP, NETWORK_OWNER), absolute[0]);
+  const fetches = [...text.matchAll(/fetch\(/g)].length;
+  const bffCalls = [...text.matchAll(/fetcher\(BFF_BASE_PATH \+ path/g)].length;
+  if (bffCalls !== 1 || fetches > 1) fail("NS-SEC-002 the BFF transport must make every request through call() with BFF_BASE_PATH", join(APP, NETWORK_OWNER), fetches + " fetch, " + bffCalls + " BFF calls");
+  if (/XMLHttpRequest|WebSocket|EventSource|sendBeacon/.test(text)) fail("NS-SEC-002 only fetch is allowed in the BFF transport", join(APP, NETWORK_OWNER));
 }
 
-const checked = `${productionFiles.length} source files (${domainFiles.length} domain), ${persistentNames.size} persistent names`;
+// NS-CAN-005 / NS-SCOPE-001 / NS-CAI-009 (5.0.1): the server-side Canvas boundary is read-only. The allowlist declares
+// paths only (no methods); the only non-GET upstream calls are the OAuth token exchange/refresh/revocation on
+// /login/oauth2/token. No injection sink or dynamic code anywhere in server code.
+const SERVER = join(APP, "server");
+const serverFiles = walk(SERVER).filter(path => /\.ts$/.test(path) && !/\.test\.ts$/.test(path));
+for (const file of serverFiles) {
+  const text = code(file);
+  const injection = text.match(INJECTION);
+  if (injection) fail("NS-SEC-001 injection sink in server code", file, injection[0]);
+  if (rel(file).startsWith("server/fixtures/")) continue; // the simulated upstream answers OAuth verbs itself
+  for (const match of text.matchAll(/method:\s*"(POST|PUT|PATCH|DELETE)"/g)) {
+    const line = text.slice(text.lastIndexOf("\n", match.index) + 1, text.indexOf("\n", match.index));
+    const context = text.slice(Math.max(0, match.index - 400), match.index + 200);
+    if (!/\/login\/oauth2\/token/.test(context)) fail("NS-CAN-005 non-GET upstream call outside the OAuth token endpoint", file, line.trim().slice(0, 100));
+  }
+}
+{
+  const allowlist = code(join(SERVER, "bff/canvas-allowlist.ts"));
+  if (/\bmethod\b|"(POST|PUT|PATCH|DELETE)"/.test(allowlist)) fail("NS-CAN-005 the Canvas allowlist may contain read paths only", join(SERVER, "bff/canvas-allowlist.ts"));
+  for (const match of allowlist.matchAll(/path:\s*"([^"]+)"/g)) if (!/^\/api\/v1\//.test(match[1])) fail("NS-CAN-005 allowlist path outside /api/v1", join(SERVER, "bff/canvas-allowlist.ts"), match[1]);
+  if (/quiz|discussion|upload|conversation|\/submissions\/(?!.*students)/i.test(allowlist.replace(/submission_comments|students\/submissions|\/students\/submissions/g, ""))) fail("NS-SCOPE-001 excluded provider surface in the Canvas allowlist", join(SERVER, "bff/canvas-allowlist.ts"));
+}
+
+const checked = `${productionFiles.length} source files (${domainFiles.length} domain), ${serverFiles.length} server files, ${persistentNames.size} persistent names`;
 if (failures.length) {
   console.error(`Architecture check FAILED (${failures.length}) over ${checked}:\n- ` + failures.join("\n- "));
   process.exit(1);
