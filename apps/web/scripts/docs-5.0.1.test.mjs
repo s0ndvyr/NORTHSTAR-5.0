@@ -1,0 +1,45 @@
+// Documentation drift guard (Phase 5.0.1). The field authority matrix and the content coverage matrix are DATA in the
+// code (src/domain/field-authority-matrix.ts, src/domain/content-coverage.ts); the two documents contain the same
+// tables between generated markers. This test fails when they differ.
+// Regenerate after an intended change:  NORTHSTAR_UPDATE_DOCS=1 npx vitest run scripts/docs-5.0.1.test.mjs
+import { describe, expect, it } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
+import { FIELD_AUTHORITY_MATRIX } from "../src/domain/field-authority-matrix";
+import { CONTENT_COVERAGE, MODULE_ITEM_COVERAGE, COVERAGE_LABELS } from "../src/domain/content-coverage";
+
+const DOCS = new URL("../../../docs/5.0.1/", import.meta.url);
+const START = "<!-- generated:start (scripts/docs-5.0.1.test.mjs) -->";
+const END = "<!-- generated:end -->";
+const cell = value => String(value).replaceAll("|", "\\|");
+const yes = value => (value ? "yes" : "—");
+
+function authorityTable() {
+  const rows = ["| Entity | Field | Authority | Editable in NORTHSTAR | Source (Canvas field or NORTHSTAR rule) | Sensitivity | Reconciliation |", "|---|---|---|---|---|---|---|"];
+  for (const row of FIELD_AUTHORITY_MATRIX) rows.push(`| ${row.entity} | \`${row.field}\` | ${row.authority} | ${yes(row.editableInNorthstar)} | ${cell(row.source)} | ${row.sensitivity} | ${row.reconcile} |`);
+  return rows.join("\n");
+}
+
+function coverageTable() {
+  const rows = ["| Content type | Support | Retrieve | Metadata | Display | Link to Canvas | Relationships | Availability | Disclosure |", "|---|---|---|---|---|---|---|---|---|"];
+  for (const row of [...CONTENT_COVERAGE, ...MODULE_ITEM_COVERAGE]) rows.push(`| ${cell(row.contentType)} | ${COVERAGE_LABELS[row.support]} (${row.support}) | ${yes(row.retrieve)} | ${yes(row.metadata)} | ${yes(row.display)} | ${yes(row.linkToProvider)} | ${yes(row.relationships)} | ${yes(row.availability)} | ${cell(row.note)} |`);
+  return rows.join("\n");
+}
+
+function check(file, table) {
+  const url = new URL(file, DOCS);
+  const text = readFileSync(url, "utf8");
+  const start = text.indexOf(START);
+  const end = text.indexOf(END);
+  expect(start, file + " has generated markers").toBeGreaterThan(-1);
+  const current = text.slice(start + START.length, end).trim();
+  if (process.env.NORTHSTAR_UPDATE_DOCS === "1" && current !== table) {
+    writeFileSync(url, text.slice(0, start + START.length) + "\n" + table + "\n" + text.slice(end));
+    return;
+  }
+  expect(current).toBe(table);
+}
+
+describe("Phase 5.0.1 generated documentation matches the code", () => {
+  it("FIELD-AUTHORITY-MATRIX.md", () => check("FIELD-AUTHORITY-MATRIX.md", authorityTable()));
+  it("COURSE-CONTENT-COVERAGE-MATRIX.md", () => check("COURSE-CONTENT-COVERAGE-MATRIX.md", coverageTable()));
+});

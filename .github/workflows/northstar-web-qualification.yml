@@ -4,12 +4,15 @@ on:
   push:
     branches:
       - northstar-5.0.0-development
+      - northstar-5.0.1-*
+      - claude/northstar-5-0-1-impl-re525z
     paths:
       - "apps/web/**"
       - ".github/workflows/northstar-web-qualification.yml"
   pull_request:
     branches:
       - northstar-5.0.0-development
+      - northstar-5.0.1-*
     paths:
       - "apps/web/**"
       - ".github/workflows/northstar-web-qualification.yml"

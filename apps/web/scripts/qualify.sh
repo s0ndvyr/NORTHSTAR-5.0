@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NORTHSTAR 5.0.0 project qualification (A-1): the same steps, in the same order, with the same commands as
+# NORTHSTAR 5.0.x project qualification (A-1 in 5.0.0; reused unchanged for the Phase 5.0.1 gate): the same steps, in the same order, with the same commands as
 # .github/workflows/northstar-web-qualification.yml. Run from anywhere inside a Git checkout with npm registry access
 # (a GitHub Codespace is the intended place):
 #   bash apps/web/scripts/qualify.sh
