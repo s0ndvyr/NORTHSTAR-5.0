@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { injectCspMeta, northstarCspDirectives, serializeCsp } from "./src/domain/content-security-policy";
 import { resolveBuildIdentity } from "./src/domain/build-info";
 import { northstarBffPlugin } from "./server/vite-plugin";
+import { VITE_CHUNK_WARNING_KB } from "./scripts/bundle-budget.mjs";
 
 /**
  * Preview identity (src/domain/build-info.ts). Read once when the build or the dev server starts: Cloudflare Pages and
@@ -43,5 +44,7 @@ export default defineConfig({
   // hosts it allows. The dev port is fixed so the forwarded URL the iPad guide names is always the right one.
   server: { port: 5173, strictPort: true, allowedHosts: [".app.github.dev"] },
   preview: { allowedHosts: [".app.github.dev"] },
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 650 },
+  // Per-chunk warning aligned with the project JavaScript budget (scripts/bundle-budget.mjs): Vite warns only when one
+  // chunk alone would exceed the whole approved budget; the qualification step checks the totals.
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: VITE_CHUNK_WARNING_KB },
 });
