@@ -76,13 +76,14 @@ Additional targeted stress runs (development evidence): J48 ×15 → 15/15 on bo
 
 ## 4. Closure gate (assignment §9)
 
+The ten criteria of the closure assignment §9, one row each (corrected 2026-11-30: the two recovery tests were previously listed as two rows, which gave 11 rows for 10 criteria).
+
 | Criterion | Result | Evidence |
 |---|---|---|
 | J48 resolved and regression-tested | **Pass** | J48-ROOT-CAUSE.md (product defects D1, D2; fixture defect D3); regressions fail on pre-fix code |
 | Full qualification passes | **Pass** | §3 |
 | New bundle budgets implemented and tested | **Pass** | `scripts/bundle-budget.mjs`; 10 tests; step 9 |
-| Recovery acceptance test A | **Pass** | J57; PHASE-5.0.1-CLOSURE-REPORT.md §4 |
-| Recovery acceptance test B | **Pass** | J58; PHASE-5.0.1-CLOSURE-REPORT.md §4 |
+| Both recovery acceptance tests pass (A: raw recovery; B: remove all Canvas data) | **Pass** | A: J57; B: J58; PHASE-5.0.1-CLOSURE-REPORT.md §4 |
 | Canvas authentication comparison documented | **Pass** | CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md |
 | Owner decisions recorded and respected | **Pass** | DECISIONS-AND-RETIREMENT-REGISTER-5.0.1.md §1 |
 | Requirements traceability complete | **Pass** | §2 |
