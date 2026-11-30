@@ -8,7 +8,7 @@ Deliverable 18. Updated at the implementation-complete checkpoint (2026-11-29).
 | B Canvas integration / provider architecture | Done (simulated); live gated | `server/bff/*`, `canvas-resources.ts`, `canvas-mapping.ts`, `provider-transport.ts` | NSX-027 gate enforced |
 | C Course and enrollment intelligence | Done | projection + `CourseContentPanel` | Personal course archive/hide is WC-04 (5.0.3) |
 | D Assignment and assessment intelligence | Done (read-only) | `AssignmentOfficialPanel`, status-1 | No native submission (NS-SCOPE-001) |
-| E Course content coverage | Done | `content-coverage.ts`, course hub, Canvas page | Announcements/discussions link-only (OD-501-05) |
+| E Course content coverage | Done | `content-coverage.ts`, course hub, Canvas page | Announcements link-only by owner decision B (content retrieval deferred to 5.0.3); discussions link-only (NS-SCOPE-001) |
 | F Synchronization and change detection | Done | `provider-sync.ts` | No webhooks (none assumed) |
 | G Authority, provenance, conflicts | Done | `field-authority-matrix.ts`, `provider-store.ts` | — |
 | H Offline and queued reconciliation | Done | overlays/operations, `useProviderStore` | — |

@@ -46,9 +46,32 @@ Per scope that owns membership and read completely with every identity readable:
 
 `commitScope` compares each field of the validated object with the stored record; changed fields get `fieldChangedAt`, the record's `localRevision` increments, and a history entry lists the field names (with from/to values only for schedule fields). Re-committing identical data changes nothing (idempotent; test "a second identical sync is idempotent").
 
-## 6. Freshness and visible status (NS-CAI-006, NS-CAI-008)
+## 6. Freshness and visible status (NS-CAI-006, NS-CAI-008; owner decision A, 2026-11-30)
 
-Freshness per scope: `current` (succeeded within 6 h), `aging` (≤ 24 h), `stale` (older, or connection not connected), `unavailable` (record not returned), `unknown` (never read). Surfaces: top-bar indicator (Syncing / Synced <time> / Offline · cached / Reauthorize, with a count of items to review), source note on every Canvas item, per-scope list and run history on the Canvas page, course hub scope status per content type, assignment official panel.
+**Age** = now (device clock) − `lastSuccessAt` of the record's scope, i.e. the last read whose every page validated and was committed. Classes (`freshnessForAge`, `scopeFreshness`):
+
+| Class | Rule |
+|---|---|
+| current | age ≤ 6 h |
+| aging | 6 h < age ≤ 24 h |
+| stale | age > 24 h |
+| unavailable | the record is no longer returned by the provider (unavailable or tombstoned) |
+| unknown | no successful read yet (missing timestamp) |
+
+Special cases:
+- **Not connected** (disconnected, revoked, needs reauthorization): the data cannot be refreshed, so it is shown as stale whatever its age.
+- **Negative age** (device clock moved backwards): treated as age 0.
+- **A failed refresh** (failed, retry-scheduled, rate-limited, permission-denied, waiting, partial) does not change the class, because the data is exactly as old as its last successful read. It is shown next to the freshness as "last refresh did not complete" (`scopeRefreshFailed`).
+- **Offline:** the class is unchanged; the top bar says "Offline · cached".
+
+Boundaries are unit-tested at exactly 6 h, 6 h + 1 ms, 24 h and 24 h + 1 ms.
+
+**Surfaces:**
+- **Top bar:** Syncing (shown from the moment Refresh is pressed) / Synced <time> / Offline · cached / Reauthorize, with the number of items to review.
+- **Every Canvas item:** a source note.
+- **Canvas page:** the scope list and run history (interrupted runs show as Cancelled).
+- **Course hub:** scope status per content type.
+- **Assignment:** the official panel.
 
 ## 7. Overlay reconciliation state (NORTHSTAR-owned edits)
 

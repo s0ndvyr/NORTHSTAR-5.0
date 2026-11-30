@@ -2,7 +2,7 @@ import type { AcademicAssignment, AcademicCourse, AcademicEvent, AcademicResourc
 import { CONTENT_COVERAGE, coverageForItemType, type CoverageRow } from "./content-coverage";
 import type { ProviderLifecycle, RecordOf } from "./provider-model";
 import {
-  latestSuccessfulSync, recordFreshness, recordsOfType,
+  latestSuccessfulSync, recordFreshness, recordsOfType, scopeRefreshFailed,
   type ConflictRecord, type Freshness, type OverlayReconciliation, type PersonalOverlay, type ProviderState, type SyncCheckpoint,
 } from "./provider-store";
 
@@ -26,6 +26,8 @@ export interface ProviderEntityInfo {
   recordId: string;
   lifecycle: ProviderLifecycle;
   freshness: Freshness;
+  /** The latest read attempt of the record's scope failed (freshness still reflects the last successful read). */
+  refreshFailed: boolean;
   observedAt: string;
   sourceUrl: string | null;
 }
@@ -101,7 +103,7 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
   const visible = (lifecycle: ProviderLifecycle) => lifecycle !== "tombstoned";
   const info = (entityType: ProviderEntityInfo["entityType"], record: { id: string; lifecycle: ProviderLifecycle; observedAt: string; externalRef: { sourceUrl: string | null } }, viewId = record.id) => {
     const full = provider.records[record.id];
-    index.entities.set(viewId, { entityType, recordId: record.id, lifecycle: record.lifecycle, freshness: full ? recordFreshness(provider, full, now) : "unknown", observedAt: record.observedAt, sourceUrl: record.externalRef.sourceUrl });
+    index.entities.set(viewId, { entityType, recordId: record.id, lifecycle: record.lifecycle, freshness: full ? recordFreshness(provider, full, now) : "unknown", refreshFailed: full ? scopeRefreshFailed(provider, full.scopeKey) : false, observedAt: record.observedAt, sourceUrl: record.externalRef.sourceUrl });
   };
 
   const terms = new Map(recordsOfType(provider, "term").map(term => [term.externalRef.externalId, term]));

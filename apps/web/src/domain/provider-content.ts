@@ -36,7 +36,7 @@ function attribute(attributes: string, name: string): string | null {
 
 export interface SanitizedContent { text: string; links: ProviderLink[]; truncated: boolean }
 
-/** Default cache bound for one provider text body (docs/5.0.1/DATA-LIFECYCLE-RETENTION-AND-RECOVERY.md, OD-501-03). */
+/** Maximum stored length of one provider text body: 20,000 characters (owner decision A, 2026-11-30). */
 export const MAX_PROVIDER_TEXT_CHARS = 20000;
 const MAX_LINKS = 40;
 

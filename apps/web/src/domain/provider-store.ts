@@ -607,19 +607,42 @@ export function forgetProviderRecords(previous: ProviderState, removeOverlays: b
 export type Freshness = "current" | "aging" | "stale" | "unavailable" | "unknown";
 
 /**
- * Provisional engineering defaults (OD-501-03 in docs/5.0.1/DECISIONS-AND-RETIREMENT-REGISTER-5.0.1.md): the approved
- * planning set leaves numeric thresholds open; these values are configurable here and are not presented as measured.
+ * Owner-approved freshness policy (decision A, 2026-11-30; docs/5.0.1/DECISIONS-AND-RETIREMENT-REGISTER-5.0.1.md).
+ *
+ * Age = now − the last SUCCESSFUL validated read of the record's scope (`checkpoint.lastSuccessAt`, device clock).
+ *   current  age ≤ 6 h
+ *   aging    6 h < age ≤ 24 h
+ *   stale    age > 24 h
+ * Special cases (in this order):
+ *   - record no longer returned by the provider (unavailable/tombstoned) → "unavailable";
+ *   - no successful read yet (missing timestamp)                         → "unknown";
+ *   - provider not connected (disconnected, revoked, needs reauthorization): the data cannot be refreshed → "stale";
+ *   - negative age (device clock moved backwards since the read)        → treated as age 0.
+ * A failed later refresh does NOT change the age class (the data is exactly as old as its last successful read); it
+ * is reported separately by `scopeRefreshFailed` and shown next to the freshness.
  */
 export const FRESHNESS_POLICY = { currentHours: 6, agingHours: 24 } as const;
 
+export function freshnessForAge(ageMs: number): Exclude<Freshness, "unavailable" | "unknown"> {
+  const hours = Math.max(0, ageMs) / 3_600_000;
+  if (hours <= FRESHNESS_POLICY.currentHours) return "current";
+  if (hours <= FRESHNESS_POLICY.agingHours) return "aging";
+  return "stale";
+}
+
 export function scopeFreshness(state: ProviderState, scopeKey: string, now: number): Freshness {
   const checkpoint = state.checkpoints[scopeKey];
-  if (!state.connection || state.connection.state !== "connected") return checkpoint?.lastSuccessAt ? "stale" : "unknown";
-  if (!checkpoint?.lastSuccessAt) return "unknown";
-  const ageHours = (now - Date.parse(checkpoint.lastSuccessAt)) / 3_600_000;
-  if (ageHours <= FRESHNESS_POLICY.currentHours && checkpoint.status === "succeeded") return "current";
-  if (ageHours <= FRESHNESS_POLICY.agingHours) return "aging";
-  return "stale";
+  const lastSuccess = checkpoint?.lastSuccessAt ? Date.parse(checkpoint.lastSuccessAt) : Number.NaN;
+  if (!Number.isFinite(lastSuccess)) return "unknown";
+  if (!state.connection || state.connection.state !== "connected") return "stale";
+  return freshnessForAge(now - lastSuccess);
+}
+
+const FAILED_REFRESH: SyncState[] = ["failed", "retry-scheduled", "rate-limited", "permission-denied", "waiting-for-auth", "waiting-for-network", "partial"];
+/** The most recent read attempt of this scope did not succeed (shown next to freshness; does not change it). */
+export function scopeRefreshFailed(state: ProviderState, scopeKey: string): boolean {
+  const checkpoint = state.checkpoints[scopeKey];
+  return Boolean(checkpoint && FAILED_REFRESH.includes(checkpoint.status));
 }
 
 export function recordFreshness(state: ProviderState, record: ProviderRecord, now: number): Freshness {

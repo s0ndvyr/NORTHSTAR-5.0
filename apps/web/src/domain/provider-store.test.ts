@@ -3,10 +3,14 @@ import { connectedEnvironment } from "../../server/test-support";
 import { IDS } from "../../server/fixtures/canvas-fixture-data";
 import { runProviderSync } from "./provider-sync";
 import {
-  applyOverlayOperation, commitScope, fieldProvenance, findRecordByExternal, forgetProviderRecords, markConnection, resolveConflict, validateOverlayPatch,
+  applyOverlayOperation, commitScope, fieldProvenance, findRecordByExternal, forgetProviderRecords, freshnessForAge, markConnection, resolveConflict, scopeFreshness, scopeRefreshFailed, validateOverlayPatch,
+  FRESHNESS_POLICY, MAX_HISTORY, MAX_RUNS,
   type ProviderState,
 } from "./provider-store";
 import { createMemoryProviderPersistence, evictRebuildableCache } from "./provider-persistence";
+import { emptyProviderState } from "./provider-store";
+import { MAX_PROVIDER_TEXT_CHARS } from "./provider-content";
+import { createCanvasConfigFromEnv, createSimulatedConfig } from "../../server/bff/config";
 
 const T0 = "2026-11-29T15:00:00.000Z";
 const T1 = "2026-11-29T16:00:00.000Z";
@@ -173,5 +177,43 @@ describe("lifecycle, disconnect and storage pressure (NS-CAI-006, OFFLINE policy
     const once = commitScope(state, { scopeKey: "courses", objects: [object], seenExternalIds: [IDS.bio], ownsMembership: false, identityIncomplete: false }, T1);
     expect(once.changes).toEqual([]);
     expect(once.state.records[course.id].localRevision).toBe(course.localRevision);
+  });
+
+  // Owner decision A (2026-11-30): exact freshness boundaries and special cases.
+  it("freshness boundaries: current ≤ 6 h < aging ≤ 24 h < stale; negative age counts as 0", () => {
+    const H = 3_600_000;
+    expect(FRESHNESS_POLICY).toEqual({ currentHours: 6, agingHours: 24 });
+    expect(freshnessForAge(0)).toBe("current");
+    expect(freshnessForAge(6 * H)).toBe("current");
+    expect(freshnessForAge(6 * H + 1)).toBe("aging");
+    expect(freshnessForAge(24 * H)).toBe("aging");
+    expect(freshnessForAge(24 * H + 1)).toBe("stale");
+    expect(freshnessForAge(-5 * H)).toBe("current");
+  });
+
+  it("freshness special cases: missing timestamp unknown; disconnected stale; a failed refresh does not change the age class but is reported", async () => {
+    const { state } = await synced();
+    const key = "assignments/course:" + IDS.bio;
+    const at = Date.parse(state.checkpoints[key].lastSuccessAt!);
+    expect(scopeFreshness(state, "never-read", at)).toBe("unknown");
+    expect(scopeFreshness(state, key, at + 6 * 3_600_000)).toBe("current");
+    const failed = { ...state, checkpoints: { ...state.checkpoints, [key]: { ...state.checkpoints[key], status: "retry-scheduled" as const } } };
+    expect(scopeFreshness(failed, key, at + 3_600_000)).toBe("current");
+    expect(scopeRefreshFailed(failed, key)).toBe(true);
+    expect(scopeRefreshFailed(state, key)).toBe(false);
+    const disconnected = markConnection(state, { ...state.connection!, state: "disconnected" }, T1);
+    expect(scopeFreshness(disconnected, key, at)).toBe("stale");
+    expect(scopeFreshness(disconnected, "never-read", at)).toBe("unknown");
+  });
+
+  it("approved academic data defaults (decision A) are the implemented constants", async () => {
+    expect(MAX_HISTORY).toBe(400);
+    expect(MAX_RUNS).toBe(30);
+    expect(emptyProviderState().settings.autoRefreshMinutes).toBe(30);
+    expect(MAX_PROVIDER_TEXT_CHARS).toBe(20000);
+    const simulated = await createSimulatedConfig({ publicOrigin: "http://127.0.0.1:4173" });
+    expect(simulated.sessionMaxAgeSeconds).toBe(30 * 86_400);
+    const canvas = await createCanvasConfigFromEnv({ NORTHSTAR_CANVAS_ORIGIN: "https://canvas.example.edu", NORTHSTAR_PUBLIC_ORIGIN: "https://northstar.example", NORTHSTAR_BFF_SECRET: "a".repeat(43), NORTHSTAR_CANVAS_CLIENT_ID: "1", NORTHSTAR_CANVAS_CLIENT_SECRET: "x" });
+    expect(canvas.sessionMaxAgeSeconds).toBe(30 * 86_400);
   });
 });

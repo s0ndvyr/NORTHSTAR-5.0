@@ -11,7 +11,7 @@ Deliverables 12 (lifecycle and retention) and 13 (migration and recovery). Requi
 | unavailable → tombstoned | absent from 2 consecutive complete reads | kept; record leaves working lists |
 | unavailable/tombstoned → active | returned again | review items can be acknowledged |
 | active ↔ archived | course concluded / available again | coursework stays as history (concluded courses are not re-polled after their first read) |
-| any → (removed) | only the user's explicit "Remove cached records" or "Remove all Canvas data" | the first keeps overlays (orphaned personal data); the second deletes the provider database after a confirmation that names what is lost |
+| any → (removed) | only the user's explicit "Disconnect and remove cached records" or "Remove all Canvas data" | both remove provider-sourced data only; personal plans and notes are kept as orphaned personal data (exportable; they re-attach on reconnect). "Remove all" also removes runs, history, checkpoints and the connection (`removeProviderSourcedData`; acceptance test B, J58). Personal plans are deleted only by the separate, confirmed "Delete my plans for Canvas items" |
 
 Course archival here is the **provider's** lifecycle. Personal archive/hide of courses (WC-04) remains a 5.0.3 entry criterion and is not implemented.
 
@@ -26,7 +26,7 @@ Course archival here is the **provider's** lifecycle. Personal archive/hide of c
 | F — credentials | tokens | server-side only, sealed; forgotten on disconnect/revocation; sessions expire after 30 days |
 | History / runs | provider history, sync runs | 400 entries / 30 runs (rolling) |
 
-Numeric values that the approved policy leaves open (freshness thresholds, history length, session lifetime, text bounds) are engineering defaults recorded as OD-501-03 for owner confirmation; device quota measurement is D-6 (5.0.6).
+Numeric values were **approved by the owner on 2026-11-30 (decision A)**: freshness current ≤ 6 h, aging ≤ 24 h; automatic refresh 30 minutes; history 400 records; sync-run retention 30 runs; session 30 days; maximum text length 20,000 characters. Device quota measurement remains D-6 (5.0.6).
 
 ## 3. Schema versions and migration
 
@@ -46,7 +46,7 @@ Numeric values that the approved policy leaves open (freshness thresholds, histo
 | Interrupted write / tab closed mid-update | Single IndexedDB transaction per update; either all or nothing | design; browser IndexedDB semantics |
 | Cross-tab race | Compare-and-swap re-apply | `provider-store.test.ts` |
 | Integrity verification | Canvas page → Verify data integrity (`verifyProviderIntegrity`) | `provider-lifecycle.test.ts` |
-| Unreadable provider store | Read-only raw download, then optional removal | manual path; not browser-tested (R-501-08) |
+| Unreadable provider store | Never written; recovery panel under the warning; read-only raw download inspected (records, personal plans, format); a new store only after the download and a confirmation | Acceptance test A (J57) |
 | v1 workspace backup/restore, conflict bundles, unreadable-data recovery | Unchanged 5.0.0 mechanisms | 5.0.0 evidence |
 
 Rollback: 5.0.1 can be removed without data loss to the v1 workspace (its store is separate); the provider database can be deleted from the Canvas page.

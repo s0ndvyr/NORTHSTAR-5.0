@@ -23,7 +23,7 @@ The BFF reports `grantedResources`; the engine skips reads that are not granted;
 
 ## 3. Disconnect, expiry and revocation
 
-Expiry: refreshed server-side 2 minutes before expiry and once after a 401. Revocation or failed refresh: session tokens forgotten, state `needs-reauthorization`, reads stop (waiting-for-auth, no retry loop), cached data stays and is labelled stale. Disconnect: revocation request to Canvas, session deleted, cookie cleared; the user chooses whether to keep cached Canvas records; personal data is always kept.
+Expiry: refreshed server-side 2 minutes before expiry and once after a 401. Revocation or failed refresh: session tokens forgotten, state `needs-reauthorization`, reads stop (waiting-for-auth, no retry loop), cached data stays and is labelled stale. Disconnect: revocation request to Canvas, session deleted, cookie cleared; the user chooses whether to keep cached Canvas records. "Remove all Canvas data" removes every provider-sourced item and the connection (J58). Personal data is always kept unless the user separately confirms "Delete my plans for Canvas items". Authentication methods compared with 4.4: CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md.
 
 ## 4. Data minimization and local storage
 

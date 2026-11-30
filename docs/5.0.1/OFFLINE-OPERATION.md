@@ -39,5 +39,5 @@ No label ever says Canvas received a NORTHSTAR value.
 * Data classes (approved policy §2): A/B (overlays, conflicts, operations) never evicted; C (official cache) — page bodies, staged pages and older history/runs are evicted first by `evictRebuildableCache` when a write hits `QuotaExceededError`, then the write is retried once; E (projections) are never stored.
 * Text bodies are bounded (20 000 characters); history 400 entries; runs 30.
 * `navigator.storage.persist()` is requested after the first authorization; the Canvas page shows usage, quota and whether storage is protected.
-* On-demand integrity verification (`verifyProviderIntegrity`) and a read-only raw download when the store cannot be loaded.
+* On-demand integrity verification (`verifyProviderIntegrity`). If the store cannot be read it is never written: the recovery panel offers a read-only raw download (inspected for records, personal plans and format), and a new store can replace it only after that download and an explicit confirmation (acceptance test A, J57).
 * Measured iPad Safari quota and eviction behaviour remain D-6 (5.0.6) work.

@@ -25,7 +25,7 @@ export function SourceNote({ index, id }: { index: ProviderViewIndex; id: string
   const entity = index.entities.get(id);
   if (!entity) return null;
   const url = safeExternalUrl(entity.sourceUrl);
-  return <small className={"source-note freshness-" + entity.freshness}>{providerName(index)} · {FRESHNESS_LABELS[entity.freshness]} · observed {when(entity.observedAt)}{url && <> · <a href={url} target="_blank" rel="noopener noreferrer">Open in {providerName(index)}</a></>}</small>;
+  return <small className={"source-note freshness-" + entity.freshness}>{providerName(index)} · {FRESHNESS_LABELS[entity.freshness]}{entity.refreshFailed ? " · last refresh did not complete" : ""} · observed {when(entity.observedAt)}{url && <> · <a href={url} target="_blank" rel="noopener noreferrer">Open in {providerName(index)}</a></>}</small>;
 }
 
 export function SyncStatusIndicator({ index }: { index: ProviderViewIndex }) {

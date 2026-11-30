@@ -1,29 +1,33 @@
 # Phase 5.0.1 — Risk Register
 
-Deliverable 17. Carries the 5.0.0 register (`docs/5.0.0/RISK-REGISTER.md`) forward; only changes and new risks are listed. Likelihood / impact: L, M, H.
+Deliverable 17. Reconciled at the closure review (2026-11-30). It carries the 5.0.0 register forward; only changed and new risks are listed. A documented risk is not automatically accepted: the **Acceptance** column says who must accept it. "Blocks safe/correct operation?" asks whether current behaviour is unsafe or incorrect; every risk that did has been fixed in 5.0.1 and is recorded as closed.
 
-## 1. Carried 5.0.0 risks — updated
+## 1. Carried 5.0.0 risks
 
-| ID | Risk | 5.0.1 change | Status |
+| ID | Risk | 5.0.1 outcome | Status |
 |---|---|---|---|
-| R-04 | Bundle budgets | CSS 95.69/100 KiB raw (margin 4.3); JS now tight too (R-501-04) | Watch |
-| R-16 | Official provider fields overwritten locally | Structural separation of provider fields and overlays; overlay validation; tests and J48 | Mitigated (dev-verified) |
-| R-17 | No durable audit trail | Provider history (field names, schedule from/to), conflict transitions and operation ledger now persist | Reduced |
-| R-22 | Provider APIs differ or need partnership approval | Gate enforced in code; behaviour verified only against fixtures | **Open — external (NSX-027)** |
-| R-23 | Duplicate events or replays | Event dedupe; idempotent operations; idempotent scope commits | Mitigated (dev-verified) |
+| R-04 | Bundle budgets | Approved expansion implemented (OD-501-06); JS 651/800 KiB raw, CSS 95.7/125 | Mitigated |
+| R-16 | Official provider fields overwritten locally | Structural separation; overlay validation; J48 | Mitigated (dev-verified) |
+| R-17 | No durable audit trail | Provider history, conflict transitions and operation ledger persist | Reduced |
+| R-22 | Provider APIs differ or need partnership approval | See R-501-01/02 | Open — external |
+| R-23 | Duplicate events or replays | Event dedupe; idempotent operations and scope commits | Mitigated (dev-verified) |
 
-## 2. New risks
+## 2. Phase 5.0.1 risks
 
-| ID | Area | Risk | L / I | Mitigation | Status / owner |
-|---|---|---|---|---|---|
-| R-501-01 | Integration | Real Canvas behaviour (pagination bookmarks, 403 rate-limit form, permission patterns, grade visibility) differs from fixtures | M / M | Tolerant next-link validation, both 429 and 403-rate-limit handled, per-scope isolation, rejection counting; V-501-01..05 checks | Open until tenant verification (owner) |
-| R-501-02 | Governance | Live access attempted without NSX-027 authorization | L / H | `canvas` mode refuses OAuth and reads without the authorization record; procedure document | Mitigated in code |
-| R-501-03 | Data | Large tenants (many courses/files) make full-state IndexedDB reads per tab change slow on iPad | M / M | Record cache keyed by revision; only changed records written; bounded history; measurement at D-6 | Watch (5.0.6 measurement) |
-| R-501-04 | Performance | JS bundle 648.6 / 650 KiB raw (gzip 194.5 / 200) leaves ~1.4 KiB raw for 5.0.2–5.0.6 | H / M | Budget unchanged in 5.0.1; the next phase cannot add code without trimming or an explicit owner budget decision (OD-501-06) | **Open — owner decision before 5.0.2** |
-| R-501-05 | UX | A state change during a route transition makes framer-motion `AnimatePresence` remount the entering page (half-typed input lost) | L / M | No-op state updates skipped; journeys wait for settled pages; fix properly with a transition change in 5.0.6 visual refinement | Open (low) |
-| R-501-06 | Operations | BFF sessions/tokens in memory: restarting the dev/preview server requires reauthorization; not suitable for production | M / L | Documented; durable sealed store part of D-4 | Accepted for development |
-| R-501-07 | Privacy | Provider data is plaintext in IndexedDB on the device | M / M | Single-user device; data minimization; no tokens stored client-side; same posture as 5.0.0 stores | Accepted residual (owner review at 5.0.6) |
-| R-501-08 | Recovery | Unreadable-provider-store recovery (raw download) not exercised in a browser test | L / M | Read-only path; never overwrites; manual check in qualification | Open (qualification) |
-| R-501-09 | Repository | Pushes to GitHub refused (HTTP 403, Claude GitHub App access); branch state exists only in this session and owner-delivered bundles | H / M | Verified git bundles delivered; owner reconnects the app or pushes from the bundle | **Open — owner action** |
-| R-501-10 | Data | Provisional numeric thresholds (OD-501-03) may not suit actual use | M / L | Constants in one place; owner confirmation | Open (owner, non-blocking) |
-| R-501-11 | Integration | Cross-store links (v1 records → provider IDs) dangle after Canvas data is removed | M / L | Validators accept them; workspaces show a generic course label (assignment detail: "Course unavailable"); nothing deleted | Accepted |
+| ID | Risk | Impact | Mitigation in place | Owner | Target phase | Blocks safe/correct operation now? | Acceptance |
+|---|---|---|---|---|---|---|---|
+| R-501-01 | **Real Canvas live connection unverified**: real behaviour may differ from the simulated upstream (pagination bookmarks, 403 rate-limit form, permissions, grade visibility) | M | Tolerant next-link validation, 429 and 403-rate-limit handling, per-scope isolation, rejection counting; V-501-01..05 defined | Owner (authorization) / Engineering (verification) | Phase enabling the real connection, after NSX-027 | **No.** Real access is closed by the gate, so no unverified behaviour can run against real data | Owner, as part of closure |
+| R-501-02 | Live access attempted without NSX-027 authorization | H | `canvas` mode refuses OAuth and reads without the authorization record | Engineering | — | No | Mitigated in code |
+| R-501-03 | Large tenants make full-state IndexedDB reads per tab change slow on iPad | M | Revision-keyed record cache; only changed records written; bounded history | Engineering | 5.0.6 (D-6 measurement) | No | Watch |
+| R-501-05 | **Route-transition input loss**: a state change during a page transition makes framer-motion `AnimatePresence` remount the entering page, losing half-typed input | M (rare) | No-op state updates skipped; sync start now reported immediately (fewer late updates) | Engineering | **5.0.6** (Visual Refinement: transition rework) | **No** for data safety: saved data is never lost; only unsaved typing during the ~0.3 s transition can be | Owner, as part of closure |
+| R-501-06 | **In-memory BFF session durability**: a BFF restart requires reconnecting; not suitable for a hosted deployment | L (development) / H (if hosted as-is) | Sessions and tokens sealed; development use only; nothing deployed | Engineering | **5.0.6** (D-4 hosting with a durable sealed session store) | No (no deployment exists) | Owner, as part of closure |
+| R-501-07 | **Provider data stored in plaintext in IndexedDB**: official academic records (including grades and feedback) are readable by anyone with access to the unlocked device profile | M | Single-user device; data minimization; no credentials stored in the browser; same posture as the 5.0.0 stores | Owner + Engineering | **5.0.6** (required security review of at-rest protection, with D-4/D-6) | No (same posture as the approved 5.0.0 stores) | **Requires the 5.0.6 security review; not accepted permanently** |
+| R-501-08 | Unreadable-store recovery path | — | Acceptance test A passed (J57) | — | — | — | **Closed** |
+| R-501-09 | Repository not pushed (Claude GitHub App lacks push access) | M | Verified git bundles delivered; owner pushes from the bundle | Owner | Now (outside engineering) | No | Owner action; not requested by the closure assignment |
+| R-501-10 | Numeric defaults unsuitable | — | Approved by the owner (decision A) | — | — | — | **Closed** |
+| R-501-11 | Cross-store links (v1 records → provider IDs) dangle after Canvas data is removed | L | Validators accept them; generic course label; nothing deleted; plans re-attach on reconnect | Engineering | — | No | Accepted (engineering) |
+| R-501-12 | Interrupted syncs held the lease and stayed "running" (J48 root cause D2) | — | Fixed (lease renewal, cancellation, liveness probe); J56 | — | — | — | **Closed** |
+| R-501-13 | Sync start not visible (J48 root cause D1) | — | Fixed; unit regression; J48/J56 | — | — | — | **Closed** |
+| R-501-14 | "Remove all Canvas data" also deleted personal plans (found in acceptance test B) | — | Fixed; J58 | — | — | — | **Closed** |
+| R-501-15 | Personal access tokens (if adopted, OD-501-07) cannot be scoped or revoked by NORTHSTAR | H if adopted | Not implemented; conditions defined (server-side seal, allowlist, BFF owner login) | Owner | Phase enabling the real connection | No (not implemented) | Owner (OD-501-07) |
+| R-501-16 | The combined gzip budget cannot bind while CSS gzip is capped at 30 KiB | L | Documented (OD-501-08) | Owner | 5.0.6 | No | Owner (OD-501-08) |

@@ -7,7 +7,7 @@ Deliverable 14 (and the coverage half of deliverable 3). Requirements: NS-CAN-00
 * **Opens in Canvas (link-only):** NORTHSTAR shows the provider title and opens the original Canvas destination, where the activity is completed. No quiz engine, submission, discussion posting or LTI launch exists (NS-SCOPE-001).
 * **Not shown in NORTHSTAR (not-supported):** not requested; disclosed here and, for module items, in the course hub.
 
-Announcements and discussions are link-only because the approved capability matrix places discussion topics outside the 5.0 integration scope (CANVAS-CAPABILITY-AND-AUTHORITY-MATRIX.md §2); enabling read-only announcement retrieval would be a scope decision (OD-501-05).
+Announcements and discussions are link-only because the approved capability matrix places discussion topics outside the 5.0 integration scope (CANVAS-CAPABILITY-AND-AUTHORITY-MATRIX.md §2); owner decision B (2026-11-30) keeps announcements **link-only in 5.0.1** and defers announcement content retrieval for consideration in **Phase 5.0.3 — Courses, Calendar & Resources**. This is an approved deferral, not an unfinished 5.0.1 requirement.
 
 ## Matrix (generated from `src/domain/content-coverage.ts`)
 

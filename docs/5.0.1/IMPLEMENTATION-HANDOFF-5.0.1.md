@@ -1,5 +1,7 @@
 # NORTHSTAR 5.0.1 — Implementation Handoff
 
+> **Historical (2026-11-29).** Superseded for closure purposes by [PHASE-5.0.1-CLOSURE-REPORT.md](PHASE-5.0.1-CLOSURE-REPORT.md) (2026-11-30). The figures below describe the handoff commit `4b000de`.
+
 **Phase 5.0.1 — Academic Data & Canvas Intelligence: Implementation Complete (2026-11-29).** Not qualified and not closed. Live Canvas is not verified and stays gated by NSX-027.
 
 ## 1. Executive summary
