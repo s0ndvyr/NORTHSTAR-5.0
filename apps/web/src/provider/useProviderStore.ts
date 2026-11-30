@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createBffClient, type BridgeProbe } from "../domain/provider-transport";
 import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
-  applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, resolveConflict, validateOverlayPatch,
+  applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
 } from "../domain/provider-store";
 import { readPageBody, releaseSyncLease, runProviderSync, type SyncEnvironment } from "../domain/provider-sync";
 import { createAcademicEventConsumer } from "../domain/academic-events";
 import { PROVIDER_EVENT_CHANNEL, createProviderEvent, parseProviderEvent, type ProviderChangeEvent, type ProviderEventType } from "../domain/provider-events";
 import type { BffConnectionStatus } from "../domain/bff-contract";
-import { applyProviderPersonalRestore, createProviderPersonalExport, previewProviderPersonalRestore, verifyProviderIntegrity, type IntegrityReport, type RestorePreview } from "../domain/provider-lifecycle";
+import { applyProviderPersonalRestore, createProviderPersonalExport, inspectRawProviderData, previewProviderPersonalRestore, verifyProviderIntegrity, type IntegrityReport, type RawProviderInspection, type RestorePreview } from "../domain/provider-lifecycle";
 import { projectWorkspace, type ProviderViewIndex } from "../domain/academic-projection";
 import { initialSnapshot } from "../domain/academic-repository";
 
@@ -33,7 +33,15 @@ export interface ProviderController {
   saveOverlay(entityType: OverlayEntityType, entityId: string, patch: Record<string, unknown>, description: string): Promise<{ ok: boolean; message: string }>;
   resolve(conflictId: string, choice: ConflictChoice): Promise<{ ok: boolean; message: string }>;
   setSettings(settings: Partial<ProviderSettings>): Promise<void>;
+  /** Removes all provider-sourced data and the connection; personal plans and notes for Canvas items are kept. */
   removeAllProviderData(): Promise<boolean>;
+  /** Separately confirmed: deletes the personal plans and notes kept for Canvas items. */
+  removePersonalCanvasData(): Promise<boolean>;
+  /** The stored provider data cannot be read (unknown format or corruption): nothing is written until the user decides. */
+  storageProblem: "unreadable" | null;
+  inspectRaw(raw: string): RawProviderInspection;
+  /** Only for an unreadable store, after its raw download: replaces it with an empty store. */
+  startNewProviderStore(): Promise<boolean>;
   storage: { usage: number; quota: number; persisted: boolean } | null;
   exportPersonal(): string;
   previewRestore(raw: string): RestorePreview;
@@ -88,6 +96,9 @@ export function useProviderStore(): ProviderController {
   const [syncing, setSyncing] = useState<SyncRun | null>(null);
   const [storageMessage, setStorageMessage] = useState("");
   const [storage, setStorage] = useState<ProviderController["storage"]>(null);
+  const [storageProblem, setStorageProblemState] = useState<"unreadable" | null>(null);
+  const unreadableRef = useRef(false);
+  const setStorageProblem = useCallback((problem: "unreadable" | null) => { unreadableRef.current = problem === "unreadable"; setStorageProblemState(problem); }, []);
   const channel = useRef<BroadcastChannel | null>(null);
   const consumer = useRef(createAcademicEventConsumer<ProviderChangeEvent>(0));
   const running = useRef(false);
@@ -104,6 +115,8 @@ export function useProviderStore(): ProviderController {
       setStorageMessage("");
       return next;
     } catch (error) {
+      // An unreadable store keeps its specific recovery message; a failed write there is expected and harmless.
+      if (unreadableRef.current) throw error;
       setStorageMessage(error instanceof ProviderStorageError && error.reason === "quota"
         ? "This device is out of storage. Canvas data could not be saved; your personal NORTHSTAR data was not removed."
         : "Canvas data could not be saved on this device. Nothing was deleted; try again.");
@@ -112,8 +125,18 @@ export function useProviderStore(): ProviderController {
   }, [persistence]);
 
   const reload = useCallback(async () => {
-    try { const next = await persistence.load(); setState(previous => (previous.revision === next.revision ? previous : next)); consumer.current.observe(next.revision); } catch { setStorageMessage("Saved Canvas data could not be read on this device."); }
-  }, [persistence]);
+    try {
+      const next = await persistence.load();
+      setState(previous => (previous.revision === next.revision ? previous : next));
+      consumer.current.observe(next.revision);
+      setStorageProblem(null);
+    } catch {
+      // Never replace what cannot be read (acceptance test A): every update fails on this store until the user downloads
+      // it and explicitly starts a new store.
+      setStorageProblem("unreadable");
+      setStorageMessage("Saved Canvas data on this device could not be read. Nothing has been changed or deleted. Download it before starting a new Canvas store.");
+    }
+  }, [persistence, setStorageProblem]);
 
   const environment = useCallback((): SyncEnvironment => ({
     transport: client.transport,
@@ -132,7 +155,7 @@ export function useProviderStore(): ProviderController {
 
   const retryTimer = useRef<number | null>(null);
   const refresh = useCallback(async (trigger: SyncTrigger = "manual"): Promise<void> => {
-    if (running.current) return;
+    if (running.current || unreadableRef.current) return;
     running.current = true;
     // Shown as in progress immediately, before the lease and the first request (NS-CAI-008).
     setSyncing({ id: "starting", trigger, startedAt: new Date().toISOString(), finishedAt: null, status: "queued", scopesTotal: 0, scopesSucceeded: 0, scopesFailed: 0, pagesRead: 0, recordsAccepted: 0, recordsRejected: 0, requestCost: 0, rateLimitRemaining: null, correlationId: "", errorClass: null });
@@ -283,11 +306,26 @@ export function useProviderStore(): ProviderController {
   }, [update]);
 
   const removeAllProviderData = useCallback(async () => {
+    if (state.connection?.state === "connected") await client.disconnect();
+    const next = await update(current => removeProviderSourcedData(current)).catch(() => null);
+    if (next) announce("provider.connection.changed.v1", next);
+    await probe();
+    return next !== null;
+  }, [state.connection, client, update, announce, probe]);
+
+  const removePersonalCanvasData = useCallback(async () => {
+    const next = await update(current => removePersonalOverlays(current)).catch(() => null);
+    if (next) announce("provider.overlay.saved.v1", next);
+    return next !== null;
+  }, [update, announce]);
+
+  const startNewProviderStore = useCallback(async () => {
+    if (storageProblem !== "unreadable") return false;
     persistence.close();
     const ok = await deleteProviderDatabase();
-    if (ok) { setState(emptyProviderState()); await reload(); await probe(); }
+    if (ok) { setState(emptyProviderState()); setStorageMessage(""); await reload(); await probe(); }
     return ok;
-  }, [persistence, reload, probe]);
+  }, [storageProblem, persistence, reload, probe]);
 
   const applyRestore = useCallback<ProviderController["applyRestore"]>(async preview => {
     const next = await update(current => { const restored = applyProviderPersonalRestore(current, preview.data, new Date().toISOString()); return restored === current ? current : { ...restored, revision: Math.max(restored.revision, current.revision + 1) }; }).catch(() => null);
@@ -296,7 +334,8 @@ export function useProviderStore(): ProviderController {
   }, [update, announce]);
 
   return {
-    ready, state, bridge, online, syncing, storageMessage, durable: persistence.durable, storage,
+    ready, state, bridge, online, syncing, storageMessage, durable: persistence.durable, storage, storageProblem,
+    removePersonalCanvasData, startNewProviderStore, inspectRaw: inspectRawProviderData,
     exportPersonal: () => JSON.stringify(createProviderPersonalExport(state, new Date().toISOString()), null, 2),
     previewRestore: raw => previewProviderPersonalRestore(state, raw),
     applyRestore,

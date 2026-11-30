@@ -37,8 +37,10 @@ function digest(text: string): string {
 export function createProviderPersonalExport(state: ProviderState, now: string): ProviderPersonalExport {
   const overlays: ExportedOverlay[] = Object.values(state.overlays).flatMap(overlay => {
     const record = state.records[overlay.entityId];
-    if (!record) return [];
-    return [{ entityType: overlay.entityType, externalKey: externalKey(record.externalRef), fields: overlay.fields, updatedAt: overlay.updatedAt }];
+    // Orphaned overlays (provider records removed) are exported by the identity they carry.
+    const key = record ? externalKey(record.externalRef) : overlay.externalKey;
+    if (!key) return [];
+    return [{ entityType: overlay.entityType, externalKey: key, fields: overlay.fields, updatedAt: overlay.updatedAt }];
   }).sort((a, b) => a.externalKey.localeCompare(b.externalKey));
   return {
     format: PROVIDER_EXPORT_FORMAT, version: PROVIDER_EXPORT_VERSION, exportedAt: now, storeSchemaVersion: state.schemaVersion,
@@ -116,4 +118,25 @@ export function verifyProviderIntegrity(state: ProviderState): IntegrityReport {
   for (const conflict of state.conflicts) { if (ids.has(conflict.id)) problems.push("duplicate conflict " + conflict.id); ids.add(conflict.id); }
   for (const checkpoint of Object.values(state.checkpoints)) if (checkpoint.partial && checkpoint.cursor === null && checkpoint.staged.length > 0 && checkpoint.status === "succeeded") problems.push("succeeded checkpoint still holds staged pages: " + checkpoint.scopeKey);
   return { ok: problems.length === 0, checked: records.length + Object.keys(state.overlays).length + state.conflicts.length, problems };
+}
+
+/** What a raw recovery download contains (acceptance test A): checked without trusting or loading it. */
+export interface RawProviderInspection { readable: boolean; database: string | null; schemaVersion: unknown; recordCount: number; overlayCount: number; recognizedFormat: boolean; problems: string[] }
+
+export function inspectRawProviderData(raw: string): RawProviderInspection {
+  const report: RawProviderInspection = { readable: false, database: null, schemaVersion: null, recordCount: 0, overlayCount: 0, recognizedFormat: false, problems: [] };
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { report.problems.push("not JSON"); return report; }
+  if (typeof value !== "object" || value === null) { report.problems.push("not an object"); return report; }
+  const data = value as { database?: unknown; meta?: unknown; records?: unknown };
+  report.readable = true;
+  report.database = typeof data.database === "string" ? data.database : null;
+  if (!Array.isArray(data.records)) report.problems.push("records missing"); else report.recordCount = data.records.length;
+  if (typeof data.meta !== "object" || data.meta === null) { report.problems.push("meta missing"); return report; }
+  const meta = data.meta as Record<string, unknown>;
+  report.schemaVersion = meta.schemaVersion ?? null;
+  report.overlayCount = typeof meta.overlays === "object" && meta.overlays !== null ? Object.keys(meta.overlays).length : 0;
+  report.recognizedFormat = meta.schemaVersion === PROVIDER_SCHEMA_VERSION && Number.isInteger(meta.revision) && Array.isArray(meta.runs) && typeof meta.checkpoints === "object";
+  if (!report.recognizedFormat) report.problems.push("store format not recognised by this NORTHSTAR version (schema " + String(report.schemaVersion) + ")");
+  return report;
 }

@@ -108,6 +108,9 @@ export interface PersonalOverlay {
   revision: number;
   updatedAt: string;
   fields: OverlayFields;
+  /** External identity of the annotated record (provider|tenant|type|id): lets the overlay be exported and re-attached
+   * after the provider records were removed (canonical IDs are deterministic, so a reconnect finds it again). */
+  externalKey?: string;
   /** Overlay revision at which each field was last written (concurrent-edit detection per field). */
   fieldRevisions: Partial<Record<keyof OverlayFields, number>>;
   /** Official facts the overlay was last reconciled against. */
@@ -457,7 +460,7 @@ export function applyOverlayOperation(previous: ProviderState, input: OverlayOpe
   }
   const unverified = input.unverified || record.lifecycle !== "active" && record.lifecycle !== "archived";
   const overlay: PersonalOverlay = {
-    entityId: record.id, entityType, revision: applied ? nextRevision : current?.revision ?? 0, updatedAt: applied ? now : current?.updatedAt ?? now, fields, fieldRevisions,
+    entityId: record.id, entityType, externalKey: externalKey(record.externalRef), revision: applied ? nextRevision : current?.revision ?? 0, updatedAt: applied ? now : current?.updatedAt ?? now, fields, fieldRevisions,
     basis: current && unverified ? current.basis : overlayBasis(record),
     reconciliation: conflicts.length ? "needs-review" : unverified ? "pending-reconciliation" : "reconciled",
     reconciledAt: unverified ? current?.reconciledAt ?? null : now,
@@ -562,6 +565,30 @@ export function markConnection(previous: ProviderState, connection: ProviderConn
     }
   }
   return state;
+}
+
+/**
+ * "Remove all Canvas data" (user-confirmed, acceptance test B): removes every provider-sourced item — official records,
+ * the external index, checkpoints, runs, history, the connection and provider-derived review items — and keeps every
+ * NORTHSTAR-authored item: personal overlays (plans, notes, labels), their queued operations and unresolved
+ * conflicts between two of the user's own values. Kept overlays carry their external identity and re-attach on
+ * reconnect. Deleting the personal plans as well is a separate, explicitly confirmed action.
+ */
+export function removeProviderSourcedData(previous: ProviderState): ProviderState {
+  const base = emptyProviderState();
+  return {
+    ...base,
+    revision: previous.revision + 1,
+    settings: previous.settings,
+    overlays: previous.overlays,
+    operations: previous.operations.filter(operation => operation.state !== "reconciled" && operation.state !== "superseded"),
+    conflicts: previous.conflicts.filter(conflict => conflict.kind === "overlay-concurrent-edit" && conflict.state !== "resolved"),
+  };
+}
+
+/** Explicit, separately confirmed deletion of the user's personal plans and notes for provider items. */
+export function removePersonalOverlays(previous: ProviderState): ProviderState {
+  return { ...previous, revision: previous.revision + 1, overlays: {}, operations: [], conflicts: previous.conflicts.filter(conflict => conflict.kind !== "overlay-concurrent-edit" && conflict.kind !== "orphaned-overlay") };
 }
 
 /** Explicit "remove cached Canvas data" (user-confirmed): removes provider records, checkpoints and runs; keeps overlays

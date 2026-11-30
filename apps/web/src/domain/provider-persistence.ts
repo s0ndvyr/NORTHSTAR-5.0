@@ -114,7 +114,7 @@ export function createIndexedDbProviderPersistence(): ProviderPersistence {
       let failure: unknown = null;
       transaction.oncomplete = () => (result ? resolve(result) : reject(failure ?? new ProviderStorageError("corrupt", "no state")));
       transaction.onerror = () => { failure = transaction.error; };
-      transaction.onabort = () => reject(isQuotaError(transaction.error ?? failure) ? new ProviderStorageError("quota", "Device storage is full") : new ProviderStorageError("unavailable", "The provider store write was aborted"));
+      transaction.onabort = () => reject(failure instanceof ProviderStorageError ? failure : isQuotaError(transaction.error ?? failure) ? new ProviderStorageError("quota", "Device storage is full") : new ProviderStorageError("unavailable", "The provider store write was aborted"));
       const metaRequest = metaStore.get(META_KEY);
       metaRequest.onsuccess = () => {
         const raw = metaRequest.result as unknown;
