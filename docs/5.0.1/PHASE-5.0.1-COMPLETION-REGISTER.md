@@ -1,76 +1,105 @@
 # Phase 5.0.1 — Completion Register
 
-Deliverable 20. **Milestone reached: Implementation Complete (2026-11-29).** This is the instruction's §14 checkpoint, not phase closure. Phase 5.0.1 closes only after the formal qualification and closure gate (§4), which the owner establishes.
+Deliverable 20. **Status at 2026-11-30: all mandatory closure criteria have passed. Phase 5.0.1 remains OPEN until the owner approves formal closure** (PHASE-5.0.1-CLOSURE-REPORT.md §8).
 
 ## 1. Identity
 
 | | |
 |---|---|
-| Starting baseline | Phase 5.0.0 closure `c4b0442c22e66bc3d27ba7ff0c53fd2807508247` (tree `9b6ca81b343f3b6c8247e56281ba6084bb13eeb2`); qualified commit `c9ea27f` (tree `e217e1d`) |
-| Branch | `claude/northstar-5-0-1-impl-re525z` (branch attach `7bb3cfa`, tree identical to `c4b0442`) |
-| Last code commit (development-verified) | `0c66ae36caccf92c27e2b6e197ad06ad62439c98` (tree `7466d5a512c6e97b34e292ac53840cb7636af83e`) |
-| Later commits | documentation only (`docs/5.0.1/`); `apps/`, `.github/` and the legacy runtime are identical to `0c66ae3` (verified with `git diff --name-only 0c66ae3 HEAD`) |
-| Pushed | **No** — GitHub refuses pushes (HTTP 403, Claude GitHub App access; R-501-09). Delivered as verified git bundles |
-| Deployed | No |
+| Starting baseline | Phase 5.0.0 closure `c4b0442c22e66bc3d27ba7ff0c53fd2807508247` (tree `9b6ca81…`) |
+| Implementation-complete handoff | `4b000de7a1f75c9e755052d1b4c9e6fc5aee1ee2` (tree `214b711…`) — owner qualification: all steps passed except J48 (CSP suite) |
+| **Qualified commit** | **`412f9552a1a15b9b38731da715b2c3f7728d2b94`**, tree **`3e8367db6c37168d08c9d49a1341348ab97f0d0b`** |
+| Later commits | Documentation and evidence only (`docs/`); `apps/`, `.github/` and the legacy runtime are byte-identical to `412f955` (verified with `git diff --name-only 412f955 HEAD`) |
+| Branch | `claude/northstar-5-0-1-impl-re525z`; not pushed (owner instruction: no push); not deployed |
 
-## 2. §14 implementation-complete checklist
+## 2. Requirements completion register
 
-| Criterion (instruction §14) | Result | Evidence |
+Result column = outcome in the final qualification run (§3). "Dev-verified (simulated)" means verified against the simulated provider; no requirement is verified against a real Canvas tenant (V-501-01..05, gated by NSX-027).
+
+| ID | Required behaviour (approved wording, short) | Implementation status | Code / documentation evidence | Test evidence | Result | Outstanding gap |
+|---|---|---|---|---|---|---|
+| NS-CAI-001 | One canonical academic data layer with domain ownership and workspace projections | Complete | `provider-model.ts`, `provider-store.ts`, `academic-projection.ts`; CANONICAL-SCHEMA-AND-ENTITY-CATALOGUE.md | `academic-projection.test.ts`, `provider-sync.test.ts`; J47 | Pass | None in scope (v1 schema unchanged by O-2) |
+| NS-CAI-002 | Typed, versioned, idempotent internal event propagation | Complete | `provider-events.ts`, `academic-events.ts` (generic consumer), `useProviderStore.ts` | event dedupe/stale test; J53 | Pass | — |
+| NS-CAI-003 | Provider-aware external updates: supported webhooks/polling and manual refresh fallback | Complete (no webhooks assumed) | `provider-sync.ts`; SYNCHRONIZATION-STATE-MACHINES.md | sync tests (429, cursor resume, offline queue, D1/D2); J48, J51, J56 | Pass | Live throttling unverified (V-501-04) |
+| NS-CAI-004 | Field-level source authority and durable provenance | Complete | `field-authority-matrix.ts` (generated doc), overlay validation, `fieldProvenance` | matrix completeness, overlay authority, provenance tests; drift test; J48 | Pass | — |
+| NS-CAI-005 | Conflict preservation, review and auditable resolution; no universal last-write-wins | Complete | `provider-store.ts`; CONFLICT-AND-RECONCILIATION.md | store/lifecycle conflict tests; J52 | Pass | — |
+| NS-CAI-006 | Offline cached reads with freshness indicators and bounded cache policy | Complete | IndexedDB store; `freshnessForAge`/`scopeFreshness` (decision A); eviction | freshness boundary and special-case tests, eviction test; J51, J54 | Pass | Physical iPad quota measurement (D-6, 5.0.6) |
+| NS-CAI-007 | Durable offline local writes and safe local recovery; resumable read-only provider refresh when authorized | Complete | overlay operations, checkpoints, `cancelInterruptedRuns`, export/restore, raw recovery | store/lifecycle/sync tests; J51, J56, J57 | Pass | — |
+| NS-CAI-008 | Visible synchronization lifecycle, error, retry and recovery status | Complete | indicator, Canvas page, source notes (incl. "last refresh did not complete") | D1 regression; J47, J48, J54, J56 | Pass | — |
+| NS-CAI-009 | Permission-aware adapter and domain-service boundaries for provider operations | Complete | `server/bff/*`, guard rules; SECURITY-PRIVACY-AND-PERMISSIONS.md | `bff-security.test.ts` (15); guard negative controls; J54 | Pass | Live permissions unverified (V-501-01/03/05) |
+| NS-CAI-010 | Cross-workspace consistency and recovery verification | Complete | projection in every workspace; recovery paths | J47–J58 + the 46 5.0.0 journeys | Pass | — |
+| NS-CAN-001 | Read-only Canvas adapter and authoritative source mapping | Complete (simulated) | `canvas-mapping.ts`, allowlist | mapping and sync tests | Pass | Live mapping (V-501-02) |
+| NS-CAN-002 | Read-only sync retry/checkpoint, local conflict preservation, visible freshness/error | Complete | `provider-sync.ts`, store, UI | sync tests; J48, J56 | Pass | — |
+| NS-CAN-003 | Canvas capability matrix incl. permissions, limitations, versioning, evidence class | Complete | CANVAS-CAPABILITY-AND-FIELD-MAPPING.md; COURSE-CONTENT-COVERAGE-MATRIX.md (generated) | drift test | Pass | Tenant record gated |
+| NS-CAN-004 | Claims supported by dated official documentation; tenant verification separately gated | Complete | evidence classes (2026-11-25 research) | review | Pass | Tenant verification gated |
+| NS-CAN-005 | Every provider route/operation mapped (method, validation, permission, upstream, errors, boundary) | Complete for the 5.0 BFF | PROVIDER-INTEGRATION-ARCHITECTURE.md §3 | `bff-security.test.ts`; guard | Pass | Legacy Worker frozen (NS-CAN-012, NSX-028) |
+| NS-CAN-011 | No live API access until written permission/partnership status is established | Enforced in code | `gateOf`; CANVAS-AUTHORIZATION-PROCEDURE.md | gate-closed test | Pass (enforcement) | **External: written authorization not yet obtained** |
+| NS-SEC-002 | Privileged provider operations through a narrowly scoped server-side BFF | Complete | `server/bff` | `bff-security.test.ts` | Pass | Production host and durable sessions (D-4, R-501-06) |
+| NS-SEC-003 | Every Canvas route documented with method, path, validation, permission, upstream, errors, boundary | Complete for the 5.0 BFF | PROVIDER-INTEGRATION-ARCHITECTURE.md §3 | review + tests | Pass | — |
+| CL-01 (closure) | J48 resolved with root cause and regression coverage | Complete | J48-ROOT-CAUSE.md | D1/D2/D3 regressions; J48 ×15 and J56 ×8 both builds | Pass | — |
+| CL-02 (closure) | Approved bundle budgets implemented with negative tests | Complete | `scripts/bundle-budget.mjs` | `bundle-budget.test.mjs` (10) | Pass | OD-501-08 note |
+| CL-03 (closure) | Recovery acceptance test A (raw recovery) | Complete | §5 | J57 | Pass | — |
+| CL-04 (closure) | Recovery acceptance test B (remove all Canvas data) | Complete | §5 | J58 | Pass | — |
+| CL-05 (closure) | Canvas authentication comparison | Complete | CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md | — (analysis) | Done | OD-501-07 |
+| CL-06 (closure) | Owner decisions A–D recorded and respected | Complete | DECISIONS-AND-RETIREMENT-REGISTER-5.0.1.md | freshness/default tests; coverage drift test | Pass | — |
+
+## 3. Final technical qualification (`bash apps/web/scripts/qualify.sh`, unmodified)
+
+Log: `docs/5.0.1/evidence/qualification-412f955.log` (399 lines, SHA-256 `bd7437d1…c1bf7`). Environment: Claude Code cloud container, Linux x86_64, Node v22.23.5, npm 11.6.2, 2026-11-30T03:29:37Z–03:33:17Z.
+
+| # | Step (as in CI) | Result | Detail |
+|---|---|---|---|
+| P1 | Node.js 22 | PASS | v22.23.5 |
+| P2 | Generated outputs ignored by Git | PASS | |
+| P3 | Working tree clean (before) | PASS | |
+| 1 | npm 11.6.2 | PASS | |
+| 2 | `npm ci` | PASS | 104 packages |
+| 3 | Typecheck (`tsc -b`, app + server) | PASS | |
+| 4 | Architecture, persistence-boundary and scope guard | PASS | "36 source files (29 domain), 8 server files, 8 persistent names" |
+| 5 | Qualification tooling self-test | PASS | 26 passed, 0 failed |
+| 6 | Production dependency audit | PASS | 0 vulnerabilities (development audit also 0) |
+| 7 | Domain tests (Vitest 4.1.12) | PASS | **25 files, 246 tests** |
+| 8 | Production build | PASS | 2023 modules; no chunk-size warning (limit aligned to the budget) |
+| 9 | Bundle budget (new limits) | PASS | JS raw **655.23 / 800 KiB**; JS gzip **196.36 / 250**; CSS raw **95.69 / 125**; CSS gzip 17.77 / 30; total gzip **214.13 / 300** |
+| 10 | Ephemeral `@playwright/test@1.56.1` | PASS | |
+| 11 | Chromium (build v1194) and system dependencies | PASS | Primary CDN `cdn.playwright.dev` refused by the network policy; Playwright's fallback mirror (allowlisted) used |
+| 12 | Browser qualification, default build | PASS | **57 passed, 1 skipped** (the CSP journey, which skips without a policy by design) |
+| 13 | Build with the opt-in CSP | PASS | `index.html` 1.24 kB (policy present) |
+| 14 | Browser qualification, CSP enforced | PASS | **58 passed, 0 skipped** |
+| 15 | Working tree clean (after) | PASS | |
+| — | **RESULT** | **ALL STEPS PASSED** | commit `412f955…`, tree `3e8367d…` |
+| + | Legacy 4.4 preservation (`docs/5.0.0/tooling/check-legacy-persistence-lifecycle.py`) | PASS | 90 call sites, 8 legacy files; legacy runtime unchanged since `71dced0`; 0 legacy files changed since `c4b0442` |
+
+Earlier attempt on the same commit: identical results for every non-browser step; browser steps failed only because the container could not download Chromium (network policy). After an owner-approved allowlist entry for the Playwright download host, the unchanged script was re-run (above). No test, assertion or qualification step was modified.
+
+Additional targeted stress runs (development evidence): J48 ×15 → 15/15 on both builds; J48 ×8 + J56 ×8 → 16/16 on both builds; J57/J58 ×3 → 6/6.
+
+## 4. Closure gate (assignment §9)
+
+| Criterion | Result | Evidence |
 |---|---|---|
-| Every approved 5.0.1 requirement has an implementation disposition | Met | REQUIREMENTS-TRACEABILITY-5.0.1.md §1–2 (NS-CAI-001..010, NS-CAN-001..005, NS-CAN-011, NS-SEC-002/003) |
-| Every in-scope capability implemented or explicitly blocked by an approved external dependency | Met | Live Canvas blocked by NSX-027 (gate enforced in code); everything else implemented |
-| Canonical data model implemented | Met | CANONICAL-SCHEMA-AND-ENTITY-CATALOGUE.md |
-| Provider architecture implemented | Met | PROVIDER-INTEGRATION-ARCHITECTURE.md |
-| Synchronization architecture implemented | Met | SYNCHRONIZATION-STATE-MACHINES.md |
-| Field-level authority and provenance implemented | Met | FIELD-AUTHORITY-MATRIX.md (generated, drift-tested) |
-| Conflict preservation and reconciliation implemented | Met | CONFLICT-AND-RECONCILIATION.md |
-| Offline queued behaviour implemented | Met | OFFLINE-OPERATION.md |
-| Lifecycle, retention, migration and recovery implemented | Met (no v1 migration by O-2) | DATA-LIFECYCLE-RETENTION-AND-RECOVERY.md |
-| Security and permissions implemented | Met (host headers D-4) | SECURITY-PRIVACY-AND-PERMISSIONS.md |
-| Cross-application data integration implemented | Met | J47–J55; projection tests |
-| Content coverage accounted for | Met | COURSE-CONTENT-COVERAGE-MATRIX.md (generated) |
-| Documentation and traceability current | Met | README.md index (21 deliverables) |
-| Development-level regression checks run | Met | §3 |
-| No known critical implementation blocker concealed | Met | Open items in §5 and RISK-REGISTER-5.0.1.md |
-| Development branch and repository state reproducible | Met, with R-501-09 | Bundle + commands in the handoff; not on GitHub until access is fixed |
-| External integration not claimed as verified when only mocked | Met | Every Canvas claim is "dev-verified (simulated)"; V-501-01..05 open |
-| Approved deferrals not counted as completed | Met | O-2, NSX-029, WC-04, D-4, D-6, NSX-028 listed as not done |
-| Unsupported provider content not silently omitted | Met | Coverage matrix in docs and UI |
-| No untracked or unexplained code changes | Met | `git status` clean at `0c66ae3` |
+| J48 resolved and regression-tested | **Pass** | J48-ROOT-CAUSE.md (product defects D1, D2; fixture defect D3); regressions fail on pre-fix code |
+| Full qualification passes | **Pass** | §3 |
+| New bundle budgets implemented and tested | **Pass** | `scripts/bundle-budget.mjs`; 10 tests; step 9 |
+| Recovery acceptance test A | **Pass** | J57; PHASE-5.0.1-CLOSURE-REPORT.md §4 |
+| Recovery acceptance test B | **Pass** | J58; PHASE-5.0.1-CLOSURE-REPORT.md §4 |
+| Canvas authentication comparison documented | **Pass** | CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md |
+| Owner decisions recorded and respected | **Pass** | DECISIONS-AND-RETIREMENT-REGISTER-5.0.1.md §1 |
+| Requirements traceability complete | **Pass** | §2 |
+| Risks and deferrals explicit and classified | **Pass** | RISK-REGISTER-5.0.1.md |
+| Documentation matches the implementation | **Pass** | reconciled 2026-11-30; generated tables drift-tested |
+| No unresolved blocker compromises safe or correct operation | **Pass** | Open items (live Canvas authorization, R-501-05/06/07) do not affect current operation; see risk register |
 
-## 3. Development check results (final run, commit `0c66ae3`, this container)
+## 5. Open items carried (not closure blockers)
 
-| Check | Result |
-|---|---|
-| `npm run typecheck` (app + server projects) | Clean |
-| `npm run check:architecture` | "Architecture check passed over 36 source files (29 domain), 8 server files, 8 persistent names." |
-| `bash scripts/test-qualify-lib.sh` | 26 passed, 0 failed |
-| `npm test` (Vitest 4.1.12) | 24 files, **226 passed** |
-| `npm run build` + `npm run check:bundle` | Passed: JS 648.64/650 KiB raw, 194.54/200 gzip; CSS 95.69/100 raw, 17.77/30 gzip; total 212.31/230 gzip |
-| Playwright, default build | **54 passed, 1 skipped** (the expected CSP journey skip) |
-| `NORTHSTAR_CSP=enforce` build | meta CSP present in `dist/index.html` |
-| Playwright, CSP enforced | **55 passed, 0 skipped** |
-| Legacy 4.4 lifecycle check | Passed; legacy runtime unchanged since `71dced0` |
-| `npm audit --omit=dev --audit-level=high` | **0 vulnerabilities**. No dependency was added or changed: the lockfile differs from `c4b0442` only in the root package version (5.0.0 → 5.0.1) |
+| Item | Type | Owner | Target |
+|---|---|---|---|
+| NSX-027 / NS-CAN-011 written authorization; V-501-01..05 live verification | External authorization | Owner / institution | Phase enabling the real connection |
+| OD-501-07 personal-access-token mode | Owner decision | Owner | Same |
+| OD-501-08 CSS gzip vs combined budget | Owner decision (minor) | Owner | 5.0.6 |
+| R-501-05 transition input loss; R-501-06 durable BFF sessions; R-501-07 at-rest security review | Deferred risks | Engineering / owner | 5.0.6 |
+| Announcement content retrieval | Approved deferral (decision B) | — | 5.0.3 |
+| Carried 5.0.0 deferrals: O-2 & NSX-029 (5.0.2), WC-04 (5.0.3), D-4 & D-6 & NSX-028 (5.0.6) | Approved deferrals | — | as listed |
+| Push to GitHub | Owner action (not requested now) | Owner | — |
 
-Earlier in the phase one 320 px reflow check failed once in this container and passed on immediate re-run (baseline, before any 5.0.1 change); it did not recur in the final runs.
-
-## 4. Recommended formal qualification and closure sequence
-
-1. Restore the branch from the bundle in a GitHub Codespace (or push once access is fixed) and confirm `git rev-parse HEAD^{tree}` matches the handoff.
-2. Run `bash apps/web/scripts/qualify.sh` on the delivered commit (Node 22, npm 11.6.2, `npm ci`, typecheck, guard, tooling self-test, production audit, Vitest, build, bundle, Playwright default and CSP-enforced, clean tree), or push and use the `NORTHSTAR Web Qualification` workflow (now also triggered for the 5.0.1 branches). Return the log.
-3. Owner decisions: OD-501-06 (bundle budget model before 5.0.2), OD-501-03 (numeric defaults), OD-501-05 (announcements). OD-501-02 (live access) needs the external authorization.
-4. If NSX-027 is authorized: follow CANVAS-AUTHORIZATION-PROCEDURE.md and record V-501-01..05 in TEST-EVIDENCE-MAP-5.0.1.md §4. Otherwise close 5.0.1 with live verification recorded as an approved, gated deferral (as D-6 was for 5.0.0) — that is an owner decision.
-5. Manual spot checks not automated: unreadable-provider-store recovery download (R-501-08); "Remove all Canvas data" on a populated store.
-6. Closure review: reconcile this register with the qualification log, then record the 5.0.1 closure.
-
-## 5. Open items at handoff
-
-| Item | Type | Owner |
-|---|---|---|
-| NSX-027 / NS-CAN-011 written authorization; V-501-01..05 | External dependency | Owner / institution |
-| GitHub push access (R-501-09) | Repository access | Owner |
-| OD-501-06 bundle budget model | Owner decision (before 5.0.2) | Owner |
-| OD-501-03, OD-501-05 | Owner decisions (non-blocking) | Owner |
-| Formal 5.0.1 qualification and closure | Next step | Owner + reviewer |
-| Carried deferrals: O-2 & NSX-029 (5.0.2), WC-04 (5.0.3), D-4 & D-6 & NSX-028 (5.0.6) | Approved deferrals | Later phases |
+<!-- The 2026-11-29 implementation-complete version of this register is in git history at 4b000de. -->

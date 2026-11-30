@@ -1,5 +1,7 @@
 # Phase 5.0.1 — Requirements Traceability and Implementation Register
 
+> Final per-requirement results (implementation, code/docs, tests, result, gap) are in PHASE-5.0.1-COMPLETION-REGISTER.md §2 (2026-11-30).
+
 Deliverables 15 (traceability) and the authoritative implementation register (instruction §8). Original wording is copied from `docs/5.0.0/REQUIREMENTS-TRACEABILITY.md` (requirement and acceptance columns) and `CROSS-APPLICATION-INTELLIGENCE-PLANNING.md` §13; no approved requirement was reworded or replaced.
 
 **Status vocabulary.** *Implemented* = code exists and is exercised by development tests. *Dev-verified (simulated)* = automated development checks pass against the simulated upstream in this environment. *Canvas-verified* = observed on the authorized target tenant — **no row has this status**; the open external checks are V-501-01..05 (TEST-EVIDENCE-MAP-5.0.1.md §4). *Qualified* = passed the formal Phase 5.0.1 gate — not yet run.

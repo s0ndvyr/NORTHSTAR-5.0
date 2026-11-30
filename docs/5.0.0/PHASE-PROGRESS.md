@@ -12,7 +12,7 @@
   - A-1 run 2 passed on `c9ea27f`;
   - gate passed 2026-11-29.
 - **Next:** Phase 5.0.1 has **not** started. It starts only on the owner's instruction, and provider work needs NSX-027. The entry criteria carried forward are in the decision packet §3.
-- **Update 2026-11-29 (Phase 5.0.1):** the owner instructed the start of Phase 5.0.1. Its implementation is complete at the development level (simulated provider) and awaits formal qualification; live Canvas access remains gated by NSX-027. Status: `docs/5.0.1/README.md`. The 5.0.0 record above is unchanged.
+- **Update 2026-11-29 (Phase 5.0.1):** the owner instructed the start of Phase 5.0.1. Update 2026-11-30: qualified (`qualify.sh` all steps passed on `412f955`), awaiting the owner's formal closure approval; live Canvas access remains gated by NSX-027. Status: `docs/5.0.1/README.md`. The 5.0.0 record above is unchanged.
 
 ## Mapping
 

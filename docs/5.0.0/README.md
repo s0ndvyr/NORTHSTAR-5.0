@@ -42,7 +42,7 @@ The audited source includes later external return-context hardening changes that
 | Phase | Name | Status |
 |---|---|---|
 | 5.0.0 | Product & Architecture Foundation | **Closed 2026-11-29.** Qualifying commit `c9ea27f` (tree `e217e1d`), A-1 run 2 passed. Closure record: [PHASE-5.0.0-CLOSURE-RECORD.md](PHASE-5.0.0-CLOSURE-RECORD.md). Completion register: [PHASE-5.0.0-COMPLETION-REGISTER.md](PHASE-5.0.0-COMPLETION-REGISTER.md). Evidence: [evidence/](evidence/README.md) |
-| 5.0.1 | Academic Data & Canvas Intelligence | Planning complete and approved — closed. **Implementation started on the owner's instruction 2026-11-29; implementation complete (development-verified, simulated provider), awaiting formal qualification; live Canvas gated by NSX-027** — see [docs/5.0.1](../5.0.1/README.md) |
+| 5.0.1 | Academic Data & Canvas Intelligence | Planning complete and approved — closed. **Implementation started on the owner's instruction 2026-11-29; qualified 2026-11-30 on `412f955`, awaiting owner closure approval; live Canvas gated by NSX-027** — see [docs/5.0.1](../5.0.1/README.md) |
 | 5.0.2 | Assignment & Coursework Experience | Planning decisions complete |
 | 5.0.3 | Courses, Calendar & Resources | Planning decisions complete |
 | 5.0.4 | Dashboard Studio & Personalization | Approved |

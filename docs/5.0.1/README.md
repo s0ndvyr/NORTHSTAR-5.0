@@ -1,6 +1,6 @@
 # NORTHSTAR 5.0.1 — Academic Data & Canvas Intelligence
 
-**Status: implementation complete (development-verified against the simulated provider); formal Phase 5.0.1 qualification and closure not yet performed; live Canvas verification gated by NSX-027.** Branch `claude/northstar-5-0-1-impl-re525z`. Start with the [implementation handoff](IMPLEMENTATION-HANDOFF-5.0.1.md).
+**Status (2026-11-30): qualified** — `qualify.sh` passed all steps on `412f955` (tree `3e8367d`). **Awaiting the owner's formal closure approval.** Live Canvas verification remains gated by NSX-027. Start with the [closure report](PHASE-5.0.1-CLOSURE-REPORT.md).
 
 ## Document set (instruction §6 M)
 
@@ -25,7 +25,11 @@
 | 20 | Phase 5.0.1 completion register | [PHASE-5.0.1-COMPLETION-REGISTER.md](PHASE-5.0.1-COMPLETION-REGISTER.md) |
 | 21 | README and development instructions | this file; [apps/web/README.md](../../apps/web/README.md) |
 | — | Owner's secure Canvas authorization procedure | [CANVAS-AUTHORIZATION-PROCEDURE.md](CANVAS-AUTHORIZATION-PROCEDURE.md) |
-| — | Implementation handoff | [IMPLEMENTATION-HANDOFF-5.0.1.md](IMPLEMENTATION-HANDOFF-5.0.1.md) |
+| — | Implementation handoff (historical, 2026-11-29) | [IMPLEMENTATION-HANDOFF-5.0.1.md](IMPLEMENTATION-HANDOFF-5.0.1.md) |
+| — | J48 qualification failure: root cause and resolution | [J48-ROOT-CAUSE.md](J48-ROOT-CAUSE.md) |
+| — | Canvas authentication architecture review (4.4 token vs OAuth) | [CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md](CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md) |
+| — | Qualification log and acceptance screenshots | [evidence/](evidence/README.md) |
+| — | **Owner-facing closure report** | [PHASE-5.0.1-CLOSURE-REPORT.md](PHASE-5.0.1-CLOSURE-REPORT.md) |
 
 The approved planning baseline is unchanged and remains authoritative: `docs/5.0.0/CROSS-APPLICATION-INTELLIGENCE-PLANNING.md`, `CROSS-APPLICATION-DATA-CONTRACTS-AND-STATE-MACHINES.md`, `CANONICAL-ACADEMIC-DATA-MODEL.md`, `CANVAS-CAPABILITY-AND-AUTHORITY-MATRIX.md`, `OFFLINE-CACHE-RETENTION-AND-RECOVERY-POLICY.md`, `INTEGRATED-CROSS-APPLICATION-DATA-ARCHITECTURE.md`, `DECISIONS-AND-RETIREMENT-REGISTER.md`, `REQUIREMENTS-TRACEABILITY.md`.
 
@@ -37,7 +41,7 @@ npm ci
 npm run dev:simulated        # app + simulated provider BFF (not Canvas) on http://127.0.0.1:5173
 # Settings → View Canvas status → Connect Simulated provider
 npm run typecheck && npm run check:architecture && npm test
-npm run build && npm run check:bundle
+npm run build && npm run check:bundle   # budgets: scripts/bundle-budget.mjs (JS 800/250, CSS 125/30, total gzip 300 KiB)
 npm install --no-save --package-lock=false @playwright/test@1.56.1 && npx playwright install --with-deps chromium
 npx playwright test          # starts `vite preview` with the simulated BFF
 ```
