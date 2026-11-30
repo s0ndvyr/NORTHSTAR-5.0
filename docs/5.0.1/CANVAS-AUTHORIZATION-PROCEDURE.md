@@ -1,5 +1,15 @@
 # Phase 5.0.1 — Secure Canvas Authorization Procedure (owner)
 
+**Three different things are involved; only the last is the owner's normal sign-in** (reconciled with the code on 2026-11-30):
+
+| Requirement | Who provides it | Where it is enforced |
+|---|---|---|
+| **Policy permission**: written confirmation that this use is permitted under the Instructure API Policy (NSX-027 / NS-CAN-011) | Institution (Instructure Customer), and Instructure where required | BFF gate: `NORTHSTAR_CANVAS_AUTHORIZATION_RECORD` must be set, or `canvas` mode refuses OAuth start (`?canvas=gate-closed`) and every read (403 `gate-closed`) |
+| **Developer key**: client ID and secret with enforced read-only scopes (OAuth mode, the only real mode implemented in 5.0.1) | A Canvas administrator of the institution | Canvas, during OAuth (scopes); BFF config (`NORTHSTAR_CANVAS_CLIENT_ID` and `NORTHSTAR_CANVAS_CLIENT_SECRET`, server-side only) |
+| **The owner's Canvas sign-in**: the student logs in to Canvas as usual and approves NORTHSTAR on Canvas's authorization screen | The owner | Canvas. NORTHSTAR never sees the password; it receives an authorization code, exchanged server-side |
+
+A personal-access-token mode (the 4.4 method) is **not implemented** in 5.0.1. See CANVAS-AUTHENTICATION-ARCHITECTURE-REVIEW.md and owner decision OD-501-07.
+
 This is the procedure for connecting a **real** Canvas tenant once the external gate is satisfied. It is not needed for development or for the simulated provider. **Do not paste any secret, token, password or client secret into chat, an issue, a commit or a document.** Secrets go only into environment variables on the machine that runs the BFF.
 
 ## Step 0 — External gate (NSX-027 / NS-CAN-011): must be completed first
@@ -42,7 +52,7 @@ export NORTHSTAR_CANVAS_AUTHORIZATION_RECORD="AUTH-2026-001"   # the step 0 refe
 npm run dev          # or: npm run build && npm run preview
 ```
 
-The server log line `[northstar-bff] Canvas mode, tenant …, gate open` confirms the configuration without printing any secret.
+The server log line `[northstar-bff] Canvas mode, tenant …, gate open` confirms the configuration without printing any secret. `NORTHSTAR_PUBLIC_ORIGIN` must exactly match the address the browser uses and the redirect URI registered on the developer key. The BFF session store is in memory (R-501-06), so restarting the server requires connecting again.
 
 ## Step 3 — Connect
 
