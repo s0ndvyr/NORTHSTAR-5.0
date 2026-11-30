@@ -22,12 +22,19 @@ export interface Harness {
   cookie(): string | null;
   connect(): Promise<BffConnectionStatus>;
   scenario(name: FixtureScenario): void;
+  newBrowser(): ReturnType<typeof createBrowser>;
 }
 
 export async function createHarness(options: { now?: () => Date; perPage?: number } = {}): Promise<Harness> {
   const logs: SafeLogEvent[] = [];
   const config = await createSimulatedConfig({ publicOrigin: TEST_ORIGIN, now: options.now, log: event => logs.push(event), perPage: options.perPage });
   const handler = createBffHandler(config);
+  const browser = createBrowser(handler);
+  return { config, handler, ...browser, logs, scenario(name) { config.fixture!.setScenario(name); }, newBrowser: () => createBrowser(handler) };
+}
+
+/** A browser-like client with its own cookie jar against a shared BFF handler (one jar = one browser profile). */
+export function createBrowser(handler: BffHandler) {
   let jar: string | null = null;
   const browserFetch = async (input: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
@@ -43,9 +50,9 @@ export async function createHarness(options: { now?: () => Date; perPage?: numbe
   };
   const client = createBffClient((input, init) => browserFetch(input, init));
   return {
-    config, handler, client, browserFetch, logs,
+    client, browserFetch,
     cookie: () => jar,
-    async connect() {
+    async connect(): Promise<BffConnectionStatus> {
       // Top-level navigation to /oauth/start, then follow the redirect to the callback, as a browser would.
       const start = await browserFetch("/api/northstar/v1/oauth/start", { headers: { "sec-fetch-site": "none" } });
       const location = start.headers.get("location");
@@ -56,7 +63,6 @@ export async function createHarness(options: { now?: () => Date; perPage?: numbe
       if (!probe.available) throw new Error("bridge unavailable");
       return probe.status;
     },
-    scenario(name) { config.fixture!.setScenario(name); },
   };
 }
 

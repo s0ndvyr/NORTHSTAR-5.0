@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { connectedEnvironment } from "../../server/test-support";
 import { IDS } from "../../server/fixtures/canvas-fixture-data";
-import { runProviderSync, readPageBody, backoffDelay, DEFAULT_RETRY_POLICY } from "./provider-sync";
+import { runProviderSync, readPageBody, backoffDelay, DEFAULT_RETRY_POLICY, LEASE_MS, releaseSyncLease } from "./provider-sync";
+import type { ProviderTransport } from "./provider-sync";
 import { findRecordByExternal, recordsOfType, scopeFreshness } from "./provider-store";
 
 describe("read-only provider synchronization over the real BFF and the simulated upstream (NS-CAI-003, NS-CAN-002)", () => {
@@ -177,5 +178,58 @@ describe("read-only provider synchronization over the real BFF and the simulated
     expect(backoffDelay(DEFAULT_RETRY_POLICY, 2, 1, null)).toBe(4000);
     expect(backoffDelay(DEFAULT_RETRY_POLICY, 10, 1, null)).toBe(30000);
     expect(backoffDelay(DEFAULT_RETRY_POLICY, 1, 0.5, 2500)).toBe(2500);
+  });
+
+  // Regression for the 2026-11-30 J48 qualification failure (root cause D1/D2, docs/5.0.1/J48-ROOT-CAUSE.md).
+  it("D1: the run is reported in progress before the first provider request is sent", async () => {
+    const { env } = await connectedEnvironment();
+    const events: string[] = [];
+    const transport: ProviderTransport = { read: (request, cursor, signal) => { events.push("request:" + request.resource); return env.transport.read(request, cursor, signal); } };
+    await runProviderSync({ ...env, transport, onProgress: run => events.push("progress:" + run.status + ":" + run.scopesTotal) }, "manual");
+    expect(events[0]).toBe("progress:running:0");
+    expect(events[1]).toBe("request:profile");
+  });
+
+  it("D2: a run left running by a closed tab is cancelled by the next run, which completes and resumes interrupted reads", async () => {
+    const { env, harness, now } = await connectedEnvironment();
+    harness.scenario("outage-page-2");
+    await runProviderSync({ ...env, holder: "dead-tab" }, "initial");
+    // Simulate the tab dying mid-read: its run and a scope read stay "running" and it still holds an (expired) lease.
+    await env.update(state => ({
+      ...state, revision: state.revision + 1,
+      runs: [...state.runs, { ...state.runs[state.runs.length - 1], id: "run-dead", status: "running", finishedAt: null }],
+      checkpoints: { ...state.checkpoints, ["assignments/course:" + IDS.hist]: { ...state.checkpoints["assignments/course:" + IDS.hist], status: "running" } },
+      syncLease: { holder: "dead-tab", expiresAt: new Date(now().getTime() - 1).toISOString() },
+    }));
+    harness.scenario("baseline");
+    const { run, state } = await runProviderSync(env, "manual");
+    expect(run.status).toBe("partial"); // only HIST files are permission-denied
+    expect(state.runs.find(item => item.id === "run-dead")).toMatchObject({ status: "cancelled" });
+    expect(state.runs.filter(item => item.status === "running")).toHaveLength(0);
+    expect(state.checkpoints["assignments/course:" + IDS.hist].status).toBe("succeeded");
+    expect(recordsOfType(state, "assignment").filter(item => item.fields.courseId === IDS.hist).length).toBe(5);
+    expect(state.syncLease).toBeNull();
+  });
+
+  it("D2: a tab releases its lease on pagehide; a live lease still blocks other tabs; renewal keeps it while reading", async () => {
+    const { env, now } = await connectedEnvironment();
+    const held = await env.update(state => ({ ...state, revision: state.revision + 1, syncLease: { holder: "tab-b", expiresAt: new Date(now().getTime() + LEASE_MS).toISOString() }, runs: [...state.runs] }));
+    expect(releaseSyncLease(held, "tab-a", now().toISOString())).toBe(held); // not the holder: nothing changes
+    expect((await runProviderSync(env, "manual")).run.status).toBe("queued");
+    const released = await env.update(state => releaseSyncLease(state, "tab-b", now().toISOString()));
+    expect(released.syncLease).toBeNull();
+    let maxLeaseSeen = 0;
+    const renewal = await runProviderSync({ ...env, onProgress: (_run, state) => { if (state.syncLease) maxLeaseSeen = Math.max(maxLeaseSeen, Date.parse(state.syncLease.expiresAt)); } }, "manual");
+    expect(renewal.run.status).toBe("partial");
+    expect(maxLeaseSeen).toBe(now().getTime() + LEASE_MS);
+  });
+
+  it("D2: a live lease holder keeps the lease; a holder that does not answer the liveness probe is taken over", async () => {
+    const { env, now } = await connectedEnvironment();
+    await env.update(state => ({ ...state, revision: state.revision + 1, syncLease: { holder: "tab-gone", expiresAt: new Date(now().getTime() + LEASE_MS).toISOString() }, runs: [...state.runs, { ...(state.runs[0] ?? { id: "x", trigger: "manual", startedAt: now().toISOString(), finishedAt: null, status: "running", scopesTotal: 0, scopesSucceeded: 0, scopesFailed: 0, pagesRead: 0, recordsAccepted: 0, recordsRejected: 0, requestCost: 0, rateLimitRemaining: null, correlationId: "c", errorClass: null }), id: "run-gone", status: "running", finishedAt: null }] }));
+    expect((await runProviderSync({ ...env, isHolderAlive: async () => true }, "manual")).run.status).toBe("queued");
+    const takeover = await runProviderSync({ ...env, isHolderAlive: async holder => holder !== "tab-gone" }, "manual");
+    expect(takeover.run.status).toBe("partial");
+    expect(takeover.state.runs.find(item => item.id === "run-gone")?.status).toBe("cancelled");
   });
 });

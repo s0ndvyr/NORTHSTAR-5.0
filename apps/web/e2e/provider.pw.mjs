@@ -34,13 +34,20 @@ async function openAssignment(page, title) {
   await expect(page.getByRole("heading", { name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })).toBeVisible();
 }
 
+/**
+ * Starts a manual refresh and waits until that run has FINISHED with a successful outcome. (Until 2026-11-30 this
+ * waited for the Refresh button to be enabled, which the UI showed for a moment after the run had started — the J48
+ * qualification failure, root cause D1 in docs/5.0.1/J48-ROOT-CAUSE.md.)
+ */
 async function refresh(page) {
   await open(page, "/integrations/canvas");
-  const manualRuns = page.locator(".editor-hint", { hasText: " · manual · " });
-  const before = await manualRuns.count();
+  const finished = page.locator(".editor-hint", { hasText: / · manual · (Synchronized|Partly synchronized) · / });
+  const before = await finished.count();
   await page.getByRole("button", { name: /Refresh now/ }).click();
-  await expect(manualRuns).toHaveCount(before + 1, { timeout: 30_000 });
-  await expect(page.getByRole("button", { name: /Refresh now/ })).toBeEnabled({ timeout: 30_000 });
+  // D1: the run shows as in progress at once, so the button is never enabled while a run is starting.
+  await expect(page.getByRole("button", { name: /Synchronizing/ })).toBeDisabled();
+  await expect(finished).toHaveCount(before + 1, { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /Refresh now/ })).toBeEnabled();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -214,6 +221,22 @@ test("J54 revoked authorization stops reads, keeps cached data stale-labelled, a
   await expect(page.getByText("NOT CONNECTED")).toBeVisible();
   await openAssignment(page, "Map Exercise");
   await expect(page.locator(".assignment-detail-notes")).toContainText("Keep after disconnect");
+});
+
+test("J56 a sync interrupted by a reload is cancelled, never left running, and the next refresh completes (D2)", async ({ page }) => {
+  await connect(page);
+  await scenario(page, "slow-responses");
+  await open(page, "/integrations/canvas");
+  await page.getByRole("button", { name: /Refresh now/ }).click();
+  await expect(page.getByRole("button", { name: /Synchronizing/ })).toBeDisabled();
+  await expect(page.locator(".editor-hint", { hasText: / · manual · Synchronizing · / })).toHaveCount(1);
+  await page.reload(); // the tab goes away mid-run
+  await expect(page.locator(".sync-indicator")).toBeVisible();
+  await scenario(page, "baseline");
+  await page.getByRole("button", { name: /Refresh now/ }).click();
+  await expect(page.locator(".editor-hint", { hasText: / · manual · (Synchronized|Partly synchronized) · / })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator(".editor-hint", { hasText: / · manual · Cancelled · / })).toHaveCount(1);
+  await expect(page.locator(".editor-hint", { hasText: / · Synchronizing · / })).toHaveCount(0);
 });
 
 test("J55 accessibility of the connected provider surfaces: names, WCAG AA contrast and 24px targets, both themes", async ({ page }) => {

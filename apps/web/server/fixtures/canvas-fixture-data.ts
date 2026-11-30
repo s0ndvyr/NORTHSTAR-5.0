@@ -12,9 +12,9 @@ export const FIXTURE_TENANT_SCOPE = "canvas.simulated.northstar.invalid";
 
 export type FixtureScenario =
   | "baseline" | "due-date-changed" | "grade-posted" | "assignment-removed" | "course-concluded"
-  | "rate-limit-once" | "outage-page-2" | "malformed-pages" | "revoke-token" | "expire-token";
+  | "rate-limit-once" | "outage-page-2" | "malformed-pages" | "revoke-token" | "expire-token" | "slow-responses";
 
-export const FIXTURE_SCENARIOS: FixtureScenario[] = ["baseline", "due-date-changed", "grade-posted", "assignment-removed", "course-concluded", "rate-limit-once", "outage-page-2", "malformed-pages", "revoke-token", "expire-token"];
+export const FIXTURE_SCENARIOS: FixtureScenario[] = ["baseline", "due-date-changed", "grade-posted", "assignment-removed", "course-concluded", "rate-limit-once", "outage-page-2", "malformed-pages", "revoke-token", "expire-token", "slow-responses"];
 
 type Json = Record<string, unknown>;
 

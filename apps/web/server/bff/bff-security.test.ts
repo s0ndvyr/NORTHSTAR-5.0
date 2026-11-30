@@ -160,4 +160,22 @@ describe("NSX-027 / NS-CAN-011 authorization gate", () => {
     await expect(createCanvasConfigFromEnv({ ...env, NORTHSTAR_BFF_SECRET: base64url(new Uint8Array(8)) })).rejects.toThrow(/32 bytes/);
     await expect(createCanvasConfigFromEnv({ ...env, NORTHSTAR_CANVAS_CLIENT_SECRET: "" })).rejects.toBeInstanceOf(BffConfigError);
   });
+
+  // Regression for D3 (2026-11-30): one authorization must never invalidate another (the simulated upstream used to keep
+  // a single global token, so a second session's sign-in made the first one look revoked).
+  it("two browser sessions hold independent authorizations; refreshing or revoking one leaves the other working", async () => {
+    const harness = await createHarness();
+    await harness.connect();
+    const second = harness.newBrowser();
+    await second.connect();
+    const headers = { [BFF_HEADER]: "1" };
+    expect((await harness.browserFetch(read("courses"), { headers })).status).toBe(200);
+    expect((await second.browserFetch(read("courses"), { headers })).status).toBe(200);
+    harness.scenario("expire-token"); // the next call answers 401 once; that session refreshes server-side
+    expect((await second.browserFetch(read("courses"), { headers })).status).toBe(200);
+    expect((await harness.browserFetch(read("courses"), { headers })).status).toBe(200);
+    expect((await second.browserFetch("/api/northstar/v1/disconnect", { method: "POST", headers })).status).toBe(200);
+    expect((await second.browserFetch(read("courses"), { headers })).status).toBe(401);
+    expect((await harness.browserFetch(read("courses"), { headers })).status).toBe(200);
+  });
 });

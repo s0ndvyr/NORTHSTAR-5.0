@@ -5,7 +5,7 @@ import {
   applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
 } from "../domain/provider-store";
-import { readPageBody, runProviderSync, type SyncEnvironment } from "../domain/provider-sync";
+import { readPageBody, releaseSyncLease, runProviderSync, type SyncEnvironment } from "../domain/provider-sync";
 import { createAcademicEventConsumer } from "../domain/academic-events";
 import { PROVIDER_EVENT_CHANNEL, createProviderEvent, parseProviderEvent, type ProviderChangeEvent, type ProviderEventType } from "../domain/provider-events";
 import type { BffConnectionStatus } from "../domain/bff-contract";
@@ -43,6 +43,24 @@ export interface ProviderController {
 }
 
 const holder = newLocalId("tab");
+
+/**
+ * Lease liveness over BroadcastChannel (D2, 2026-11-30): a tab that reloaded or closed mid-sync cannot release its
+ * lease reliably (IndexedDB writes during pagehide may not complete), so before waiting for an unexpired lease the
+ * engine asks its holder. Live tabs answer within milliseconds; no answer in 400 ms means the holder is gone.
+ */
+export const LEASE_CHANNEL = "northstar-provider-lease-v1";
+function isHolderAlive(other: string): Promise<boolean> {
+  if (typeof BroadcastChannel === "undefined") return Promise.resolve(true);
+  return new Promise(resolve => {
+    const channel = new BroadcastChannel(LEASE_CHANNEL);
+    const nonce = newLocalId("probe");
+    const done = (alive: boolean) => { clearTimeout(timer); channel.close(); resolve(alive); };
+    const timer = setTimeout(() => done(false), 400);
+    channel.onmessage = message => { const data = message.data as { type?: string; holder?: string; nonce?: string }; if (data?.type === "lease-alive" && data.holder === other && data.nonce === nonce) done(true); };
+    channel.postMessage({ type: "lease-probe", holder: other, nonce });
+  });
+}
 
 function connectionFrom(status: BffConnectionStatus, previous: ProviderConnection | null, now: string): ProviderConnection | null {
   if (!status.tenantScope || !status.tenantOrigin) return previous;
@@ -105,26 +123,53 @@ export function useProviderStore(): ProviderController {
     random: Math.random,
     isOnline: () => navigator.onLine,
     holder,
+    isHolderAlive,
     onProgress: run => setSyncing(previous => (run.finishedAt ? null : previous && previous.pagesRead === run.pagesRead && previous.status === run.status ? previous : run)),
     onChanges: (changes, conflicts, current) => {
       announce("provider.records.changed.v1", current, [...changes.map(change => ({ entityType: change.entityType, entityId: change.entityId, kind: change.kind })), ...conflicts.map(conflict => ({ entityType: conflict.entityType, entityId: conflict.entityId, kind: "conflict" as const }))], "provider-sync");
     },
   }), [client, update, announce]);
 
-  const refresh = useCallback(async (trigger: SyncTrigger = "manual") => {
+  const retryTimer = useRef<number | null>(null);
+  const refresh = useCallback(async (trigger: SyncTrigger = "manual"): Promise<void> => {
     if (running.current) return;
     running.current = true;
+    // Shown as in progress immediately, before the lease and the first request (NS-CAI-008).
+    setSyncing({ id: "starting", trigger, startedAt: new Date().toISOString(), finishedAt: null, status: "queued", scopesTotal: 0, scopesSucceeded: 0, scopesFailed: 0, pagesRead: 0, recordsAccepted: 0, recordsRejected: 0, requestCost: 0, rateLimitRemaining: null, correlationId: "", errorClass: null });
+    let retryAt: number | null = null;
     try {
       // Ask the browser to protect this data under storage pressure once a connection is in use (best effort).
       if (trigger === "initial") void requestPersistentProviderStorage();
       const outcome = await runProviderSync(environment(), trigger);
       void estimateProviderStorage().then(setStorage);
+      // Another tab holds the lease: try once more when it expires instead of silently doing nothing.
+      if (outcome.run.status === "queued" && outcome.state.syncLease) retryAt = Date.parse(outcome.state.syncLease.expiresAt) + 1000;
       announce(outcome.run.status === "failed" ? "provider.sync.failed.v1" : "provider.sync.progressed.v1", outcome.state, [], "provider-sync");
     } catch { /* storage errors are surfaced through storageMessage */ } finally {
       running.current = false;
       setSyncing(null);
     }
+    if (retryAt !== null && retryTimer.current === null) {
+      retryTimer.current = window.setTimeout(() => { retryTimer.current = null; void refreshRef.current?.(trigger); }, Math.max(1000, retryAt - Date.now()));
+    }
   }, [environment, announce]);
+  const refreshRef = useRef<((trigger: SyncTrigger) => Promise<void>) | null>(null);
+  refreshRef.current = refresh;
+
+  // Answer liveness probes for this tab's lease.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(LEASE_CHANNEL);
+    channel.onmessage = message => { const data = message.data as { type?: string; holder?: string; nonce?: string }; if (data?.type === "lease-probe" && data.holder === holder && typeof data.nonce === "string") channel.postMessage({ type: "lease-alive", holder, nonce: data.nonce }); };
+    return () => channel.close();
+  }, []);
+
+  // A run cut off by reload, navigation or closing must not hold the lease or stay "running" (D2, 2026-11-30).
+  useEffect(() => {
+    const release = () => { void persistence.update(current => releaseSyncLease(current, holder, new Date().toISOString())).catch(() => undefined); };
+    window.addEventListener("pagehide", release);
+    return () => { window.removeEventListener("pagehide", release); if (retryTimer.current !== null) window.clearTimeout(retryTimer.current); };
+  }, [persistence]);
 
   const probe = useCallback(async (): Promise<BridgeProbe> => {
     const result = await client.probe();

@@ -22,9 +22,9 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
   const perPageDefault = options.perPage ?? PER_PAGE_DEFAULT;
   let scenario: FixtureScenario = "baseline";
   let tokenCounter = 0;
-  let accessToken: string | null = null;
-  let refreshToken: string | null = null;
-  let accessExpiresAt = 0;
+  // Independent grants per authorization, as in Canvas: one session's refresh or revocation never invalidates another's.
+  const accessTokens = new Map<string, { expiresAt: number; refresh: string }>();
+  const refreshTokens = new Set<string>();
   const codes = new Set<string>();
   let rateLimited = false;
   const log: string[] = [];
@@ -34,12 +34,13 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
 
   function dataset(): FixtureDataset { return createFixtureDataset(now(), scenario); }
 
-  function issueTokens() {
+  function issueTokens(refresh: string | null) {
     tokenCounter += 1;
-    accessToken = "sim-access-" + tokenCounter + "-" + Math.random().toString(36).slice(2);
-    refreshToken = refreshToken ?? "sim-refresh-" + Math.random().toString(36).slice(2);
-    accessExpiresAt = now().getTime() + 3600_000;
-    return { access_token: accessToken, token_type: "Bearer", refresh_token: refreshToken, expires_in: 3600, user: { id: IDS.user, name: "Simulated Student" } };
+    const access = "sim-access-" + tokenCounter + "-" + Math.random().toString(36).slice(2);
+    const refreshToken = refresh ?? "sim-refresh-" + tokenCounter + "-" + Math.random().toString(36).slice(2);
+    refreshTokens.add(refreshToken);
+    accessTokens.set(access, { expiresAt: now().getTime() + 3600_000, refresh: refreshToken });
+    return { access_token: access, token_type: "Bearer", refresh_token: refreshToken, expires_in: 3600, user: { id: IDS.user, name: "Simulated Student" } };
   }
 
   /** JSON serialization honouring Accept: application/json+canvas-string-ids (64-bit IDs as strings). */
@@ -85,33 +86,41 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       return new Response(null, { status: 302, headers: { location: target.href } });
     }
     if (url.pathname === "/login/oauth2/token") {
-      if (request.method === "DELETE") { accessToken = null; refreshToken = null; return json({}); }
+      if (request.method === "DELETE") {
+        const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+        const grant = accessTokens.get(presented);
+        if (grant) { refreshTokens.delete(grant.refresh); for (const [token, value] of accessTokens) if (value.refresh === grant.refresh) accessTokens.delete(token); }
+        return json({});
+      }
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const form = new URLSearchParams(await request.text());
       if (form.get("client_id") !== "simulated-client" || form.get("client_secret") !== "simulated-secret") return json({ error: "invalid_client" }, 401);
       if (form.get("grant_type") === "authorization_code") {
         const code = form.get("code") ?? "";
         if (!codes.delete(code)) return json({ error: "invalid_grant" }, 400);
-        refreshToken = null;
-        return json(issueTokens());
+        return json(issueTokens(null));
       }
       if (form.get("grant_type") === "refresh_token") {
-        if (!refreshToken || form.get("refresh_token") !== refreshToken || scenario === "revoke-token") return json({ error: "invalid_grant" }, 400);
-        const tokens = issueTokens();
+        const presented = form.get("refresh_token") ?? "";
+        if (!refreshTokens.has(presented) || scenario === "revoke-token") return json({ error: "invalid_grant" }, 400);
+        const tokens = issueTokens(presented);
         return json({ access_token: tokens.access_token, token_type: "Bearer", expires_in: 3600 });
       }
       return json({ error: "unsupported_grant_type" }, 400);
     }
     if (!url.pathname.startsWith("/api/v1/")) return json({ errors: [{ message: "not found" }] }, 404);
     if (request.method !== "GET") return json({ errors: [{ message: "simulated tenant is read-only" }] }, 405);
-    const auth = request.headers.get("authorization");
-    if (scenario === "revoke-token" || !accessToken || auth !== "Bearer " + accessToken) return json({ errors: [{ message: "Invalid access token." }] }, 401, { "www-authenticate": "Bearer realm=\"canvas-lms\"" });
-    if (scenario === "expire-token" || accessExpiresAt <= now().getTime()) {
+    const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+    const grant = accessTokens.get(presented);
+    if (scenario === "revoke-token" || !grant) return json({ errors: [{ message: "Invalid access token." }] }, 401, { "www-authenticate": "Bearer realm=\"canvas-lms\"" });
+    if (scenario === "expire-token" || grant.expiresAt <= now().getTime()) {
       // The access token expired: Canvas answers 401 until the client refreshes it.
       if (scenario === "expire-token") scenario = "baseline";
-      accessToken = "expired";
+      accessTokens.delete(presented);
       return json({ errors: [{ message: "Invalid access token." }] }, 401, { "www-authenticate": "Bearer realm=\"canvas-lms\", error=\"invalid_token\"" });
     }
+    // Slow tenant: every API answer takes 400 ms, so a full sync lasts long enough to be interrupted in a journey.
+    if (scenario === "slow-responses") await new Promise(resolve => setTimeout(resolve, 400));
     const stringIds = (request.headers.get("accept") ?? "").includes("application/json+canvas-string-ids");
     const data = dataset();
     const path = url.pathname.slice("/api/v1".length);

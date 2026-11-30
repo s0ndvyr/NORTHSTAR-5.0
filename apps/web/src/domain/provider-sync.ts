@@ -48,13 +48,36 @@ export interface SyncEnvironment {
   isOnline(): boolean;
   /** Identifies this tab for the sync lease. */
   holder: string;
+  /** Asks the tab holding an unexpired lease whether it is still alive; a holder that does not answer is taken over. */
+  isHolderAlive?(holder: string): Promise<boolean>;
   retry?: RetryPolicy;
   signal?: AbortSignal;
   onChanges?(changes: RecordChange[], conflicts: ConflictRecord[], state: ProviderState): void;
   onProgress?(run: SyncRun, state: ProviderState): void;
 }
 
-const LEASE_MS = 120_000;
+/**
+ * Sync lease (one synchronizing tab). Renewed on every page save and progress update, so a live run keeps it; a run
+ * that died with its tab (reload, close, navigation) loses it within a minute, and its tab releases it on pagehide.
+ */
+export const LEASE_MS = 60_000;
+
+/**
+ * Marks runs and scope reads left "running" by a tab that no longer holds the lease as cancelled. Checkpoints keep
+ * their cursor and staged pages, so the next read resumes instead of restarting (contract 14.1: cancelled preserves
+ * the last complete snapshot and checkpoint).
+ */
+export function cancelInterruptedRuns(state: ProviderState, now: string, exceptRunId: string | null = null): ProviderState {
+  const runs = state.runs.map(item => item.status === "running" && item.finishedAt === null && item.id !== exceptRunId ? { ...item, status: "cancelled" as SyncState, finishedAt: now } : item);
+  const checkpoints = Object.fromEntries(Object.entries(state.checkpoints).map(([key, checkpoint]) => [key, checkpoint.status === "running" ? { ...checkpoint, status: "cancelled" as SyncState } : checkpoint]));
+  return { ...state, runs, checkpoints };
+}
+
+/** Releases this tab's lease and cancels its unfinished run (called when the page is hidden or unloaded). */
+export function releaseSyncLease(state: ProviderState, holder: string, now: string): ProviderState {
+  if (state.syncLease?.holder !== holder) return state;
+  return { ...cancelInterruptedRuns(state, now), syncLease: null, revision: state.revision + 1 };
+}
 
 class StopRun extends Error {
   constructor(readonly status: SyncState, readonly errorClass: ProviderErrorClass) { super(status); }
@@ -122,15 +145,22 @@ export async function runProviderSync(env: SyncEnvironment, trigger: SyncTrigger
     state = await env.update(current => ({ ...current, revision: current.revision + 1, pendingRefresh: { requestedAt: started, trigger } }));
     return finishWithoutRun(env, run, "waiting-for-network", state);
   }
-  // Acquire the lease (one synchronizing tab).
+  // Acquire the lease (one synchronizing tab). A lease whose holder no longer answers (closed or reloaded tab) is free.
+  let deadHolder: string | null = null;
+  const lease = state.syncLease;
+  if (lease && lease.holder !== env.holder && Date.parse(lease.expiresAt) > env.now().getTime() && env.isHolderAlive && !(await env.isHolderAlive(lease.holder))) deadHolder = lease.holder;
   let leased = false;
   state = await env.update(current => {
     const now = env.now().getTime();
-    if (current.syncLease && current.syncLease.holder !== env.holder && Date.parse(current.syncLease.expiresAt) > now) return current;
+    if (current.syncLease && current.syncLease.holder !== env.holder && current.syncLease.holder !== deadHolder && Date.parse(current.syncLease.expiresAt) > now) return current;
     leased = true;
-    return { ...current, revision: current.revision + 1, pendingRefresh: null, syncLease: { holder: env.holder, expiresAt: new Date(now + LEASE_MS).toISOString() }, runs: [...current.runs, run].slice(-MAX_RUNS) };
+    // The lease is free (or expired): anything still marked running belongs to a tab that is gone.
+    const recovered = cancelInterruptedRuns(current, new Date(now).toISOString());
+    return { ...recovered, revision: current.revision + 1, pendingRefresh: null, syncLease: { holder: env.holder, expiresAt: new Date(now + LEASE_MS).toISOString() }, runs: [...recovered.runs, run].slice(-MAX_RUNS) };
   });
   if (!leased) return finishWithoutRun(env, { ...run, status: "queued" }, "queued", state);
+  // Visible status from the first moment (NS-CAI-008): the run is reported before its first request is sent.
+  env.onProgress?.({ ...run }, state);
 
   const publish = async (changes: RecordChange[], conflicts: ConflictRecord[]) => {
     if ((changes.length || conflicts.length) && env.onChanges) env.onChanges(changes, conflicts, state);
@@ -229,7 +259,10 @@ async function readScope(
   let restarted = false;
   const save = async (next: SyncCheckpoint) => {
     checkpoint = next;
-    latest = await env.update(current => ({ ...current, revision: current.revision + 1, checkpoints: { ...current.checkpoints, [key]: next } }));
+    latest = await env.update(current => ({
+      ...current, revision: current.revision + 1, checkpoints: { ...current.checkpoints, [key]: next },
+      syncLease: current.syncLease?.holder === env.holder ? { holder: env.holder, expiresAt: new Date(env.now().getTime() + LEASE_MS).toISOString() } : current.syncLease,
+    }));
     setState(latest);
   };
   await save({ ...checkpoint, lastAttemptAt: env.now().toISOString() });
