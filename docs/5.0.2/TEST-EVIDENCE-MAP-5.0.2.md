@@ -7,7 +7,25 @@ All results below were produced in the Claude Code cloud container:
 
 ## 1. Final qualification
 
-<!-- QUALIFICATION-RESULT -->
+`bash apps/web/scripts/qualify.sh`, unmodified, on **`ca4b98605df064d0e6321dff74b0e8a42225ee09`** (tree `ccf940b50e20bfb1db4ea5d54a1859cfa6464988`): **RESULT: ALL STEPS PASSED.** Log: `evidence/qualification-ca4b986.log`, SHA-256 `e9e0c92c42dbfb00f6e94ea0d735a37bb7a74e96b6c1c69ba08e5ea14a0f5620`.
+
+| Step | Result |
+|---|---|
+| Preconditions (Node 22, ignored outputs, clean tree) | pass |
+| Typecheck; architecture guard; tooling self-test (26/26); production audit | pass; 0 vulnerabilities |
+| Vitest | 29 files, 288 tests passed |
+| Production build; bundle budget | JS 699.96/800 raw, 209.96/250 gzip; CSS 98.31/125 raw, 18.33/30 gzip; total gzip 228.28/300 KiB |
+| Browser, default build | 65 passed, 3 skipped (CSP journey; J66 and J67 need the open gate) |
+| Browser, CSP enforced | 66 passed, 2 skipped (J66, J67) |
+| Browser, O-2 qualification build | 66 passed, 2 skipped (CSP journey; J59 needs the closed gate) |
+| Working tree clean afterwards | pass |
+
+Earlier formal runs, kept as evidence:
+
+| Run | Result | Root cause | Resolution |
+|---|---|---|---|
+| `evidence/qualification-ed8f7c3-FAILED.log` | Failed: J58 (default build) and J52 (CSP build) | The simulated fixture has one global scenario. The new coursework journeys set it while provider and recovery journeys ran in another worker | `b15f891`: the three files that use the fixture run in one Playwright project with one worker. No assertion changed |
+| `evidence/qualification-b15f891-FAILED.log` | Failed: draft journey (O-2 build). Both fields were reset after typing | R-501-05: owner-accepted route-transition input loss, 5.0.6. 0 of 30 isolated repeats reproduced it | `ca4b986`: the journey types after the page settles. No assertion changed |
 
 ## 2. Domain and script tests (Vitest)
 
@@ -32,9 +50,9 @@ Three builds, each running the whole suite:
 
 | Build | Result |
 |---|---|
-| Default (gate closed) | see §1 (expected: all pass; the CSP journey and J66/J67 skip by design) |
-| CSP enforced (`NORTHSTAR_CSP=enforce`) | see §1 (expected: all pass; J66/J67 skip) |
-| O-2 qualification (`NORTHSTAR_O2_GATE=qualification`, gate open, disposable profile) | see §1 (expected: all pass; the CSP journey and J59 skip) |
+| Default (gate closed) | 65 passed, 3 skipped by design |
+| CSP enforced (`NORTHSTAR_CSP=enforce`) | 66 passed, 2 skipped |
+| O-2 qualification (`NORTHSTAR_O2_GATE=qualification`, gate open, disposable profile) | 66 passed, 2 skipped |
 
 New journeys (`e2e/coursework.pw.mjs`):
 

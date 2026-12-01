@@ -19,6 +19,8 @@ Classification:
 | R-502-09 | Route-transition input loss (R-501-05), in-memory BFF sessions (R-501-06), plaintext provider data (R-501-07) | as 5.0.1 | Unchanged | Carried, 5.0.6 |
 | R-502-10 | An order-only JSON difference treated as a change, preserving a false conflict (found during 5.0.2 development, never released) | — | Order-independent equality; regression tests; negative control NC-8b | Closed |
 | R-502-11 | Settings JSON backup export failed while Canvas was connected (pre-existing 5.0.1 defect D-502-D1) | — | Settings receives the local workspace; regression journey J64 fails on the old code (NC-9) | Closed |
-| R-502-12 | Bundle growth | Low · Low | Budgets enforced: JS 700.2/800 raw, 210.0/250 gzip; CSS 98.3/125; combined 228.3/300 KiB | Closed, monitored |
+| R-502-12 | Bundle growth | Low · Low | Budgets enforced: JS 699.96/800 raw, 209.96/250 gzip; CSS 98.31/125; combined 228.28/300 KiB | Closed, monitored |
+| R-502-13 | Browser journeys sharing the simulated fixture's global scenario interfere when run in parallel (qualification of ed8f7c3) | — | Those journeys run in one project with one worker | Closed |
+| R-502-14 | R-501-05 route-transition input loss observed once in testing (qualification of b15f891) | Low · Low (unsaved typing only) | Unchanged product risk; the journey types after the page settles | Carried as R-501-05, 5.0.6 |
 
 Real Canvas verification (V-501-01..05) remains gated by NSX-027, unchanged.

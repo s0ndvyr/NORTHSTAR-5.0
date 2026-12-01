@@ -33,7 +33,7 @@ No row is marked complete on documentation alone.
 
 ## 3. Qualification of the delivered commit
 
-The command, the result and the log are in TEST-EVIDENCE-MAP-5.0.2.md §1 and `evidence/`.
+`qualify.sh` on **`ca4b98605df064d0e6321dff74b0e8a42225ee09`** (tree `ccf940b5…`): **ALL STEPS PASSED** (`evidence/qualification-ca4b986.log`). Every "Qualified" row above refers to this run. Commits after it change documentation only. Two earlier failed runs and their root causes are in TEST-EVIDENCE-MAP-5.0.2.md §1.
 
 ## 4. Approved deferrals carried (not claimed)
 
