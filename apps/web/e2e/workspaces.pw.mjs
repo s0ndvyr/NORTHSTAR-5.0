@@ -110,6 +110,11 @@ test("records an explicit grade without inferring it from assignment status", as
 
 test("saves a writing draft and runs the local structural review", async ({ page }) => {
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Review Center/ }).click();
+  // R-501-05 (owner-accepted, transition rework in 5.0.6): typing while the page is still entering can be lost when a
+  // state update lands mid-transition. Observed once in the 5.0.2 qualification of b15f891 (both fields reset). The
+  // journey types only after the entering page has settled; what it asserts is unchanged.
+  await expect(page.locator("main#main-content")).toHaveCount(1);
+  await expect(page.locator("main#main-content")).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "New draft" }).click();
   await page.getByLabel("Draft title").fill("Browser qualification essay");
   await page.getByLabel("Your writing").fill("This is a short sample draft. It is saved locally for a workflow check.");
