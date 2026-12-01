@@ -1,3 +1,4 @@
+import { resolveAssignmentDestination, type AssignmentDestination } from "../domain/assignment-destination";
 import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, ArrowUpRight, BookOpen, CloudOff, RefreshCw, ShieldCheck } from "lucide-react";
@@ -64,6 +65,19 @@ function OverlayEditor({ detail, message, setMessage }: { detail: AssignmentProv
   </form>;
 }
 
+/** Where the work happens (assignment-destination.ts): the real destination first, the plain provider link beside it. */
+function WorkDestination({ destination, name, fallback }: { destination: AssignmentDestination; name: string; fallback: string | null }) {
+  return <div className="work-destination" aria-label="Where to do this work">
+    <span className="eyebrow">WHERE TO DO THIS WORK</span>
+    <div className="data-upgrade-actions">
+      {destination.url ? <a className="primary-action" href={destination.url} target="_blank" rel="noopener noreferrer">{destination.label} <ArrowUpRight size={13}/></a> : <b>{destination.label}</b>}
+      {destination.providerLink && <a className="text-link" href={destination.providerLink} target="_blank" rel="noopener noreferrer">Open in {name} <ArrowUpRight size={12}/></a>}
+      {!destination.url && !destination.providerLink && fallback && <a className="text-link" href={fallback} target="_blank" rel="noopener noreferrer">Open in {name} <ArrowUpRight size={12}/></a>}
+    </div>
+    <p className="editor-hint">{destination.note}</p>
+  </div>;
+}
+
 export function AssignmentOfficialPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
   const [message, setMessage] = useState("");
   const detail = index.assignments.get(id);
@@ -87,10 +101,10 @@ export function AssignmentOfficialPanel({ index, id }: { index: ProviderViewInde
       </div>
       {fields.lockExplanation && <p className="editor-hint">{fields.lockExplanation}</p>}
       <p className="editor-hint">Group: {detail.group ? detail.group.fields.name + (detail.group.fields.groupWeight !== null ? " (" + detail.group.fields.groupWeight + "% of the course grade, per " + name + ")" : "") : "—"} · Submission method: {fields.submissionTypes.join(", ").replaceAll("_", " ") || "not stated"}</p>
-      {url && <a className="primary-action" href={url} target="_blank" rel="noopener noreferrer">Open in {name} to complete or turn in <ArrowUpRight size={13}/></a>}
+      <WorkDestination destination={resolveAssignmentDestination(fields, name)} name={name} fallback={url}/>
       {submission && submission.comments.length > 0 && <div><span className="eyebrow">INSTRUCTOR FEEDBACK</span>{submission.comments.map((comment, position) => <div className="detail-related" key={position}><div><b>{comment.authorName ?? "Instructor"}</b><small>{when(comment.createdAt)}</small><p>{comment.text}</p></div></div>)}</div>}
       {fields.rubric && fields.rubric.length > 0 && <div><span className="eyebrow">RUBRIC</span>{fields.rubric.map(criterion => { const assessed = rubricPoints(criterion.id); return <div className="detail-related" key={criterion.id}><div><b>{criterion.description}</b><small>{assessed?.points !== null && assessed?.points !== undefined ? assessed.points + " / " : ""}{criterion.points ?? "—"} pts{assessed?.comments ? " · " + assessed.comments : ""}</small></div></div>; })}</div>}
-      {(fields.descriptionLinks.length > 0 || detail.moduleContext.length > 0 || fields.externalToolUrl) && <div><span className="eyebrow">MATERIALS</span>{detail.moduleContext.map(context => <p className="editor-hint" key={context.module}>In module “{context.module}”</p>)}{fields.descriptionLinks.map(link => <p key={link.url}><a className="text-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label} <ArrowUpRight size={12}/></a></p>)}{fields.externalToolUrl && <p className="editor-hint">This assignment uses an external tool. Launch it from {name}; NORTHSTAR does not launch tools.</p>}</div>}
+      {(fields.descriptionLinks.length > 0 || detail.moduleContext.length > 0) && <div><span className="eyebrow">MATERIALS</span>{detail.moduleContext.map(context => <p className="editor-hint" key={context.module}>In module “{context.module}”</p>)}{fields.descriptionLinks.map(link => <p key={link.url}><a className="text-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label} <ArrowUpRight size={12}/></a></p>)}</div>}
       {changes.length > 0 && <div><span className="eyebrow">OFFICIAL CHANGES</span>{changes.map((entry, position) => <p className="editor-hint" key={position}>{when(entry.at)} · {entry.kind === "changed" ? "Changed: " + entry.fields.join(", ") + Object.entries(entry.detail).map(([field, change]) => field === "dueAt" ? " (due " + when(String(change.from)) + " → " + when(String(change.to)) + ")" : "").join("") : entry.kind}</p>)}</div>}
     </section>
     <OverlayEditor key={detail.overlay?.revision ?? 0} detail={detail} message={message} setMessage={setMessage}/>

@@ -80,8 +80,8 @@ export type AssignmentPriority = "low" | "normal" | "high" | "urgent";
 
 /**
  * Origin of a record in the unified workspace view. "canvas" records exist only in the in-memory projection
- * (academic-projection.ts) built from the 5.0.1 provider store; the v1 snapshot validator accepts only "demo" and
- * "northstar", so a provider record can never be written into the v1 snapshot (O-2: no v1 schema change in 5.0.1).
+ * (academic-projection.ts) built from the 5.0.1 provider store; the local workspace validators (v1 and v2) accept only
+ * "demo" and "northstar", so a provider record can never be written into the local workspace.
  */
 export type RecordSource = "demo" | "northstar" | "canvas";
 

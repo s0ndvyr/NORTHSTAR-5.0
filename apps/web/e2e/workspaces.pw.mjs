@@ -758,7 +758,7 @@ test("WC-05: the Gradebook shows Scored while the stored grade status stays grad
   await expect(page.locator("main")).toContainText("Graded");
 });
 
-// The product version comes from package.json (5.0.0 in Phase 5.0.0, 5.0.1 since Phase 5.0.1).
+// The product version comes from package.json (5.0.0 in Phase 5.0.0, 5.0.1 in Phase 5.0.1, 5.0.2 since Phase 5.0.2).
 const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const VERSION_PATTERN = APP_VERSION.replaceAll(".", "\\.");
 

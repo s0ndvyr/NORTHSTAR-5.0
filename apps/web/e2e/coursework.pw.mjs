@@ -287,3 +287,25 @@ test("J67 @o2 a stored workspace from a newer, unknown schema version shows the 
   expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBe(future);
   expect(await page.evaluate(key => localStorage.getItem(key), PREMIGRATION)).toBeNull();
 });
+
+test("J68 work destinations: Google document from the instructions, external tool through Canvas, writing to the Canvas page", async ({ page }) => {
+  await page.request.post(BFF + "/simulated/scenario", { headers: { "x-northstar-bff": "1", "content-type": "application/json" }, data: { scenario: "baseline" } });
+  await page.goto("/integrations/canvas");
+  await page.getByRole("button", { name: "Connect Simulated provider" }).click();
+  await expect(page.locator(".sync-indicator")).toContainText("Synced", { timeout: 30_000 });
+  const destination = async title => {
+    await page.goto("/assignments");
+    await page.goto(await page.getByRole("link", { name: title }).getAttribute("href"));
+    return page.getByLabel("Where to do this work");
+  };
+  const timeline = await destination("Timeline Draft");
+  await expect(timeline.getByRole("link", { name: "Open the Google document" })).toHaveAttribute("href", "https://docs.google.com/document/d/simulated-timeline-template/edit");
+  await expect(timeline.getByRole("link", { name: /^Open in Simulated provider/ })).toHaveAttribute("href", /\/assignments\/1000000000000000305$/);
+  const tool = await destination("Midterm Project Proposal");
+  await expect(tool.getByRole("link", { name: "Open the course's external tool" })).toHaveAttribute("href", /\/assignments\/1000000000000000204$/);
+  await expect(tool).toContainText("does not launch tools or submit for you");
+  const writing = await destination("Reading Response: Chapter 9");
+  await expect(writing.getByRole("link", { name: "Open in Simulated provider to complete and turn in" })).toHaveAttribute("href", /\/assignments\/1000000000000000203$/);
+  const quiz = await destination("Quiz 4: Membranes");
+  await expect(quiz.getByRole("link", { name: "Open the quiz in Simulated provider" })).toBeVisible();
+});

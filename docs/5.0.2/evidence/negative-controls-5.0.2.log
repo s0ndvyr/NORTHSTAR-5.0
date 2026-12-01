@@ -1,0 +1,33 @@
+# Phase 5.0.2 negative controls (development evidence, 2026-12-01). Each line names a deliberate defect injected into
+# a copy of the code, the tests that failed against it, and confirms the code was restored. NC-6 is a redundant layer:
+# removing only the save-path gate check leaves upgradeStoredWorkspace refusing (NC-7 removes that layer and is caught).
+# NC-8 was not caught by the first regression test; NC-8b adds the reordered-text test that catches it.
+NC-1 skip archive before v2 (write v2 directly) => exit 1 failing: 5
+    × T-M6: archives the exact v1 text, then writes v2, then the change; nothing else is written 12ms
+    × T-M7: an archive failure (quota) blocks the v2 write; v1 is untouched and a lossless change still saves as v1 6ms
+    × T-M8: a write interrupted between the archive and the v2 write leaves v1 readable, and a retry upgrades cleanly 2ms
+    × T-M13: restoring the pre-upgrade copy returns the exact original text and keeps the replaced data 1ms
+    × BR-2: the pre-upgrade copy survives a forced restore (import) and a reset 4ms
+NC-2 drop the v1 lossy-personal-data guard => exit 1 failing: 3
+    × refuses to store a change v1 cannot hold (personal Completed, a target date) and leaves the stored bytes unchanged 7ms
+    × T-M7: an archive failure (quota) blocks the v2 write; v1 is untouched and a lossless change still saves as v1 2ms
+    × T-M8: a write interrupted between the archive and the v2 write leaves v1 readable, and a retry upgrades cleanly 2ms
+NC-3 archive reports success without writing => exit 1 failing: 7
+    × T-M6: archives the exact v1 text, then writes v2, then the change; nothing else is written 6ms
+    × T-M7: an archive failure (quota) blocks the v2 write; v1 is untouched and a lossless change still saves as v1 4ms
+    × T-M8: a write interrupted between the archive and the v2 write leaves v1 readable, and a retry upgrades cleanly 3ms
+    × T-M9: a failed read-back of the v2 write restores the exact v1 text 1ms
+    × T-M13: restoring the pre-upgrade copy returns the exact original text and keeps the replaced data 2ms
+    × BR-2: the pre-upgrade copy survives a forced restore (import) and a reset 2ms
+    × T-M15 (text part) / BR-6: the upgrade writes only the workspace and the pre-upgrade copy; attachment metadata is unchanged 1ms
+NC-4 gate ignored (always open) => exit 1 failing: 1
+    × seeds a new browser with v1 text identical to what 5.0.1 stored 6ms
+NC-5 restore without preserving replaced data => exit 1 failing: 1
+    × T-M13: restoring the pre-upgrade copy returns the exact original text and keeps the replaced data 7ms
+NC-6 save ignores the closed gate (upgrades without authorization) => exit 0 failing: 0
+NC-7 upgradeStoredWorkspace ignores the closed gate => exit 1 failing: 1
+    × saves lossless changes as v1, never writes v2 and never creates a pre-upgrade copy 14ms
+NC-8 key-order-sensitive unchanged check (the defect found by the browser journeys) => exit 0 failing: 0
+NC-8b key-order-sensitive unchanged check, with the reordered-text test => exit 1 failing: 1
+    × the same workspace stored with a different key order saves as unchanged, not as a conflict 7ms
+NC-9 (browser) D-502-D1 reintroduced (Settings given the merged view) => J64 failed: page.waitForEvent download timeout (no export). Restored code => J64 passed.

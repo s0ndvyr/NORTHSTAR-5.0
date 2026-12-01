@@ -83,7 +83,7 @@ export function createFixtureDataset(now: Date, scenario: FixtureScenario = "bas
     assignment(IDS.hist, "1000000000000000302", { name: scenario === "due-date-changed" ? "Map Exercise (revised)" : "Map Exercise", due_at: at(now, 1), points_possible: 10, assignment_group_id: "412" }),
     assignment(IDS.hist, "1000000000000000303", { name: "Primary Source Analysis 1", due_at: at(now, -14), points_possible: 10, assignment_group_id: "412" }),
     assignment(IDS.hist, "1000000000000000304", { name: "Primary Source Analysis 2", due_at: at(now, 10), points_possible: 10, assignment_group_id: "412" }),
-    assignment(IDS.hist, "1000000000000000305", { name: "Timeline Draft", due_at: at(now, 12), points_possible: 15, assignment_group_id: "412" }),
+    assignment(IDS.hist, "1000000000000000305", { name: "Timeline Draft", due_at: at(now, 12), points_possible: 15, assignment_group_id: "412", description: "<p>Build your timeline in the <a href=\"https://docs.google.com/document/d/simulated-timeline-template/edit\">timeline template</a>, then turn it in.</p>" }),
   ].filter(item => !(scenario === "assignment-removed" && item.id === "1000000000000000302"));
   const chemAssignments: Json[] = [assignment(IDS.chem, "88201", { name: "Final Exam", due_at: at(now, -200), points_possible: 100, assignment_group_id: "421" })];
 

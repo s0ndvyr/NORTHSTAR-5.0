@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, RotateCcw, Trash2 } from "lucide-react";
 import type { AcademicSnapshot } from "./domain/academic";
 import { LOSS_DESCRIPTIONS } from "./domain/academic-schema";
-import { createAcademicBackup, createLossyV1Backup, loadPremigrationEntries, removePremigrationEntry, restorePremigrationEntry, type StoredSchemaVersion } from "./domain/academic-repository";
+import { createLossyV1Backup, loadPremigrationEntries, removePremigrationEntry, restorePremigrationEntry, type StoredSchemaVersion } from "./domain/academic-repository";
 import { upgradeGate } from "./domain/data-upgrade-gate";
 
 export function downloadText(text: string, fileName: string, type = "application/json"): void {
@@ -29,10 +29,6 @@ export function DataUpgradePanel({ snapshot, storedVersion, onRestored }: { snap
       : "Not enabled: waiting for the owner's written authorization (O-2)";
   const formatText = storedVersion === 2 ? "Version 2 (personal and official assignment states stored separately)"
     : storedVersion === 1 ? "Version 1 (readable by NORTHSTAR 5.0.1 and earlier)" : "Not saved in this browser";
-  const exportCurrent = () => {
-    downloadText(createAcademicBackup(snapshot, storedVersion === 1 ? 1 : 2), "northstar-backup-" + stamp() + ".json");
-    setMessage("Backup download started (attachments are not included in a JSON backup).");
-  };
   const exportV1 = () => {
     const result = createLossyV1Backup(snapshot);
     downloadText(result.text, "northstar-backup-version-1-" + stamp() + ".json");
@@ -68,9 +64,8 @@ export function DataUpgradePanel({ snapshot, storedVersion, onRestored }: { snap
       </div>}
       {message && <small role="status">{message}</small>}
     </div>
-    <div className="data-upgrade-actions">
-      <button className="quiet-action" onClick={exportCurrent}><Download size={14}/> Export backup</button>
-      {storedVersion === 2 && <button className="quiet-action" onClick={exportV1}><Download size={14}/> Export for an older NORTHSTAR</button>}
-    </div>
+    {storedVersion === 2 && <div className="data-upgrade-actions">
+      <button className="quiet-action" onClick={exportV1}><Download size={14}/> Export for an older NORTHSTAR</button>
+    </div>}
   </section>;
 }

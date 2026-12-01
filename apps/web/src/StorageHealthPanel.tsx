@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { loadAcademicRecoveryEntries, removeAcademicRecoveryEntry, type AcademicRecoveryEntry, type UnreadableReason } from "./domain/academic-repository";
 import { auditStoredArtifacts, type ArtifactAuditResult } from "./domain/artifact-audit";
-import { deleteAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
+import { deleteAssignmentArtifactFile, readAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 
 const REASON_LABEL: Record<UnreadableReason, string> = {
   "malformed-json": "Damaged or cut-off text",
@@ -81,6 +81,22 @@ export function StorageHealthPanel() {
     }
   }, [result]);
 
+  /** NSX-029 orphan recovery: an unlinked file can be saved before anyone decides to remove it. */
+  const downloadOrphan = useCallback(async (id: string) => {
+    try {
+      const stored = await readAssignmentArtifactFile(id);
+      if (!stored) { setMessage("That file is no longer stored."); return; }
+      const url = URL.createObjectURL(stored.blob);
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = stored.fileName;
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      URL.revokeObjectURL(url);
+      setMessage("Download started. The file is still stored in this browser.");
+    } catch {
+      setMessage("The file could not be read. Nothing was changed.");
+    }
+  }, []);
+
   const audit = result?.status === "ok" ? result.audit : null;
   const orphanBytes = audit ? audit.orphans.reduce((total, file) => total + file.sizeBytes, 0) : 0;
 
@@ -121,6 +137,7 @@ export function StorageHealthPanel() {
             {audit.missingBytes.length > 0 && <li>{audit.missingBytes.length} attachment{audit.missingBytes.length === 1 ? "" : "s"} listed on assignments whose file is not stored here: {audit.missingBytes.map(item => item.fileName).join(", ")}</li>}
           </ul>
         )}
+        {audit && audit.orphans.length > 0 && <ul aria-label="Files no assignment uses">{audit.orphans.map(file => <li key={file.id}><span>{file.fileName} · {formatBytes(file.sizeBytes)}</span><span className="storage-health-actions"><button type="button" className="quiet-action" onClick={() => void downloadOrphan(file.id)} aria-label={"Download unlinked file " + file.fileName}>Download</button></span></li>)}</ul>}
         {audit && audit.orphans.length > 0 && <button type="button" className="quiet-action" onClick={() => void removeUnlinked()} disabled={busy}>Remove {audit.orphans.length} unlinked file{audit.orphans.length === 1 ? "" : "s"}</button>}
       </div>
       {message && <p role="status" className="storage-health-message">{message}</p>}
