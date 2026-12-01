@@ -76,6 +76,10 @@ jobs:
         run: NORTHSTAR_CSP=enforce npm run build
       - name: Browser qualification under the enforced policy (fails on any CSP violation)
         run: npx playwright test
+      - name: Build with the O-2 upgrade gate opened for qualification only (Phase 5.0.2; never an owner authorization)
+        run: NORTHSTAR_O2_GATE=qualification npm run build
+      - name: Browser qualification with the O-2 gate open (v1 -> v2 upgrade journeys; disposable browser profile)
+        run: npx playwright test
       - name: Upload browser qualification traces
         if: always()
         uses: actions/upload-artifact@v4

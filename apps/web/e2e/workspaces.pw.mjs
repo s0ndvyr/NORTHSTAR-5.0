@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+// 5.0.2: the stored workspace is schema v1 on a normal build (O-2 not authorized) and v2 on a build whose O-2 gate is
+// open (NORTHSTAR_O2_GATE=qualification). Journeys that inspect stored text accept the version the build must write.
+const gateOpenBuild = async page => (await page.locator(".qualification-banner").count()) > 0;
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem("northstar-e2e-clean") !== "1") {
@@ -262,7 +266,7 @@ test("tells the student when saved data cannot be loaded and never replaces it s
   await expect(page.getByText("Your saved academic data could not be loaded")).toBeHidden();
 
   const after = await page.evaluate(([key, recovery]) => ({ saved: JSON.parse(localStorage.getItem(key) || "null"), archived: JSON.parse(localStorage.getItem(recovery) || "[]") }), [storageKey, recoveryKey]);
-  expect(after.saved.schemaVersion).toBe(1);
+  expect(after.saved.schemaVersion).toBe(await gateOpenBuild(page) ? 2 : 1);
   expect(after.archived).toHaveLength(1);
   expect(after.archived[0].raw).toBe(damaged);
   expect(after.archived[0].reason).toBe("malformed-json");
@@ -568,7 +572,7 @@ test("a tab showing unreadable-data recovery never adopts another tab's workspac
 });
 
 test("D-3: demo assignments are labelled DEMO and stay editable; your own assignments are labelled PERSONAL", async ({ page }) => {
-  const demo = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.find(item => item.source === "demo" && item.status === "not_started"));
+  const demo = await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.find(item => item.source === "demo" && (item.status ?? item.personalStatus) === "not_started"));
   await page.goto("/assignments");
   const demoRow = page.locator(".assignment-row").filter({ has: page.getByRole("link", { name: demo.title, exact: true }) });
   await expect(demoRow.locator(".origin-label")).toHaveText("DEMO");
@@ -704,9 +708,11 @@ test("WC-03: the course editor has no progress field and progress is derived fro
   await page.evaluate(key => {
     const snapshot = JSON.parse(localStorage.getItem(key));
     const course = snapshot.courses.find(item => item.code === "QA 310");
-    const template = snapshot.assignments[0];
+    const { status: _v1, personalStatus: _personal, providerState: _provider, ...template } = snapshot.assignments[0];
+    const v2 = snapshot.schemaVersion === 2;
     ["graded", "submitted", "in_progress", "not_started"].forEach((status, index) => {
-      snapshot.assignments.push({ ...template, id: `wc03-${index}`, courseId: course.id, title: `WC-03 ${status}`, status });
+      const state = !v2 ? { status } : status === "graded" || status === "submitted" ? { providerState: { status, source: "demo", observedAt: template.updatedAt } } : { personalStatus: status };
+      snapshot.assignments.push({ ...template, id: `wc03-${index}`, courseId: course.id, title: `WC-03 ${status}`, ...state });
     });
     snapshot.revision = (snapshot.revision ?? 0) + 1;
     localStorage.setItem(key, JSON.stringify(snapshot));
@@ -748,7 +754,7 @@ test("WC-05: the Gradebook shows Scored while the stored grade status stays grad
 
   // Provider-owned assignment states keep their own label.
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Assignments/ }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.some(item => item.status === "graded"))).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")).assignments.some(item => (item.status ?? item.providerState?.status) === "graded"))).toBe(true);
   await expect(page.locator("main")).toContainText("Graded");
 });
 

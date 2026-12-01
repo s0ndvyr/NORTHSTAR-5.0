@@ -125,6 +125,19 @@ export function downgradeSnapshot(snapshot: AcademicSnapshot): SnapshotDowngrade
 export function sameSnapshot(a: unknown, b: unknown): boolean {
   return canonicalJson(a) === canonicalJson(b);
 }
+/** Stable, order-independent fingerprint (FNV-1a, 2 x 32-bit) of a workspace's content; used by the restore journal. */
+export function snapshotFingerprint(value: unknown): string {
+  const text = canonicalJson(value);
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ text.length;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b ^ code ^ (a >>> 7), 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0") + "-" + text.length;
+}
+
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
   if (value !== null && typeof value === "object") {

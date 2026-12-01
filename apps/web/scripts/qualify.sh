@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NORTHSTAR 5.0.x project qualification (A-1 in 5.0.0; reused unchanged for the Phase 5.0.1 gate): the same steps, in the same order, with the same commands as
+# NORTHSTAR 5.0.x project qualification (A-1 in 5.0.0; Phase 5.0.1 gate; Phase 5.0.2 adds the O-2 qualification-build run): the same steps, in the same order, with the same commands as
 # .github/workflows/northstar-web-qualification.yml. Run from anywhere inside a Git checkout with npm registry access
 # (a GitHub Codespace is the intended place):
 #   bash apps/web/scripts/qualify.sh
@@ -95,6 +95,10 @@ step "Install Chromium and its system dependencies" npx playwright install --wit
 step "Browser qualification (default build; only the CSP journey skips without a policy, as in CI)" npx playwright test
 step "Build with the opt-in CSP" env NORTHSTAR_CSP=enforce npm run build
 step "Browser qualification (CSP enforced)" npx playwright test
+# Phase 5.0.2 (O-2): the saved-data upgrade is qualified in a build whose gate is opened for automated tests only. The
+# default build above keeps the gate closed (no owner authorization is recorded), so its @o2 journeys skip.
+step "Build with the O-2 upgrade gate opened for qualification only" env NORTHSTAR_O2_GATE=qualification npm run build
+step "Browser qualification (O-2 gate open: v1 -> v2 upgrade journeys)" npx playwright test
 step "Working tree is still clean after qualification" clean_tree
 echo; echo "finished: $(date -u +%FT%TZ)"
 echo "commit:  $SHA"

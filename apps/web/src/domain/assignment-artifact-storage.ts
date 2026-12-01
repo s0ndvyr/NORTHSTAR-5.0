@@ -36,6 +36,9 @@ function openDatabase(): Promise<IDBDatabase> {
 
 export async function saveAssignmentArtifactFile(file: File): Promise<StoredArtifactMetadata> {
   if (file.size > MAX_ASSIGNMENT_ARTIFACT_BYTES) throw new Error("Files must be 25 MB or smaller.");
+  // 5.0.2 quota handling: refuse before writing when the browser reports too little space (bytes plus a margin).
+  const estimate = await estimateBrowserStorage();
+  if (estimate && estimate.quota - estimate.usage < file.size * 1.1 + 65536) throw Object.assign(new Error("Browser storage is too full for this file (about " + Math.max(0, Math.floor((estimate.quota - estimate.usage) / 1048576)) + " MB free). Nothing was stored."), { name: "QuotaExceededError" });
   const id = "artifact-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
   const record: StoredArtifact = {
     id, blob: file, fileName: file.name, mimeType: file.type || "application/octet-stream",
@@ -113,4 +116,60 @@ export async function deleteAssignmentArtifactFile(id: string): Promise<void> {
   } finally {
     database.close();
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Phase 5.0.2 (NSX-029): bytes for the workspace archive, batch restore in one transaction, space estimate.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface StoredArtifactBytes extends StoredArtifactInfo { bytes: Uint8Array }
+
+/** Reads one file's bytes for the archive; null when no bytes are stored under this id. */
+export async function readAssignmentArtifactBytes(id: string): Promise<StoredArtifactBytes | null> {
+  const stored = await readAssignmentArtifactFile(id);
+  if (!stored) return null;
+  return { id, fileName: stored.fileName, mimeType: stored.mimeType, sizeBytes: stored.sizeBytes, addedAt: stored.addedAt, bytes: new Uint8Array(await stored.blob.arrayBuffer()) };
+}
+
+export interface ArtifactRecordInput { id: string; bytes: Uint8Array; fileName: string; mimeType: string; sizeBytes: number; addedAt: string }
+
+/**
+ * Stores several files in ONE IndexedDB transaction (all or nothing within IndexedDB). Never replaces existing bytes:
+ * `add` fails the whole transaction if an id is already present, so a restore cannot overwrite a file.
+ */
+export async function putAssignmentArtifactRecords(records: ArtifactRecordInput[]): Promise<void> {
+  if (!records.length) return;
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
+      const store = transaction.objectStore(STORE_NAME);
+      for (const record of records) {
+        const value: StoredArtifact = { id: record.id, blob: new Blob([record.bytes], { type: record.mimeType }), fileName: record.fileName, mimeType: record.mimeType, sizeBytes: record.sizeBytes, addedAt: record.addedAt };
+        store.add(value);
+      }
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not store the restored files."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Storing the restored files was interrupted."));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+/** Browser storage estimate for space checks; null when the browser does not report one. */
+export async function estimateBrowserStorage(): Promise<{ quota: number; usage: number } | null> {
+  try {
+    if (typeof navigator === "undefined" || !navigator.storage?.estimate) return null;
+    const estimate = await navigator.storage.estimate();
+    return typeof estimate.quota === "number" && typeof estimate.usage === "number" ? { quota: estimate.quota, usage: estimate.usage } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True for a storage-full failure from IndexedDB or localStorage (names differ between browsers). */
+export function isQuotaError(error: unknown): boolean {
+  const name = error instanceof DOMException || error instanceof Error ? error.name : "";
+  return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED";
 }

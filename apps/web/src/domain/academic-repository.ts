@@ -17,6 +17,8 @@ export const ACADEMIC_RECOVERY_KEY = "northstar-5-academic-recovery-v1";
  */
 export const ACADEMIC_PREMIGRATION_KEY = "northstar-5-academic-premigration-v1";
 export type StoredSchemaVersion = 1 | 2;
+/** Journal of a workspace-archive restore in progress (NSX-029, workspace-archive.ts); absent when none is running. */
+export const ARCHIVE_RESTORE_JOURNAL_KEY = "northstar-5-archive-restore-journal-v1";
 const VALID_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 
 export type CourseInput = Pick<AcademicCourse, "code" | "name" | "instructor" | "color" | "progress">;
@@ -883,6 +885,55 @@ export function saveAcademicSnapshotResult(snapshot: AcademicSnapshot, force = f
  */
 export function saveAcademicSnapshot(snapshot: AcademicSnapshot, force = false): boolean {
   return saveAcademicSnapshotResult(snapshot, force).ok;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Workspace archive support (NSX-029): the stored text as-is, and the restore journal.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The workspace exactly as stored, for the archive; null when it is absent, unreadable or storage is blocked. */
+export function readStoredWorkspace(): { text: string; version: StoredSchemaVersion; snapshot: AcademicSnapshot } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const text = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    const parsed = text === null ? null : parseStoredSnapshot(text);
+    return text !== null && parsed ? { text, version: parsed.version, snapshot: parsed.snapshot } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The raw journal value (validated by the caller); null when absent or storage is blocked. */
+export function readRestoreJournal(): unknown {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ARCHIVE_RESTORE_JOURNAL_KEY);
+    return raw === null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** Writes and reads back the journal; false when it could not be stored (the restore must then not start). */
+export function writeRestoreJournal(journal: unknown): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const text = JSON.stringify(journal);
+    window.localStorage.setItem(ARCHIVE_RESTORE_JOURNAL_KEY, text);
+    return window.localStorage.getItem(ARCHIVE_RESTORE_JOURNAL_KEY) === text;
+  } catch {
+    return false;
+  }
+}
+
+export function clearRestoreJournal(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.removeItem(ARCHIVE_RESTORE_JOURNAL_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function newId(): string {
