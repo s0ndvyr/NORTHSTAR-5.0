@@ -1,4 +1,4 @@
-import { isAssignmentClosed, isPastDue, type AcademicSnapshot } from "./academic";
+import { isFinishedForPlanning, needsAttention, selectAssignmentLifecycle, type AcademicSnapshot } from "./academic";
 
 export type AssistanceAction = "study-plan" | "priority-review" | "course-summary";
 
@@ -7,6 +7,9 @@ export interface AcademicContextSummary {
   assignments: number;
   openAssignments: number;
   overdueAssignments: number;
+  /** Spec section 5: reported separately; a personal completion is never called "submitted". */
+  completedByStudent: number;
+  submittedOrGraded: number;
   resources: number;
   studyCards: number;
 }
@@ -27,12 +30,15 @@ export interface AcademicAssistantService {
 }
 
 export function summarizeAcademicContext(snapshot: AcademicSnapshot, now = new Date()): AcademicContextSummary {
-  const open = snapshot.assignments.filter(item => !isAssignmentClosed(item));
+  const open = snapshot.assignments.filter(item => !isFinishedForPlanning(item));
+  const lifecycles = snapshot.assignments.map(item => selectAssignmentLifecycle(item));
   return {
     courses: snapshot.courses.length,
     assignments: snapshot.assignments.length,
     openAssignments: open.length,
-    overdueAssignments: open.filter(item => item.status === "missing" || isPastDue(item, now.getTime())).length,
+    overdueAssignments: open.filter(item => needsAttention(item, now.getTime())).length,
+    completedByStudent: lifecycles.filter(item => item.personallyCompleted && !item.providerComplete).length,
+    submittedOrGraded: lifecycles.filter(item => item.providerComplete).length,
     resources: (snapshot.resources ?? []).length,
     studyCards: (snapshot.studyCards ?? []).length,
   };

@@ -53,14 +53,14 @@ function OverlayEditor({ detail, message, setMessage }: { detail: AssignmentProv
   return <form className="panel editor-panel" onSubmit={submit} aria-label="Your personal plan">
     <div className="panel-head"><div><span className="eyebrow">NORTHSTAR · YOURS</span><h3>Your personal plan</h3></div><span className="origin-label">{overlay ? reconciliationLabel(overlay.reconciliation) : "Not saved yet"}</span></div>
     <div className="editor-grid">
-      <label>Planning status<select value={status} onChange={event => setStatus(event.target.value as PersonalPlanningStatus)}><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="missing">Missing (my note)</option></select></label>
+      <label>Planning status<select value={status} onChange={event => setStatus(event.target.value as PersonalPlanningStatus)}><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="completed">Completed (marked by you)</option><option value="missing">Missing (my note)</option></select></label>
       <label>Priority<select value={priority} onChange={event => setPriority(event.target.value as OverlayPriority)}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
       <label>Effort estimate (minutes)<input type="number" min="0" step="5" value={estimate} onChange={event => setEstimate(event.target.value)}/></label>
       <label>Personal target date<input type="datetime-local" value={target} onChange={event => setTarget(event.target.value)}/></label>
       <label className="wide">Personal notes<textarea rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Only stored in NORTHSTAR on this device"/></label>
     </div>
     <div className="editor-actions">{message && <span className="editor-hint" role="status">{message}</span>}<button type="submit" className="primary-action">Save personal plan</button></div>
-    <p className="editor-hint">Your plan is NORTHSTAR data. It is never sent to Canvas and never changes the official status, due date or grade. Marking work in progress here does not submit anything.</p>
+    <p className="editor-hint">Your plan is NORTHSTAR data. It is never sent to Canvas and never changes the official status, due date or grade. Marking work in progress or completed here does not submit anything: “Completed (marked by you)” means you finished your own work, and Canvas is still the only source of Submitted and Graded.</p>
   </form>;
 }
 

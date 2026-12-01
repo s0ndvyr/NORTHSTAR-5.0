@@ -94,7 +94,7 @@ const PROVIDER_SPECS: { [T in ProviderEntityType]: ProviderRowSpec<T> } = {
 
 const OVERLAY_ROWS: Array<[string, string]> = [
   ["priority", "Personal priority (low/normal/high/urgent)"],
-  ["personalStatus", "Personal planning status (not started/in progress/missing); never Submitted/Graded"],
+  ["personalStatus", "Personal planning status (not started/in progress/completed by you/missing); never Submitted/Graded"],
   ["personalNotes", "Personal notes"],
   ["estimatedMinutes", "Personal effort estimate"],
   ["personalTargetAt", "Personal target date; separate from the official due date"],
@@ -103,9 +103,9 @@ const OVERLAY_ROWS: Array<[string, string]> = [
 ];
 
 const DERIVED_ROWS: Array<[string, string]> = [
-  ["assignment.displayStatus", "rule status-1: Canvas graded/submitted when provider-confirmed, else the personal status"],
-  ["assignment.overdue", "rule overdue-1: official due date passed and not provider-confirmed submitted/graded"],
-  ["course.progress", "rule WC-03 progress-1: closed assignments / assignments"],
+  ["assignment.lifecycle", "rule status-1 (v2, 5.0.2): providerState only from the provider submission record; personalStatus only from the overlay; both shown separately"],
+  ["assignment.overdue", "rule overdue-1 (5.0.2): official due date passed and not finished for planning (provider Submitted/Graded or personally Completed)"],
+  ["course.progress", "rule WC-03 progress-1 (5.0.2): finished-for-planning assignments / assignments; labelled as including work you marked complete"],
   ["course.workloadMinutes", "rule workload-1: sum of personal estimates (or the stated default) of open work; labelled as an estimate"],
   ["gradebook.recordedPercentage", "rule grade-summary-1: scored points / possible points; excludes unscored items; labelled as recorded, not official"],
   ["record.freshness", "rule freshness-1: age of the last successful scope read against FRESHNESS_POLICY"],

@@ -8,6 +8,9 @@ import { FIELD_AUTHORITY_MATRIX } from "../src/domain/field-authority-matrix";
 import { CONTENT_COVERAGE, MODULE_ITEM_COVERAGE, COVERAGE_LABELS } from "../src/domain/content-coverage";
 
 const DOCS = new URL("../../../docs/5.0.1/", import.meta.url);
+// Since 5.0.2 the field authority matrix changed (personal "completed", lifecycle rules); the authoritative generated copy
+// is docs/5.0.2/FIELD-AUTHORITY-MATRIX-5.0.2.md. docs/5.0.1/FIELD-AUTHORITY-MATRIX.md is kept unchanged as the 5.0.1 record.
+const DOCS_502 = new URL("../../../docs/5.0.2/", import.meta.url);
 const START = "<!-- generated:start (scripts/docs-5.0.1.test.mjs) -->";
 const END = "<!-- generated:end -->";
 const cell = value => String(value).replaceAll("|", "\\|");
@@ -25,8 +28,8 @@ function coverageTable() {
   return rows.join("\n");
 }
 
-function check(file, table) {
-  const url = new URL(file, DOCS);
+function check(file, table, base = DOCS) {
+  const url = new URL(file, base);
   const text = readFileSync(url, "utf8");
   const start = text.indexOf(START);
   const end = text.indexOf(END);
@@ -39,7 +42,7 @@ function check(file, table) {
   expect(current).toBe(table);
 }
 
-describe("Phase 5.0.1 generated documentation matches the code", () => {
-  it("FIELD-AUTHORITY-MATRIX.md", () => check("FIELD-AUTHORITY-MATRIX.md", authorityTable()));
+describe("Generated documentation matches the code (5.0.1 coverage; 5.0.2 field authority)", () => {
+  it("5.0.2 FIELD-AUTHORITY-MATRIX-5.0.2.md", () => check("FIELD-AUTHORITY-MATRIX-5.0.2.md", authorityTable(), DOCS_502));
   it("COURSE-CONTENT-COVERAGE-MATRIX.md", () => check("COURSE-CONTENT-COVERAGE-MATRIX.md", coverageTable()));
 });

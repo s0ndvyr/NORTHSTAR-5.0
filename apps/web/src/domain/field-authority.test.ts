@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { OFFICIAL_ASSIGNMENT_FIELDS, isProviderRecordSource, type AcademicAssignment } from "./academic";
 import { initialSnapshot, updateAssignment } from "./academic-repository";
 
-// A provider record cannot be stored today (the v1 validator accepts only "demo" and "northstar"); the cast models a
+// A provider record cannot be stored in the local workspace (the validator accepts only "demo" and "northstar"); the cast models a
 // future provider-sourced record so the rule is proven before any adapter exists.
 function withProviderAssignment() {
   const base = initialSnapshot();
-  const original = base.assignments.find(item => item.status === "not_started" || item.status === "in_progress")!;
+  const original = base.assignments.find(item => item.personalStatus === "not_started" || item.personalStatus === "in_progress")!;
   const provider = { ...original, source: "canvas" } as unknown as AcademicAssignment;
   return { snapshot: { ...base, assignments: base.assignments.map(item => item.id === original.id ? provider : item) }, id: original.id, provider };
 }
@@ -21,7 +21,7 @@ describe("D-3 field authority", () => {
 
   it("demo records stay editable, official fields included", () => {
     const snapshot = initialSnapshot();
-    const demo = snapshot.assignments.find(item => item.source === "demo" && item.status === "not_started")!;
+    const demo = snapshot.assignments.find(item => item.source === "demo" && item.personalStatus === "not_started")!;
     const next = updateAssignment(snapshot, demo.id, { title: "Renamed demo", pointsPossible: (demo.pointsPossible ?? 0) + 1 });
     expect(next).not.toBe(snapshot);
     expect(next.assignments.find(item => item.id === demo.id)!.title).toBe("Renamed demo");
@@ -38,8 +38,8 @@ describe("D-3 field authority", () => {
 
   it("keeps the personal overlay of a provider record editable, including an unchanged official value in the patch", () => {
     const { snapshot, id, provider } = withProviderAssignment();
-    const next = updateAssignment(snapshot, id, { priority: "urgent", estimatedMinutes: 99, personalNotes: "Mine", status: "in_progress", title: provider.title });
+    const next = updateAssignment(snapshot, id, { priority: "urgent", estimatedMinutes: 99, personalNotes: "Mine", personalStatus: "in_progress", title: provider.title });
     expect(next).not.toBe(snapshot);
-    expect(next.assignments.find(item => item.id === id)).toMatchObject({ priority: "urgent", estimatedMinutes: 99, personalNotes: "Mine", status: "in_progress", title: provider.title });
+    expect(next.assignments.find(item => item.id === id)).toMatchObject({ priority: "urgent", estimatedMinutes: 99, personalNotes: "Mine", personalStatus: "in_progress", title: provider.title });
   });
 });

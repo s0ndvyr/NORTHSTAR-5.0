@@ -1,4 +1,4 @@
-import { dueTime, isAssignmentClosed, isPastDue, type AcademicAssignment, type AcademicSnapshot } from "./academic";
+import { dueTime, isFinishedForPlanning as isAssignmentClosed, isPastDue, selectAssignmentLifecycle, type AcademicAssignment, type AcademicSnapshot } from "./academic";
 import type { ProviderViewIndex } from "./academic-projection";
 import type { Freshness, ProviderState } from "./provider-store";
 
@@ -104,6 +104,16 @@ export interface AssistantContextItem {
   freshness: Freshness | "local";
 }
 
+/** Spec section 5 (AI context): personal and official states are separate facts; a personal completion is never "submitted". */
+function lifecycleFacts(item: AcademicAssignment): Record<string, string | null> {
+  const lifecycle = selectAssignmentLifecycle(item);
+  return {
+    personalStatus: lifecycle.personal ?? null,
+    officialStatus: lifecycle.provider ? lifecycle.provider + (lifecycle.providerSource === "demo" ? " (demo data)" : "") : null,
+    note: lifecycle.completedWithoutProviderConfirmation ? "marked complete by the student; not confirmed as submitted" : null,
+  };
+}
+
 export function buildAssistantContext(view: AcademicSnapshot, index: ProviderViewIndex | null, policy: AssistantContextPolicy): AssistantContextItem[] {
   const allowed = (courseId: string | undefined) => !policy.courseIds || (courseId !== undefined && policy.courseIds.includes(courseId));
   const freshness = (id: string): Freshness | "local" => index?.entities.get(id)?.freshness ?? "local";
@@ -113,7 +123,7 @@ export function buildAssistantContext(view: AcademicSnapshot, index: ProviderVie
   for (const course of view.courses) if (allowed(course.id) && usable(course.id)) items.push({ kind: "course", id: course.id, label: course.code + " " + course.name, facts: { instructor: course.instructor }, provenance: provenance(course.source), freshness: freshness(course.id) });
   for (const item of view.assignments) {
     if (!allowed(item.courseId) || !usable(item.id)) continue;
-    items.push({ kind: "assignment", id: item.id, label: item.title, facts: { dueAt: item.dueAt, pointsPossible: item.pointsPossible, status: item.status, priority: item.priority, ...(policy.includePersonalNotes ? { personalNotes: item.personalNotes || null } : {}) }, provenance: provenance(item.source), freshness: freshness(item.id) });
+    items.push({ kind: "assignment", id: item.id, label: item.title, facts: { dueAt: item.dueAt, pointsPossible: item.pointsPossible, ...lifecycleFacts(item), priority: item.priority, ...(policy.includePersonalNotes ? { personalNotes: item.personalNotes || null } : {}) }, provenance: provenance(item.source), freshness: freshness(item.id) });
   }
   for (const event of view.events ?? []) if (allowed(event.courseId) && usable(event.id)) items.push({ kind: "event", id: event.id, label: event.title, facts: { startsAt: event.startsAt, endsAt: event.endsAt }, provenance: provenance(event.source), freshness: freshness(event.id) });
   if (policy.includeOfficialGrades) for (const grade of view.gradeItems ?? []) if (allowed(grade.courseId)) items.push({ kind: "grade", id: grade.id, label: grade.title, facts: { score: grade.score, pointsPossible: grade.pointsPossible, status: grade.status }, provenance: provenance(grade.source), freshness: freshness(grade.id) });

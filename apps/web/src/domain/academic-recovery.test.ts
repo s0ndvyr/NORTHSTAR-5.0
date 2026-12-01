@@ -81,7 +81,8 @@ describe("unreadable stored data (WC-09)", () => {
     stubStorage({ [ACADEMIC_STORAGE_KEY]: JSON.stringify({ ...base, courses: "not-a-list" }) });
     expect(loadAcademicSnapshotResult()).toMatchObject({ status: "unreadable", reason: "invalid-structure" });
     vi.unstubAllGlobals();
-    stubStorage({ [ACADEMIC_STORAGE_KEY]: JSON.stringify({ ...base, schemaVersion: 2 }) });
+    // Since 5.0.2 this build reads schema versions 1 and 2; the next unknown version is 3.
+    stubStorage({ [ACADEMIC_STORAGE_KEY]: JSON.stringify({ ...base, schemaVersion: 3 }) });
     expect(loadAcademicSnapshotResult()).toMatchObject({ status: "unreadable", reason: "unsupported-version" });
   });
 
@@ -118,7 +119,7 @@ describe("unreadable stored data (WC-09)", () => {
   });
 
   it("archives the original byte-for-byte before a forced restore replaces it, and keeps it afterwards", () => {
-    const original = JSON.stringify({ ...initialSnapshot(), schemaVersion: 2, note: "from a newer build" });
+    const original = JSON.stringify({ ...initialSnapshot(), schemaVersion: 3, note: "from a newer build" });
     const storage = stubStorage({ [ACADEMIC_STORAGE_KEY]: original });
     const restored = initialSnapshot();
     expect(saveAcademicSnapshot(restored, true)).toBe(true);

@@ -1,5 +1,8 @@
-import type { AcademicAssignment, AcademicCourse, AcademicEvent, AssignmentArtifact, AcademicResource, AcademicSnapshot, AssignmentStatus, PersonalAssignmentStatus, GradeItem, PracticeAttempt, PracticeQuestion, StudyCard, StudyRating, WritingDraft } from "./academic";
-import { OFFICIAL_ASSIGNMENT_FIELDS, isProviderOwnedStatus, isProviderRecordSource } from "./academic";
+import type { AcademicAssignment, AcademicCourse, AcademicEvent, AssignmentArtifact, AcademicResource, AcademicSnapshot, PersonalAssignmentStatus, GradeItem, PracticeAttempt, PracticeQuestion, StudyCard, StudyRating, WritingDraft } from "./academic";
+import { OFFICIAL_ASSIGNMENT_FIELDS, PERSONAL_ASSIGNMENT_STATUSES, isProviderRecordSource } from "./academic";
+import { ASSIGNMENT_STATUSES_V1, downgradeSnapshot, sameSnapshot, upgradeSnapshot, type AcademicSnapshotV1, type DowngradeLoss } from "./academic-schema";
+import { isUpgradeGateOpen } from "./data-upgrade-gate";
+import { runMigration, type MigrationOutcome, type TextStore } from "./migration-procedure";
 import { isCanonicalProviderReference } from "./provider-model";
 import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources, demoStudyCards, demoTerm } from "./demo-data";
 
@@ -7,15 +10,20 @@ export const ACADEMIC_STORAGE_KEY = "northstar-5-academic-demo-v1";
 export const ACADEMIC_CONFLICTS_KEY = "northstar-5-academic-conflicts-v1";
 /** Byte-for-byte copies of stored academic data that could not be loaded; only the user may delete them. */
 export const ACADEMIC_RECOVERY_KEY = "northstar-5-academic-recovery-v1";
-const VALID_STATUSES: AssignmentStatus[] = ["not_started", "in_progress", "submitted", "graded", "missing"];
-const PERSONAL_STATUSES: PersonalAssignmentStatus[] = ["not_started", "in_progress", "missing"];
+/**
+ * Exact pre-upgrade copies of the stored v1 workspace (V1-TO-V2-MIGRATION-SPECIFICATION.md BR-1, BR-2). Written before
+ * the first v2 write; never removed except by an explicit user action. A list, so a later upgrade of different v1 text
+ * (for example after restoring the original) never replaces an earlier copy.
+ */
+export const ACADEMIC_PREMIGRATION_KEY = "northstar-5-academic-premigration-v1";
+export type StoredSchemaVersion = 1 | 2;
 const VALID_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 
 export type CourseInput = Pick<AcademicCourse, "code" | "name" | "instructor" | "color" | "progress">;
 export type AssignmentArtifactInput = Pick<AssignmentArtifact, "id" | "assignmentId" | "fileName" | "mimeType" | "sizeBytes">;
 export type AssignmentInput = Pick<AcademicAssignment, "courseId" | "title" | "description" | "dueAt" | "pointsPossible" | "priority" | "estimatedMinutes" | "personalNotes">;
 /** Local patches may carry personal planning statuses only; Submitted/Graded are provider-owned (NS-DATA-008). */
-export type AssignmentPatch = Partial<AssignmentInput> & { status?: PersonalAssignmentStatus };
+export type AssignmentPatch = Partial<AssignmentInput> & { personalStatus?: PersonalAssignmentStatus; personalTargetAt?: string | null };
 export type ResourceInput = Pick<AcademicResource, "courseId" | "title" | "kind" | "description" | "url" | "content">;
 export type StudyCardInput = Pick<StudyCard, "courseId" | "prompt" | "answer">;
 export type WritingDraftInput = Pick<WritingDraft, "title" | "body"> & { id?: string; assignmentId?: string };
@@ -49,7 +57,7 @@ function isValidAssignmentInput(input: AssignmentInput, courseIds: Set<string>):
 
 export function initialSnapshot(): AcademicSnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 1,
     term: { ...demoTerm },
     courses: demoCourses.map(course => ({ ...course })),
@@ -67,15 +75,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isValidAssignment(value: unknown, courseIds: Set<string>): value is AcademicAssignment {
+function isIsoDate(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isValidAssignment(value: unknown, courseIds: Set<string>, version: StoredSchemaVersion): value is AcademicAssignment {
   if (!isRecord(value)) return false;
+  let validState: boolean;
+  if (version === 1) {
+    validState = typeof value.status === "string" && ASSIGNMENT_STATUSES_V1.includes(value.status as never);
+  } else {
+    const provider = value.providerState;
+    validState = !("status" in value)
+      && (value.personalStatus === undefined || PERSONAL_ASSIGNMENT_STATUSES.includes(value.personalStatus as PersonalAssignmentStatus))
+      // A local snapshot never holds a real provider value: provider records live in the 5.0.1 provider store.
+      && (provider === undefined || (isRecord(provider) && (provider.status === "submitted" || provider.status === "graded") && provider.source === "demo" && isIsoDate(provider.observedAt)))
+      && (value.personalTargetAt === undefined || isIsoDate(value.personalTargetAt));
+  }
   return typeof value.id === "string" && value.id.length > 0
     && typeof value.courseId === "string" && courseIds.has(value.courseId)
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.description === "string"
     && typeof value.dueAt === "string" && Number.isFinite(Date.parse(value.dueAt))
     && typeof value.pointsPossible === "number" && Number.isFinite(value.pointsPossible) && value.pointsPossible >= 0
-    && typeof value.status === "string" && VALID_STATUSES.includes(value.status as AssignmentStatus)
+    && validState
     && typeof value.priority === "string" && VALID_PRIORITIES.includes(value.priority as typeof VALID_PRIORITIES[number])
     && typeof value.estimatedMinutes === "number" && Number.isFinite(value.estimatedMinutes) && value.estimatedMinutes >= 0
     && typeof value.personalNotes === "string"
@@ -141,8 +164,9 @@ function isValidAssignmentArtifact(value: unknown, assignmentIds: Set<string>): 
     && value.source === "northstar";
 }
 
-function isValidWritingDraft(value: unknown, assignmentIds: Set<string>): value is WritingDraft {
+function isValidWritingDraft(value: unknown, assignmentIds: Set<string>, version: StoredSchemaVersion): value is WritingDraft {
   if (!isRecord(value)) return false;
+  if (version === 2 && !isIsoDate(value.updatedAt)) return false;
   return typeof value.id === "string" && value.id.length > 0
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.body === "string"
@@ -202,8 +226,19 @@ function isValidPracticeAttempt(value: unknown, questions: unknown[], courseIds:
     && (value.status !== "completed" || (typeof value.completedAt === "string" && typeof value.score === "number"))
     && (value.status !== "in_progress" || (value.completedAt === undefined && value.score === undefined));
 }
+/** Schema version 2: the in-memory workspace and v2 stored text. */
 export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
-  if (!isRecord(value) || value.schemaVersion !== 1 || !Number.isInteger(value.revision) || (value.revision as number) < 0) return false;
+  return isValidSnapshot(value, 2);
+}
+
+/** Schema version 1, exactly as every build up to 5.0.1 validated it. */
+export function isAcademicSnapshotV1(value: unknown): value is AcademicSnapshotV1 {
+  return isValidSnapshot(value, 1);
+}
+
+function isValidSnapshot(value: unknown, version: StoredSchemaVersion): boolean {
+  if (!isRecord(value) || value.schemaVersion !== version || !Number.isInteger(value.revision) || (value.revision as number) < 0) return false;
+  if (version === 2 && !(isRecord(value.term) && (value.term.source === "demo" || value.term.source === "northstar"))) return false;
   if (!isRecord(value.term) || typeof value.term.id !== "string" || typeof value.term.name !== "string"
     || typeof value.term.startsAt !== "string" || !Number.isFinite(Date.parse(value.term.startsAt))
     || typeof value.term.endsAt !== "string" || !Number.isFinite(Date.parse(value.term.endsAt)) || Date.parse(value.term.endsAt) <= Date.parse(value.term.startsAt)) return false;
@@ -231,7 +266,7 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
   const courseRefs = new ReferenceSet(courseIds, "course");
   const assignmentIds = new Set<string>();
   for (const assignment of value.assignments) {
-    if (!isValidAssignment(assignment, courseRefs) || assignmentIds.has(assignment.id)) return false;
+    if (!isValidAssignment(assignment, courseRefs, version) || assignmentIds.has(assignment.id)) return false;
     assignmentIds.add(assignment.id);
   }
   const assignmentRefs = new ReferenceSet(assignmentIds, "assignment");
@@ -272,7 +307,7 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
   }
   const draftIds = new Set<string>();
   for (const draft of (value.writingDrafts ?? [])) {
-    if (!isValidWritingDraft(draft, assignmentRefs) || draftIds.has(draft.id)) return false;
+    if (!isValidWritingDraft(draft, assignmentRefs, version) || draftIds.has(draft.id)) return false;
     draftIds.add(draft.id);
   }
   return true;
@@ -281,48 +316,87 @@ export function isAcademicSnapshot(value: unknown): value is AcademicSnapshot {
 export type AcademicLoadStatus = "loaded" | "seeded" | "unreadable" | "storage-unavailable";
 export type UnreadableReason = "malformed-json" | "unsupported-version" | "invalid-structure";
 export interface AcademicLoadResult {
+  /** Always schema version 2 in memory. */
   snapshot: AcademicSnapshot;
   status: AcademicLoadStatus;
+  /** Schema version of the stored text; present when status is "loaded" or "seeded". */
+  storedVersion?: StoredSchemaVersion;
   /** Present only when status is "unreadable". */
   reason?: UnreadableReason;
   /** Length of the stored text that could not be loaded; present only when status is "unreadable". */
   storedLength?: number;
 }
 
+export interface ParsedStoredSnapshot {
+  version: StoredSchemaVersion;
+  /** The stored data as schema version 2 (converted in memory when the text is v1; nothing is written). */
+  snapshot: AcademicSnapshot;
+}
+
+/** Parses stored workspace text of either supported version. Pure: never writes (T-M5). */
+export function parseStoredSnapshot(raw: string): ParsedStoredSnapshot | null {
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  if (isAcademicSnapshot(parsed)) return { version: 2, snapshot: parsed };
+  if (isAcademicSnapshotV1(parsed)) return { version: 1, snapshot: upgradeSnapshot(parsed) };
+  return null;
+}
+
 function classifyUnreadable(raw: string): UnreadableReason {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { return "malformed-json"; }
-  if (isRecord(parsed) && parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1) return "unsupported-version";
+  if (isRecord(parsed) && parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2) return "unsupported-version";
   return "invalid-structure";
+}
+
+export interface SerializedSnapshot {
+  text: string;
+  losses: DowngradeLoss[];
+  /** False when the target version cannot hold personal data the student entered; the text must not be stored. */
+  storable: boolean;
+}
+
+/** Stored text for a workspace in the given schema version. v1 text is refused when it would drop personal data. */
+export function serializeSnapshot(snapshot: AcademicSnapshot, version: StoredSchemaVersion): SerializedSnapshot {
+  if (version === 2) return { text: JSON.stringify(snapshot), losses: [], storable: true };
+  const downgrade = downgradeSnapshot(snapshot);
+  return { text: JSON.stringify(downgrade.snapshot), losses: downgrade.losses, storable: !downgrade.lossyPersonalData };
+}
+
+/**
+ * Version a new write targets when nothing readable is stored: v2 only once the O-2 gate is open, otherwise v1, which
+ * every earlier build can read.
+ */
+export function defaultStoredVersion(): StoredSchemaVersion {
+  return isUpgradeGateOpen() ? 2 : 1;
 }
 
 /**
  * Loads the saved snapshot and says how it got it. When stored data exists but cannot be loaded, the result is
  * a temporary demo snapshot with status "unreadable": the stored bytes are never modified here, and
- * saveAcademicSnapshot will not overwrite them (see archiveUnreadableStoredData).
+ * saveAcademicSnapshot will not overwrite them (see archiveUnreadableStoredData). Stored v1 data is converted in memory
+ * only; its bytes stay v1 until a save (and, for the upgrade, until the O-2 gate is open).
  */
 export function loadAcademicSnapshotResult(): AcademicLoadResult {
   if (typeof window === "undefined") return { snapshot: initialSnapshot(), status: "storage-unavailable" };
   try {
     const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
     if (raw !== null) {
-      try {
-        const parsed: unknown = JSON.parse(raw);
-        if (isAcademicSnapshot(parsed)) return { snapshot: parsed, status: "loaded" };
-      } catch {
-        // Fall through: malformed bytes are preserved for recovery and never replaced with demo data.
-      }
+      const parsed = parseStoredSnapshot(raw);
+      if (parsed) return { snapshot: parsed.snapshot, status: "loaded", storedVersion: parsed.version };
+      // Malformed or unsupported bytes are preserved for recovery and never replaced with demo data.
       return { snapshot: initialSnapshot(), status: "unreadable", reason: classifyUnreadable(raw), storedLength: raw.length };
     }
     // Seed synchronously before React mounts so a second tab reads the same persisted
     // initial snapshot instead of creating a competing, time-varying demo snapshot.
     const initial = initialSnapshot();
+    const version = defaultStoredVersion();
     try {
-      window.localStorage.setItem(ACADEMIC_STORAGE_KEY, JSON.stringify(initial));
+      window.localStorage.setItem(ACADEMIC_STORAGE_KEY, serializeSnapshot(initial, version).text);
     } catch {
       return { snapshot: initial, status: "storage-unavailable" };
     }
-    return { snapshot: initial, status: "seeded" };
+    return { snapshot: initial, status: "seeded", storedVersion: version };
   } catch {
     // A blocked browser store must not prevent the app from opening.
     return { snapshot: initialSnapshot(), status: "storage-unavailable" };
@@ -333,14 +407,24 @@ export function loadAcademicSnapshot(): AcademicSnapshot {
   return loadAcademicSnapshotResult().snapshot;
 }
 
+/** Schema version of the stored workspace text, or null when absent, unreadable or blocked. */
+export function storedSchemaVersion(): StoredSchemaVersion | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    return raw === null ? null : parseStoredSnapshot(raw)?.version ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Stored academic text that exists but is not a loadable snapshot; null when absent, loadable or storage is blocked. */
 export function getUnreadableStoredData(): string | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
     if (raw === null) return null;
-    try { if (isAcademicSnapshot(JSON.parse(raw))) return null; } catch { /* unreadable */ }
-    return raw;
+    return parseStoredSnapshot(raw) ? null : raw;
   } catch {
     return null;
   }
@@ -406,7 +490,7 @@ export function archiveUnreadableStoredData(): AcademicRecoveryEntry | null {
     const existing = entries.find(entry => entry.raw === raw);
     if (existing) return existing;
     const entry: AcademicRecoveryEntry = {
-      id: "recovery-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)),
+      id: "recovery-" + newId(),
       archivedAt: new Date().toISOString(),
       reason: classifyUnreadable(raw),
       raw,
@@ -429,12 +513,118 @@ export function startFreshAfterArchiving(options: { allowWithoutArchive?: boolea
   if (unreadable !== null && !archiveUnreadableStoredData() && !options.allowWithoutArchive) return null;
   const fresh = initialSnapshot();
   try {
-    window.localStorage.setItem(ACADEMIC_STORAGE_KEY, JSON.stringify(fresh));
+    window.localStorage.setItem(ACADEMIC_STORAGE_KEY, serializeSnapshot(fresh, defaultStoredVersion()).text);
     return fresh;
   } catch {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pre-migration copies (BR-1, BR-2, rollback section 8)
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface PremigrationEntry {
+  id: string;
+  archivedAt: string;
+  /** Revision of the archived v1 workspace. */
+  revision: number;
+  /** The exact stored v1 text, unmodified. */
+  raw: string;
+}
+
+function isPremigrationEntry(value: unknown): value is PremigrationEntry {
+  return isRecord(value) && typeof value.id === "string" && isIsoDate(value.archivedAt) && typeof value.revision === "number" && typeof value.raw === "string";
+}
+
+/** null: the stored value is not a list this build understands, so nothing may be written to it. */
+function readPremigrationEntries(): PremigrationEntry[] | null {
+  try {
+    const raw = window.localStorage.getItem(ACADEMIC_PREMIGRATION_KEY);
+    if (raw === null) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every(isPremigrationEntry) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadPremigrationEntries(): PremigrationEntry[] {
+  if (typeof window === "undefined") return [];
+  return readPremigrationEntries() ?? [];
+}
+
+/** Appends an exact copy (deduplicated by text). Returns false when the copy could not be written and read back. */
+function archivePremigrationText(raw: string): boolean {
+  try {
+    const entries = readPremigrationEntries();
+    if (!entries) return false;
+    if (entries.some(entry => entry.raw === raw)) return true;
+    let revision = -1;
+    try { const parsed: unknown = JSON.parse(raw); if (isRecord(parsed) && typeof parsed.revision === "number") revision = parsed.revision; } catch { /* kept as text */ }
+    const next = [...entries, { id: "premigration-" + newId(), archivedAt: new Date().toISOString(), revision, raw }];
+    const text = JSON.stringify(next);
+    window.localStorage.setItem(ACADEMIC_PREMIGRATION_KEY, text);
+    return window.localStorage.getItem(ACADEMIC_PREMIGRATION_KEY) === text;
+  } catch {
+    return false;
+  }
+}
+
+/** Explicit, user-initiated removal of one pre-migration copy (never automatic). */
+export function removePremigrationEntry(id: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const entries = readPremigrationEntries();
+    if (!entries || !entries.some(entry => entry.id === id)) return false;
+    const remaining = entries.filter(entry => entry.id !== id);
+    if (remaining.length) window.localStorage.setItem(ACADEMIC_PREMIGRATION_KEY, JSON.stringify(remaining));
+    else window.localStorage.removeItem(ACADEMIC_PREMIGRATION_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rollback (spec section 8, T-M13): writes the exact archived v1 text back as the workspace. Edits made after the
+ * upgrade are replaced; the caller must have offered an export first. The current (v2) text is kept in the recovery
+ * store before it is replaced, so this action can itself be undone. Returns the restored workspace or null.
+ */
+export function restorePremigrationEntry(id: string): AcademicSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const entry = readPremigrationEntries()?.find(item => item.id === id);
+    if (!entry) return null;
+    const parsed = parseStoredSnapshot(entry.raw);
+    if (!parsed) return null;
+    const current = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    if (current !== null && current !== entry.raw && !preserveReplacedWorkspace(current)) return null;
+    window.localStorage.setItem(ACADEMIC_STORAGE_KEY, entry.raw);
+    if (window.localStorage.getItem(ACADEMIC_STORAGE_KEY) !== entry.raw) return null;
+    return parsed.snapshot;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the workspace an explicit rollback replaces, in the recovery store. Its reason is "unsupported-version": after a rollback the
+ * replaced v2 text is exactly that for the restored v1 data and any older build (the recovery-store format is unchanged). */
+function preserveReplacedWorkspace(raw: string): boolean {
+  const entries = readRecoveryEntries();
+  if (!entries) return false;
+  if (entries.some(entry => entry.raw === raw)) return true;
+  try {
+    window.localStorage.setItem(ACADEMIC_RECOVERY_KEY, JSON.stringify([...entries, { id: "recovery-" + newId(), archivedAt: new Date().toISOString(), reason: "unsupported-version", raw }]));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Conflicts (snapshot level). Stored entries may hold v1 or v2 snapshots; v1 entries are never rewritten (T-M11).
+// ---------------------------------------------------------------------------------------------------------------
 
 export interface AcademicSnapshotConflict {
   id: string;
@@ -443,10 +633,17 @@ export interface AcademicSnapshotConflict {
   persistedSnapshot: AcademicSnapshot;
 }
 
-function isAcademicSnapshotConflict(value: unknown): value is AcademicSnapshotConflict {
-  return isRecord(value) && typeof value.id === "string" && typeof value.detectedAt === "string"
-    && Number.isFinite(Date.parse(value.detectedAt))
-    && isAcademicSnapshot(value.localSnapshot) && isAcademicSnapshot(value.persistedSnapshot);
+function toV2(value: unknown): AcademicSnapshot | null {
+  if (isAcademicSnapshot(value)) return value;
+  if (isAcademicSnapshotV1(value)) return upgradeSnapshot(value);
+  return null;
+}
+
+function readableConflict(value: unknown): AcademicSnapshotConflict | null {
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.detectedAt !== "string" || !Number.isFinite(Date.parse(value.detectedAt))) return null;
+  const localSnapshot = toV2(value.localSnapshot);
+  const persistedSnapshot = toV2(value.persistedSnapshot);
+  return localSnapshot && persistedSnapshot ? { id: value.id, detectedAt: value.detectedAt, localSnapshot, persistedSnapshot } : null;
 }
 
 export function loadAcademicConflicts(): AcademicSnapshotConflict[] {
@@ -455,7 +652,7 @@ export function loadAcademicConflicts(): AcademicSnapshotConflict[] {
     const raw = window.localStorage.getItem(ACADEMIC_CONFLICTS_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isAcademicSnapshotConflict) : [];
+    return Array.isArray(parsed) ? parsed.map(readableConflict).filter((entry): entry is AcademicSnapshotConflict => entry !== null) : [];
   } catch {
     return [];
   }
@@ -479,7 +676,7 @@ export function clearAcademicConflict(id: string): boolean {
     const entries = readConflictEntries();
     if (!entries) return false;
     // Entries this build cannot read are kept: they may be recoverable by another version.
-    const remaining = entries.filter(entry => !(isAcademicSnapshotConflict(entry) && entry.id === id));
+    const remaining = entries.filter(entry => !(readableConflict(entry) !== null && (entry as { id: string }).id === id));
     if (remaining.length) window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify(remaining));
     else window.localStorage.removeItem(ACADEMIC_CONFLICTS_KEY);
     return true;
@@ -493,7 +690,7 @@ export function clearAllAcademicConflicts(): boolean {
   try {
     const entries = readConflictEntries();
     if (!entries) return true; // Not a conflict list this build understands; leave the bytes untouched.
-    const unreadable = entries.filter(entry => !isAcademicSnapshotConflict(entry));
+    const unreadable = entries.filter(entry => readableConflict(entry) === null);
     if (unreadable.length) window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify(unreadable));
     else window.localStorage.removeItem(ACADEMIC_CONFLICTS_KEY);
     return true;
@@ -502,20 +699,24 @@ export function clearAllAcademicConflicts(): boolean {
   }
 }
 
-function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnapshot: AcademicSnapshot): boolean {
+/** Each side is stored in the stored workspace's version when that is lossless, so an older build can still read it. */
+function conflictSide(snapshot: AcademicSnapshot, version: StoredSchemaVersion): unknown {
+  if (version === 2) return snapshot;
+  const downgrade = downgradeSnapshot(snapshot);
+  return downgrade.lossyPersonalData ? snapshot : downgrade.snapshot;
+}
+
+function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnapshot: AcademicSnapshot, version: StoredSchemaVersion): boolean {
   try {
     const entries = readConflictEntries();
     if (!entries) return false;
-    const conflicts = entries.filter(isAcademicSnapshotConflict);
-    const localJson = JSON.stringify(localSnapshot);
-    const persistedJson = JSON.stringify(persistedSnapshot);
-    if (conflicts.some(conflict => JSON.stringify(conflict.localSnapshot) === localJson && JSON.stringify(conflict.persistedSnapshot) === persistedJson)) return true;
+    if (entries.map(readableConflict).some(conflict => conflict !== null && sameSnapshot(conflict.localSnapshot, localSnapshot) && sameSnapshot(conflict.persistedSnapshot, persistedSnapshot))) return true;
     if (entries.length >= 10) return false;
-    const conflict: AcademicSnapshotConflict = {
-      id: "conflict-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)),
+    const conflict = {
+      id: "conflict-" + newId(),
       detectedAt: new Date().toISOString(),
-      localSnapshot,
-      persistedSnapshot,
+      localSnapshot: conflictSide(localSnapshot, version),
+      persistedSnapshot: conflictSide(persistedSnapshot, version),
     };
     window.localStorage.setItem(ACADEMIC_CONFLICTS_KEY, JSON.stringify([...entries, conflict]));
     return true;
@@ -524,11 +725,6 @@ function preserveSnapshotConflict(localSnapshot: AcademicSnapshot, persistedSnap
   }
 }
 
-/**
- * Saves only when the candidate is newer than the persisted revision.
- * A competing same/newer revision is preserved as a two-sided conflict instead
- * of silently replacing the other tab's academic snapshot.
- */
 export const ACADEMIC_STORAGE_PROBE_KEY = "northstar-5-storage-probe-v1";
 
 /**
@@ -550,49 +746,164 @@ export function isAcademicStorageWritable(): boolean {
 export function isPersistedSnapshot(snapshot: AcademicSnapshot): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(ACADEMIC_STORAGE_KEY) === JSON.stringify(snapshot);
+    const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    const parsed = raw === null ? null : parseStoredSnapshot(raw);
+    return parsed !== null && sameSnapshot(parsed.snapshot, snapshot);
   } catch {
     return false;
   }
 }
 
-export function saveAcademicSnapshot(snapshot: AcademicSnapshot, force = false): boolean {
-  if (typeof window === "undefined" || !isAcademicSnapshot(snapshot)) return false;
+// ---------------------------------------------------------------------------------------------------------------
+// Saving, and the archive-first v1 -> v2 upgrade (spec section 5)
+// ---------------------------------------------------------------------------------------------------------------
+
+export type SaveFailure =
+  | "unavailable"
+  | "invalid-snapshot"
+  | "unreadable-stored-data"
+  | "conflict-not-preserved"
+  /** The change needs schema version 2 (e.g. a personal Completed state), which this device does not store yet. */
+  | "needs-upgrade"
+  /** The upgrade was attempted and did not complete; the stored v1 data is unchanged (MigrationOutcome says why). */
+  | "upgrade-failed"
+  | "write-failed";
+
+export type SaveResult =
+  | { ok: true; kind: "unchanged" | "written" | "conflict-preserved"; version: StoredSchemaVersion; upgrade?: MigrationOutcome }
+  | { ok: false; reason: SaveFailure; upgrade?: MigrationOutcome; losses?: DowngradeLoss[] };
+
+const localStorageText: TextStore = {
+  getItem: key => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+};
+// Not a stored key: the migration procedure writes its archive here and premigrationStore turns that into an appended entry.
+const PREMIGRATION_SLOT = "premigration-archive-slot";
+/** The migration procedure archives into a single key; this adapter turns that write into an appended entry. */
+const premigrationStore: TextStore = {
+  getItem: key => key === PREMIGRATION_SLOT ? lastArchivedText : localStorageText.getItem(key),
+  setItem: (key, value) => {
+    if (key !== PREMIGRATION_SLOT) { localStorageText.setItem(key, value); return; }
+    if (!archivePremigrationText(value)) throw new Error("The pre-upgrade copy could not be stored.");
+    lastArchivedText = value;
+  },
+};
+let lastArchivedText: string | null = null;
+
+/** The reversibility check of spec section 5.2.1: v2 text is valid and downgrades back to exactly the v1 source. */
+export function verifyUpgradeText(convertedText: string, sourceText: string): boolean {
   try {
-    if (force) {
-      // A forced replace (restore/reset) must never destroy stored data that could not be loaded.
-      if (getUnreadableStoredData() !== null && !archiveUnreadableStoredData()) return false;
-    } else {
-      const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
-      if (raw) {
-        const persisted: unknown = JSON.parse(raw);
-        if (!isAcademicSnapshot(persisted)) return false;
-        const localJson = JSON.stringify(snapshot);
-        const persistedJson = JSON.stringify(persisted);
-        if (localJson === persistedJson) return true;
-        if (loadAcademicConflicts().length > 0 || persisted.revision >= snapshot.revision) {
-          return preserveSnapshotConflict(snapshot, persisted);
-        }
-      }
-    }
-    window.localStorage.setItem(ACADEMIC_STORAGE_KEY, JSON.stringify(snapshot));
-    return true;
+    const converted: unknown = JSON.parse(convertedText);
+    const source: unknown = JSON.parse(sourceText);
+    if (!isAcademicSnapshot(converted) || !isAcademicSnapshotV1(source)) return false;
+    const back = downgradeSnapshot(converted);
+    // Byte-level reversibility: the downgraded text equals the archived v1 text exactly (key order included).
+    return back.losses.length === 0 && JSON.stringify(back.snapshot) === sourceText;
   } catch {
-    // The caller keeps the in-memory copy; persistence failure is not silent in the UI.
     return false;
   }
+}
+
+/** v1 text -> v2 text of the same revision, or null when the text is not a valid v1 workspace. */
+export function convertStoredV1Text(sourceText: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(sourceText);
+    return isAcademicSnapshotV1(parsed) ? JSON.stringify(upgradeSnapshot(parsed)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Upgrades the STORED v1 workspace to v2 at the same revision, archive-first, with read-back verification and restore
+ * (migration-procedure.ts). Runs only when the O-2 gate is open. This is a dedicated write path, so the same-revision
+ * write is never seen by the conflict rule (T-M10): it replaces the stored text only while it is exactly the v1 text
+ * that was archived.
+ */
+export function upgradeStoredWorkspace(): MigrationOutcome | "gate-closed" | "already-v2" {
+  if (typeof window === "undefined") return "nothing-to-migrate";
+  if (!isUpgradeGateOpen()) return "gate-closed";
+  try {
+    const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    if (raw !== null && parseStoredSnapshot(raw)?.version === 2) return "already-v2";
+    lastArchivedText = null;
+    return runMigration(premigrationStore, { storageKey: ACADEMIC_STORAGE_KEY, premigrationKey: PREMIGRATION_SLOT, convert: convertStoredV1Text, verify: verifyUpgradeText });
+  } catch {
+    return "write-failed";
+  }
+}
+
+export function saveAcademicSnapshotResult(snapshot: AcademicSnapshot, force = false): SaveResult {
+  if (typeof window === "undefined") return { ok: false, reason: "unavailable" };
+  if (!isAcademicSnapshot(snapshot)) return { ok: false, reason: "invalid-snapshot" };
+  try {
+    let raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    let stored = raw === null ? null : parseStoredSnapshot(raw);
+    if (force) {
+      // A forced replace (restore/reset) must never destroy stored data that could not be loaded.
+      if (raw !== null && !stored && !archiveUnreadableStoredData()) return { ok: false, reason: "unreadable-stored-data" };
+    } else if (raw !== null) {
+      if (!stored) return { ok: false, reason: "unreadable-stored-data" };
+      if (sameSnapshot(snapshot, stored.snapshot)) return { ok: true, kind: "unchanged", version: stored.version };
+      if (loadAcademicConflicts().length > 0 || stored.snapshot.revision >= snapshot.revision) {
+        return preserveSnapshotConflict(snapshot, stored.snapshot, stored.version)
+          ? { ok: true, kind: "conflict-preserved", version: stored.version }
+          : { ok: false, reason: "conflict-not-preserved" };
+      }
+    }
+    // Target version: keep v2 once stored; never write v2 over stored v1 unless the gate is open AND the exact v1 text
+    // was archived first (BR-1). Otherwise stay on v1 while that is lossless.
+    let version: StoredSchemaVersion = stored ? stored.version : defaultStoredVersion();
+    let upgrade: MigrationOutcome | undefined;
+    if (stored?.version === 1 && isUpgradeGateOpen()) {
+      const outcome = upgradeStoredWorkspace();
+      if (outcome === "migrated") {
+        upgrade = "migrated";
+        version = 2;
+        raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+        stored = raw === null ? null : parseStoredSnapshot(raw);
+      } else if (outcome !== "gate-closed" && outcome !== "already-v2") {
+        upgrade = outcome;
+      }
+    }
+    const serialized = serializeSnapshot(snapshot, version);
+    if (!serialized.storable) return { ok: false, reason: upgrade ? "upgrade-failed" : "needs-upgrade", upgrade, losses: serialized.losses };
+    window.localStorage.setItem(ACADEMIC_STORAGE_KEY, serialized.text);
+    return { ok: true, kind: "written", version, upgrade };
+  } catch {
+    // The caller keeps the in-memory copy; persistence failure is not silent in the UI.
+    return { ok: false, reason: "write-failed" };
+  }
+}
+
+/**
+ * Saves only when the candidate is newer than the persisted revision.
+ * A competing same/newer revision is preserved as a two-sided conflict instead
+ * of silently replacing the other tab's academic snapshot.
+ */
+export function saveAcademicSnapshot(snapshot: AcademicSnapshot, force = false): boolean {
+  return saveAcademicSnapshotResult(snapshot, force).ok;
+}
+
+function newId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2);
 }
 
 function revise(snapshot: AcademicSnapshot, assignments: AcademicAssignment[]): AcademicSnapshot {
   return { ...snapshot, revision: snapshot.revision + 1, assignments };
 }
 
+/**
+ * Sets the student's personal planning status (NS-DATA-008). Allowed alongside a provider-owned state (spec section 3);
+ * never creates, changes or clears providerState. Whether the result can be stored on a device that has not been
+ * upgraded is decided at save time (v1 cannot hold "completed" or a personal status next to Submitted/Graded).
+ */
 export function updateAssignmentStatus(snapshot: AcademicSnapshot, id: string, status: PersonalAssignmentStatus): AcademicSnapshot {
-  if (!PERSONAL_STATUSES.includes(status)) return snapshot;
+  if (!PERSONAL_ASSIGNMENT_STATUSES.includes(status)) return snapshot;
   const current = snapshot.assignments.find(assignment => assignment.id === id);
-  if (!current || isProviderOwnedStatus(current.status)) return snapshot;
+  if (!current) return snapshot;
   return revise(snapshot, snapshot.assignments.map(assignment =>
-    assignment.id === id ? { ...assignment, status, updatedAt: new Date().toISOString() } : assignment,
+    assignment.id === id ? { ...assignment, personalStatus: status, updatedAt: new Date().toISOString() } : assignment,
   ));
 }
 
@@ -622,16 +933,19 @@ export function updateCourse(snapshot: AcademicSnapshot, id: string, input: Cour
   } : course) };
 }
 
-export function createAssignment(snapshot: AcademicSnapshot, input: AssignmentInput): AcademicSnapshot {
+export function createAssignment(snapshot: AcademicSnapshot, input: AssignmentInput & { personalTargetAt?: string | null }): AcademicSnapshot {
   if (!isValidAssignmentInput(input, new ReferenceSet(snapshot.courses.map(course => course.id), "course"))) return snapshot;
+  if (input.personalTargetAt && !Number.isFinite(Date.parse(input.personalTargetAt))) return snapshot;
+  const { personalTargetAt: target, ...fields } = input;
   const now = new Date().toISOString();
   const assignment: AcademicAssignment = {
-    ...input,
+    ...fields,
+    ...(target ? { personalTargetAt: new Date(target).toISOString() } : {}),
     id: `local-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
     title: input.title.trim(),
     description: input.description.trim(),
     personalNotes: input.personalNotes.trim(),
-    status: "not_started",
+    personalStatus: "not_started",
     source: "northstar",
     updatedAt: now,
   };
@@ -641,17 +955,25 @@ export function createAssignment(snapshot: AcademicSnapshot, input: AssignmentIn
 export function updateAssignment(snapshot: AcademicSnapshot, id: string, patch: AssignmentPatch): AcademicSnapshot {
   const current = snapshot.assignments.find(assignment => assignment.id === id);
   if (!current) return snapshot;
-  // Runtime guard (types are erased): a local edit must not create, change or clear provider-owned Submitted/Graded state.
-  if (patch.status !== undefined && (!PERSONAL_STATUSES.includes(patch.status) || isProviderOwnedStatus(current.status))) return snapshot;
+  // Runtime guard (types are erased): a local edit must never create, change or clear provider-owned state, and the
+  // retired v1 `status` field is not accepted from any caller.
+  const raw = patch as Record<string, unknown>;
+  if ("providerState" in raw || "status" in raw) return snapshot;
+  if (patch.personalStatus !== undefined && !PERSONAL_ASSIGNMENT_STATUSES.includes(patch.personalStatus)) return snapshot;
+  if (patch.personalTargetAt !== undefined && patch.personalTargetAt !== null && !Number.isFinite(Date.parse(patch.personalTargetAt))) return snapshot;
   // D-3: official fields of a real provider record are read-only locally; only the personal overlay may change.
   if (isProviderRecordSource(current.source) && OFFICIAL_ASSIGNMENT_FIELDS.some(field => patch[field] !== undefined && patch[field] !== current[field])) return snapshot;
-  const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
+  const { personalTargetAt, ...rest } = patch;
+  const merged: AcademicAssignment = { ...current, ...rest, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
+  const next: AcademicAssignment = personalTargetAt === undefined ? merged
+    : personalTargetAt === null ? (({ personalTargetAt: _cleared, ...without }) => without)(merged)
+      : { ...merged, personalTargetAt: new Date(personalTargetAt).toISOString() };
   const input: AssignmentInput = {
     courseId: next.courseId, title: next.title, description: next.description, dueAt: next.dueAt,
     pointsPossible: next.pointsPossible, priority: next.priority, estimatedMinutes: next.estimatedMinutes,
     personalNotes: next.personalNotes,
   };
-  if (!VALID_STATUSES.includes(next.status) || !isValidAssignmentInput(input, new ReferenceSet(snapshot.courses.map(course => course.id), "course"))) return snapshot;
+  if (!isValidAssignmentInput(input, new ReferenceSet(snapshot.courses.map(course => course.id), "course"))) return snapshot;
   const assignments = snapshot.assignments.map(assignment => assignment.id === id ? next : assignment);
   if (next.courseId === current.courseId) return revise(snapshot, assignments);
   // Moving an assignment to another course must keep linked records valid: events and grade items that
@@ -772,7 +1094,7 @@ export function saveWritingDraft(snapshot: AcademicSnapshot, input: WritingDraft
   const now = new Date().toISOString();
   const draft: WritingDraft = {
     id, title, body: input.body, assignmentId: input.assignmentId,
-    revision: (existing?.revision ?? 0) + 1, savedAt: now, source: "northstar",
+    revision: (existing?.revision ?? 0) + 1, savedAt: now, updatedAt: now, source: "northstar",
   };
   const nextDrafts = existing
     ? drafts.map(item => item.id === existing.id ? draft : item)
@@ -786,37 +1108,97 @@ export function deleteWritingDraft(snapshot: AcademicSnapshot, id: string): Acad
   return { ...snapshot, revision: snapshot.revision + 1, writingDrafts: drafts.filter(draft => draft.id !== id) };
 }
 
-export function createAcademicBackup(snapshot: AcademicSnapshot): string {
+export const ACADEMIC_BACKUP_FORMAT = "northstar-academic-backup";
+
+/**
+ * JSON backup of the workspace (BR-4). `version` follows the stored schema: a device still on v1 exports v1, which every
+ * earlier build can import; an upgraded device exports v2. Binary files live in IndexedDB and are not embedded here:
+ * the workspace archive (attachment-archive.ts) carries them.
+ */
+export function createAcademicBackup(snapshot: AcademicSnapshot, version: StoredSchemaVersion = 2): string {
   if (!isAcademicSnapshot(snapshot)) throw new Error("Cannot export an invalid academic snapshot.");
-  // Binary files live in IndexedDB and are not embedded in JSON backups.
+  const withoutFiles = { ...snapshot, artifacts: [] };
+  if (version === 1) {
+    const downgrade = downgradeSnapshot(withoutFiles);
+    if (downgrade.lossyPersonalData) throw new Error("This workspace holds information a version-1 backup cannot represent; use the explicit older-version export.");
+    return JSON.stringify({ format: ACADEMIC_BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), snapshot: downgrade.snapshot }, null, 2);
+  }
   return JSON.stringify({
-    format: "northstar-academic-backup",
-    version: 1,
+    format: ACADEMIC_BACKUP_FORMAT,
+    version: 2,
     exportedAt: new Date().toISOString(),
-    snapshot: { ...snapshot, artifacts: [] },
+    attachments: "Binary file attachments are not included in a JSON backup. Use the workspace archive to keep them.",
+    snapshot: withoutFiles,
   }, null, 2);
 }
 
-export function parseAcademicBackup(raw: string): AcademicSnapshot | null {
+/**
+ * Rollback export (BR-5, spec section 8): a v1 backup an older NORTHSTAR build can import, with every loss stated in the
+ * file and returned to the caller. Provider-owned Submitted/Graded values round-trip exactly; "completed" is shown as
+ * In progress.
+ */
+export function createLossyV1Backup(snapshot: AcademicSnapshot): { text: string; losses: DowngradeLoss[] } {
+  if (!isAcademicSnapshot(snapshot)) throw new Error("Cannot export an invalid academic snapshot.");
+  const downgrade = downgradeSnapshot({ ...snapshot, artifacts: [] });
+  const personal = downgrade.losses.filter(loss => loss.personalData);
+  return {
+    losses: downgrade.losses,
+    text: JSON.stringify({
+      format: ACADEMIC_BACKUP_FORMAT,
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      downgradeNotice: personal.length
+        ? personal.length + " personal value(s) could not be represented in version 1 and were changed or dropped: " + [...new Set(personal.map(loss => loss.kind))].join(", ")
+        : "No personal information was lost in this version-1 export.",
+      downgradeLosses: downgrade.losses,
+      snapshot: downgrade.snapshot,
+    }, null, 2),
+  };
+}
+
+export interface ParsedBackup {
+  /** Always schema version 2 in memory. */
+  snapshot: AcademicSnapshot;
+  version: StoredSchemaVersion;
+  /** Assignments imported from a backup that claims Submitted/Graded for a NORTHSTAR record: kept as demo provenance and flagged for review. */
+  unverifiedProviderStates: string[];
+}
+
+export function parseAcademicBackupDetailed(raw: string): ParsedBackup | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || parsed.format !== "northstar-academic-backup" || parsed.version !== 1) return null;
-    if (!isAcademicSnapshot(parsed.snapshot)) return null;
+    if (!isRecord(parsed) || parsed.format !== ACADEMIC_BACKUP_FORMAT || (parsed.version !== 1 && parsed.version !== 2)) return null;
+    let snapshot: AcademicSnapshot;
+    if (parsed.version === 1) {
+      if (!isAcademicSnapshotV1(parsed.snapshot)) return null;
+      snapshot = upgradeSnapshot(parsed.snapshot);
+    } else {
+      if (!isAcademicSnapshot(parsed.snapshot)) return null;
+      snapshot = parsed.snapshot;
+    }
     return {
-      ...parsed.snapshot,
-      resources: parsed.snapshot.resources ?? [],
-      studyCards: parsed.snapshot.studyCards ?? [],
-      writingDrafts: parsed.snapshot.writingDrafts ?? [],
-      events: parsed.snapshot.events ?? [],
-      gradeItems: parsed.snapshot.gradeItems ?? [],
-      practiceQuestions: parsed.snapshot.practiceQuestions ?? [],
-      practiceAttempts: parsed.snapshot.practiceAttempts ?? [],
-      // The portable JSON envelope never contains IndexedDB file bytes.
-      artifacts: [],
+      version: parsed.version,
+      unverifiedProviderStates: snapshot.assignments.filter(item => item.source === "northstar" && item.providerState).map(item => item.id),
+      snapshot: {
+        ...snapshot,
+        resources: snapshot.resources ?? [],
+        studyCards: snapshot.studyCards ?? [],
+        writingDrafts: snapshot.writingDrafts ?? [],
+        events: snapshot.events ?? [],
+        gradeItems: snapshot.gradeItems ?? [],
+        practiceQuestions: snapshot.practiceQuestions ?? [],
+        practiceAttempts: snapshot.practiceAttempts ?? [],
+        // The portable JSON envelope never contains IndexedDB file bytes.
+        artifacts: [],
+      },
     };
   } catch {
     return null;
   }
+}
+
+export function parseAcademicBackup(raw: string): AcademicSnapshot | null {
+  return parseAcademicBackupDetailed(raw)?.snapshot ?? null;
 }
 
 

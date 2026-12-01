@@ -39,7 +39,9 @@ export default defineConfig({
   // Root base: BrowserRouter routes are absolute, so a relative base never supported sub-path hosting, and it made the
   // built index.html request ./assets/... from deep links such as /assignments/:id (blank page; SW registered at the wrong path).
   base: "/",
-  define: { __NORTHSTAR_BUILD__: JSON.stringify(northstarBuild) },
+  // O-2 (src/domain/data-upgrade-gate.ts): NORTHSTAR_O2_GATE=qualification opens the saved-data upgrade gate for the
+  // automated browser suite only. A normal build leaves it closed until the owner's written authorization is recorded.
+  define: { __NORTHSTAR_BUILD__: JSON.stringify(northstarBuild), __NORTHSTAR_O2_QUALIFICATION__: JSON.stringify(process.env.NORTHSTAR_O2_GATE === "qualification") },
   // GitHub Codespaces forwards ports through https://<codespace>-<port>.app.github.dev; Vite (>= 6.0.9) answers only
   // hosts it allows. The dev port is fixed so the forwarded URL the iPad guide names is always the right one.
   server: { port: 5173, strictPort: true, allowedHosts: [".app.github.dev"] },

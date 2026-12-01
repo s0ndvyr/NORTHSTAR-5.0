@@ -68,6 +68,12 @@ function stubAcademicStorage() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** A provider-owned (demo) Submitted/Graded value as v1 data converts to it: providerState, no personal status. */
+function withProviderState<T extends AcademicSnapshot["assignments"][number]>(item: T, status: "submitted" | "graded"): T {
+  const { personalStatus: _personal, ...rest } = item;
+  return { ...rest, providerState: { status, source: "demo", observedAt: item.updatedAt } } as T;
+}
+
 describe("academic repository", () => {
   it("preserves a competing same-revision snapshot instead of overwriting it", () => {
     stubAcademicStorage();
@@ -77,7 +83,7 @@ describe("academic repository", () => {
     const persistedBase = updateAssignmentStatus(base, assignment.id, "in_progress");
     const persisted: AcademicSnapshot = {
       ...persistedBase,
-      assignments: persistedBase.assignments.map(item => item.id === assignment.id ? { ...item, status: "submitted" } : item),
+      assignments: persistedBase.assignments.map(item => item.id === assignment.id ? withProviderState(item, "submitted") : item),
     };
     const local = updateAssignment(base, assignment.id, {
       courseId: assignment.courseId,
@@ -94,12 +100,12 @@ describe("academic repository", () => {
     expect(saveAcademicSnapshot(local)).toBe(true);
 
     const saved = loadAcademicSnapshot().assignments.find(item => item.id === assignment.id)!;
-    expect(saved.status).toBe("submitted");
+    expect(saved.providerState?.status).toBe("submitted");
     expect(saved.title).toBe(assignment.title);
     const conflicts = loadAcademicConflicts();
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0].localSnapshot.assignments.find(item => item.id === assignment.id)?.title).toBe("Concurrent local edit");
-    expect(conflicts[0].persistedSnapshot.assignments.find(item => item.id === assignment.id)?.status).toBe("submitted");
+    expect(conflicts[0].persistedSnapshot.assignments.find(item => item.id === assignment.id)?.providerState?.status).toBe("submitted");
     const continuedLocal = updateAssignment(local, assignment.id, {
       courseId: assignment.courseId,
       title: "Continued local edit",
@@ -111,7 +117,7 @@ describe("academic repository", () => {
       personalNotes: assignment.personalNotes,
     });
     expect(saveAcademicSnapshot(continuedLocal)).toBe(true);
-    expect(loadAcademicSnapshot().assignments.find(item => item.id === assignment.id)?.status).toBe("submitted");
+    expect(loadAcademicSnapshot().assignments.find(item => item.id === assignment.id)?.providerState?.status).toBe("submitted");
     expect(loadAcademicConflicts()).toHaveLength(2);
     expect(clearAllAcademicConflicts()).toBe(true);
     expect(loadAcademicConflicts()).toHaveLength(0);
@@ -125,7 +131,7 @@ describe("academic repository", () => {
     expect(saveAcademicSnapshot(newer)).toBe(true);
     expect(saveAcademicSnapshot(original, true)).toBe(true);
     expect(loadAcademicSnapshot().revision).toBe(original.revision);
-    expect(loadAcademicSnapshot().assignments[0].status).toBe(original.assignments[0].status);
+    expect(loadAcademicSnapshot().assignments[0].personalStatus).toBe(original.assignments[0].personalStatus);
   });
 
 
@@ -183,7 +189,7 @@ describe("academic repository", () => {
     expect(next.assignments.at(-1)).toMatchObject({
       title: input.title,
       courseId: input.courseId,
-      status: "not_started",
+      personalStatus: "not_started",
       source: "northstar",
     });
     expect(isAcademicSnapshot(next)).toBe(true);
@@ -205,16 +211,20 @@ describe("academic repository", () => {
 
   it("never lets updateAssignment create, change or clear provider-owned Submitted/Graded status", () => {
     const snapshot = loadAcademicSnapshot();
-    const open = snapshot.assignments.find(item => item.status === "not_started")!;
+    const open = snapshot.assignments.find(item => item.personalStatus === "not_started")!;
+    expect(updateAssignment(snapshot, open.id, { providerState: { status: "submitted", source: "demo", observedAt: open.updatedAt } } as unknown as AssignmentInput)).toBe(snapshot);
+    expect(updateAssignment(snapshot, open.id, { providerState: { status: "graded", source: "canvas", observedAt: open.updatedAt } } as unknown as AssignmentInput)).toBe(snapshot);
     expect(updateAssignment(snapshot, open.id, { status: "submitted" } as unknown as AssignmentInput)).toBe(snapshot);
-    expect(updateAssignment(snapshot, open.id, { status: "graded" } as unknown as AssignmentInput)).toBe(snapshot);
-    expect(updateAssignment(snapshot, open.id, { status: "in_progress" }).assignments.find(item => item.id === open.id)?.status).toBe("in_progress");
+    expect(updateAssignment(snapshot, open.id, { personalStatus: "submitted" } as unknown as AssignmentInput)).toBe(snapshot);
+    expect(updateAssignment(snapshot, open.id, { personalStatus: "in_progress" }).assignments.find(item => item.id === open.id)?.personalStatus).toBe("in_progress");
 
-    const providerOwned = snapshot.assignments.find(item => item.status === "submitted" || item.status === "graded")!;
-    expect(updateAssignment(snapshot, providerOwned.id, { status: "in_progress" })).toBe(snapshot);
-    const edited = updateAssignment(snapshot, providerOwned.id, { personalNotes: "My own note" });
+    const providerOwned = snapshot.assignments.find(item => item.providerState)!;
+    expect(updateAssignment(snapshot, providerOwned.id, { providerState: undefined } as unknown as AssignmentInput)).toBe(snapshot);
+    const edited = updateAssignment(snapshot, providerOwned.id, { personalNotes: "My own note", personalStatus: "in_progress" });
     const after = edited.assignments.find(item => item.id === providerOwned.id)!;
-    expect(after.status).toBe(providerOwned.status);
+    // v2 (spec section 3): a personal status may sit next to provider state, which stays exactly as it was.
+    expect(after.providerState).toEqual(providerOwned.providerState);
+    expect(after.personalStatus).toBe("in_progress");
     expect(after.personalNotes).toBe("My own note");
   });
 
@@ -248,7 +258,8 @@ describe("academic repository", () => {
     expect(updateAssignment(snapshot, assignment.id, { pointsPossible: Number.NaN })).toBe(snapshot);
     expect(updateAssignment(snapshot, assignment.id, { estimatedMinutes: -5 })).toBe(snapshot);
     expect(updateAssignment(snapshot, assignment.id, { priority: "critical" as AssignmentInput["priority"] })).toBe(snapshot);
-    expect(updateAssignment(snapshot, assignment.id, { status: "unknown" as never })).toBe(snapshot);
+    expect(updateAssignment(snapshot, assignment.id, { personalStatus: "unknown" as never })).toBe(snapshot);
+    expect(updateAssignment(snapshot, assignment.id, { personalTargetAt: "not a date" })).toBe(snapshot);
     expect(isAcademicSnapshot(snapshot)).toBe(true);
   });
 
@@ -266,9 +277,9 @@ describe("academic repository", () => {
 
   it("changes personal status through the shared assignment record", () => {
     const snapshot = loadAcademicSnapshot();
-    const assignment = snapshot.assignments.find(item => item.status === "not_started")!;
+    const assignment = snapshot.assignments.find(item => item.personalStatus === "not_started")!;
     const next = updateAssignmentStatus(snapshot, assignment.id, "in_progress");
-    expect(next.assignments.find(item => item.id === assignment.id)?.status).toBe("in_progress");
+    expect(next.assignments.find(item => item.id === assignment.id)?.personalStatus).toBe("in_progress");
     expect(next.revision).toBe(snapshot.revision + 1);
   });
 
@@ -278,7 +289,7 @@ describe("academic repository", () => {
     const now = "2026-11-25T12:00:00.000Z";
     const snapshot = {
       ...base,
-      writingDrafts: [{ id: "linked-draft", title: "Saved essay", body: "Keep this draft.", assignmentId: assignment.id, revision: 1, savedAt: now, source: "northstar" as const }],
+      writingDrafts: [{ id: "linked-draft", title: "Saved essay", body: "Keep this draft.", assignmentId: assignment.id, revision: 1, savedAt: now, updatedAt: now, source: "northstar" as const }],
       events: [{ id: "linked-event", title: "Work session", kind: "study" as const, startsAt: now, endsAt: "2026-11-25T13:00:00.000Z", assignmentId: assignment.id, courseId: assignment.courseId, notes: "", source: "northstar" as const, updatedAt: now }],
       gradeItems: [{ id: "linked-grade", courseId: assignment.courseId, assignmentId: assignment.id, title: assignment.title, score: null, pointsPossible: Math.max(1, assignment.pointsPossible ?? 0), status: "pending" as const, source: "northstar" as const, updatedAt: now }],
       artifacts: [{ id: "linked-artifact", assignmentId: assignment.id, fileName: "essay.pdf", mimeType: "application/pdf", sizeBytes: 100, addedAt: now, source: "northstar" as const }],
@@ -521,7 +532,8 @@ describe("Gradebook score records", () => {
     const next = createGradeItem(snapshot, grade);
     expect(next.revision).toBe(snapshot.revision + 1);
     expect(next.gradeItems?.at(-1)).toMatchObject({ ...grade, source: "northstar" });
-    expect(next.assignments.find(item => item.id === "a-eng-01")?.status).toBe("in_progress");
+    expect(next.assignments.find(item => item.id === "a-eng-01")?.personalStatus).toBe("in_progress");
+    expect(next.assignments.find(item => item.id === "a-eng-01")?.providerState).toBeUndefined();
     expect(isAcademicSnapshot(next)).toBe(true);
   });
 
@@ -572,22 +584,22 @@ it("detaches calendar and grade links when a linked assignment is removed", () =
 describe("personal assignment status boundary", () => {
   it("does not permit local updates to Submitted/Graded values or mutate existing provider-owned states", () => {
     const snapshot = loadAcademicSnapshot();
-    const assignment = snapshot.assignments.find(item => item.status === "not_started")!;
+    const assignment = snapshot.assignments.find(item => item.personalStatus === "not_started")!;
     // @ts-expect-error Submitted is provider-owned/read-only, not a personal workflow status.
     expect(updateAssignmentStatus(snapshot, assignment.id, "submitted")).toEqual(snapshot);
     // @ts-expect-error Graded is provider-owned/read-only, not a personal workflow status.
     expect(updateAssignmentStatus(snapshot, assignment.id, "graded")).toEqual(snapshot);
 
-    const submittedSnapshot: AcademicSnapshot = {
-      ...snapshot,
-      assignments: snapshot.assignments.map(item => item.id === assignment.id ? { ...item, status: "submitted" } : item),
-    };
-    expect(updateAssignmentStatus(submittedSnapshot, assignment.id, "in_progress")).toEqual(submittedSnapshot);
-    const gradedSnapshot: AcademicSnapshot = {
-      ...snapshot,
-      assignments: snapshot.assignments.map(item => item.id === assignment.id ? { ...item, status: "graded" } : item),
-    };
-    expect(updateAssignmentStatus(gradedSnapshot, assignment.id, "missing")).toEqual(gradedSnapshot);
+    for (const status of ["submitted", "graded"] as const) {
+      const providerSnapshot: AcademicSnapshot = { ...snapshot, assignments: snapshot.assignments.map(item => item.id === assignment.id ? withProviderState(item, status) : item) };
+      const before = providerSnapshot.assignments.find(item => item.id === assignment.id)!.providerState;
+      for (const personal of ["in_progress", "missing", "completed", "not_started"] as const) {
+        const next = updateAssignmentStatus(providerSnapshot, assignment.id, personal);
+        // v2: the personal status is recorded beside the provider state; the provider state is never changed or cleared.
+        expect(next.assignments.find(item => item.id === assignment.id)!.providerState).toEqual(before);
+        expect(next.assignments.find(item => item.id === assignment.id)!.personalStatus).toBe(personal);
+      }
+    }
   });
 });
 
@@ -644,9 +656,11 @@ describe("shared course projections", () => {
     const snapshot = loadAcademicSnapshot();
     const course = snapshot.courses[0];
     const courseAssignments = snapshot.assignments.filter(item => item.courseId === course.id);
-    expect(selectCourseProgress(snapshot, course.id)).toBe(Math.round(courseAssignments.filter(item => item.status === "submitted" || item.status === "graded").length / courseAssignments.length * 100));
-    const completed = { ...snapshot, assignments: snapshot.assignments.map(item => item.courseId === course.id ? { ...item, status: "submitted" as const } : item) };
+    expect(selectCourseProgress(snapshot, course.id)).toBe(Math.round(courseAssignments.filter(item => item.providerState !== undefined || item.personalStatus === "completed").length / courseAssignments.length * 100));
+    const completed = { ...snapshot, assignments: snapshot.assignments.map(item => item.courseId === course.id ? withProviderState(item, "submitted") : item) };
     expect(selectCourseProgress(completed, course.id)).toBe(100);
+    const personallyCompleted = { ...snapshot, assignments: snapshot.assignments.map(item => item.courseId === course.id ? { ...item, providerState: undefined, personalStatus: "completed" as const } : item) };
+    expect(selectCourseProgress(personallyCompleted, course.id)).toBe(100);
     const noAssignments = { ...snapshot, assignments: snapshot.assignments.filter(item => item.courseId !== course.id) };
     // WC-03 (owner decision 2026-11-28) replaced the stored-value fallback: no assignments means 0%.
     expect(selectCourseProgress(noAssignments, course.id)).toBe(0);
@@ -716,9 +730,10 @@ describe("global workspace intelligence", () => {
     const todayLater = new Date(now.getTime() + 3600000).toISOString();
     const inTwoDays = new Date(now.getTime() + 2 * 86400000).toISOString();
     const base = loadAcademicSnapshot();
-    const overdue = { ...base.assignments[0], id: "test-overdue", title: "Overdue test item", status: "in_progress" as const, dueAt: yesterday };
-    const dueToday = { ...base.assignments[1], id: "test-due-today", title: "Due today test item", status: "not_started" as const, dueAt: todayLater };
-    const completed = { ...base.assignments[2], id: "test-completed", title: "Already completed", status: "submitted" as const, dueAt: yesterday };
+    const overdue = { ...base.assignments[0], id: "test-overdue", title: "Overdue test item", personalStatus: "in_progress" as const, dueAt: yesterday };
+    const dueToday = { ...base.assignments[1], id: "test-due-today", title: "Due today test item", personalStatus: "not_started" as const, dueAt: todayLater };
+    const completed = withProviderState({ ...base.assignments[2], id: "test-completed", title: "Already completed", dueAt: yesterday }, "submitted");
+    const personallyDone = { ...base.assignments[3], id: "test-personal-done", title: "Done by me", personalStatus: "completed" as const, dueAt: yesterday };
     const nextEvent = {
       id: "test-event", title: "Upcoming review session", kind: "study" as const,
       startsAt: inTwoDays, endsAt: new Date(new Date(inTwoDays).getTime() + 3600000).toISOString(),
@@ -726,7 +741,7 @@ describe("global workspace intelligence", () => {
     };
     const snapshot = {
       ...base,
-      assignments: [overdue, dueToday, completed],
+      assignments: [overdue, dueToday, completed, personallyDone],
       events: [nextEvent],
       studyCards: (base.studyCards ?? []).map(card => ({ ...card, nextReviewAt: yesterday })),
       gradeItems: (base.gradeItems ?? []).map(item => item.status === "pending" ? item : { ...item, status: "graded" as const, score: 1 }),
@@ -738,6 +753,9 @@ describe("global workspace intelligence", () => {
     expect(notifications.some(item => item.id.startsWith("study-") && item.to === "/study")).toBe(true);
     expect(notifications.some(item => item.id.startsWith("grade-") && item.to === "/gradebook")).toBe(true);
     expect(notifications.some(item => item.id === "assignment-test-completed")).toBe(false);
+    // Spec section 5: past due and completed by the student is not an alert, only a low-key "not confirmed" note.
+    expect(notifications.some(item => item.id === "assignment-test-personal-done")).toBe(false);
+    expect(notifications.find(item => item.id === "unconfirmed-test-personal-done")).toMatchObject({ tone: "info", detail: "You marked this complete; it is not confirmed as submitted" });
   });
 
   it("caps notification lists and returns an empty state when no records qualify", () => {
@@ -745,13 +763,13 @@ describe("global workspace intelligence", () => {
     const base = loadAcademicSnapshot();
     const calm = {
       ...base,
-      assignments: base.assignments.map(item => ({ ...item, status: "graded" as const })),
+      assignments: base.assignments.map(item => withProviderState(item, "graded")),
       events: [],
       studyCards: (base.studyCards ?? []).map(item => ({ ...item, nextReviewAt: "2027-12-01T00:00:00.000Z" })),
       gradeItems: (base.gradeItems ?? []).map(item => ({ ...item, status: "graded" as const, score: 1 })),
     };
     expect(selectAcademicNotifications(calm, now)).toHaveLength(0);
-    expect(selectAcademicNotifications({ ...base, assignments: base.assignments.map(item => ({ ...item, status: "missing" as const })) }, now, 2)).toHaveLength(2);
+    expect(selectAcademicNotifications({ ...base, assignments: base.assignments.map(item => ({ ...item, providerState: undefined, personalStatus: "missing" as const })) }, now, 2)).toHaveLength(2);
   });
 });
 

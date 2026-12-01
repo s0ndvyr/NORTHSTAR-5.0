@@ -29,7 +29,7 @@ const plan: MigrationPlan = {
 
 function seeded() { const store = new Store(); store.data.set("main", V1); store.data.set("attachments-untouched", "bytes"); return store; }
 
-describe("archive-first migration procedure (unwired; T-M5..T-M9, T-M13, T-M15)", () => {
+describe("archive-first migration procedure (procedure level; wired-path tests: workspace-upgrade.test.ts)", () => {
   it("T-M6: archives the exact v1 text, then writes v2, in that order", () => {
     const store = seeded();
     expect(runMigration(store, plan)).toBe("migrated");

@@ -671,3 +671,31 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-blue-75
 /* Phase 5.0.1 provider surfaces: sync status, source/freshness notes, official record panels */
 .sync-indicator{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:7px;font:9px var(--mono);letter-spacing:.08em;color:rgb(var(--ns-role-text-secondary));text-decoration:none}.sync-indicator b,.source-note.freshness-stale,.source-note.freshness-unavailable{color:rgb(var(--ns-role-state-warning))}.source-note{display:block;margin:4px 0;font:9px var(--mono);color:rgb(var(--ns-role-text-secondary))}.source-note a{color:inherit}.provider-panel{margin-bottom:12px}.provider-panel>div>.eyebrow{margin-top:14px}.provider-panel details summary{cursor:pointer;min-height:24px;font-size:10px}@media(max-width:740px){.sync-indicator span{display:none}}
 .app[data-theme="light"] .editor-grid label{color:rgb(var(--ns-role-text-secondary))}
+/* Phase 5.0.2 — assignment state badges (personal and provider apart), planning groups, saved-data notices */
+.state-badges{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:5px;max-width:230px}
+.state-badges .status-pill{display:inline-flex;align-items:center;gap:4px}
+.state-provenance{font:7px var(--mono);letter-spacing:.08em;margin-left:3px}
+.state-note{flex-basis:100%;text-align:right;font-size:9px;color:rgb(var(--ns-blue-60g))}
+.status-completed{color:rgb(var(--ns-role-state-success))}
+.status-submitted{color:rgb(var(--ns-role-state-success))}
+.personal-state{border:1px dashed rgb(var(--ns-blue-66b) / 0.35)}
+.assignment-summary-wide{grid-template-columns:repeat(5,1fr)}
+.assignment-group-head{display:flex;align-items:baseline;gap:10px;padding:12px 18px 8px;border-bottom:1px solid rgb(var(--ns-blue-76a) / 0.071);font:600 11px var(--display)}
+.assignment-group-head span{font:9px 'DM Sans',sans-serif;color:rgb(var(--ns-blue-60g))}
+.assignment-row-finished{box-shadow:inset 3px 0 0 rgb(var(--ns-role-state-success) / 0.45)}
+.view-toggle{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;height:37px}
+.view-toggle button{border:0;background:transparent;color:rgb(var(--ns-slate-78));padding:0 11px;font-size:10px}
+.view-toggle button.active{background:rgb(var(--ns-blue-71) / 0.106);color:rgb(var(--ns-blue-89))}
+.calendar-item-finished b{text-decoration:line-through;text-decoration-thickness:1px}
+.calendar-item>i.target-dot{background:transparent;border:1.5px solid rgb(var(--ns-blue-75c))}
+.field-hint{display:block;font-size:9px;color:rgb(var(--ns-blue-60g));margin-top:4px}
+.inline-notice,.storage-warning.qualification-banner,.storage-warning.upgrade-notice{position:static;max-width:none;display:flex;align-items:center;gap:12px;margin:12px 24px 0;box-shadow:none}
+.storage-warning.qualification-banner b,.storage-warning.upgrade-notice b{font-size:11px;margin-right:6px}
+.storage-warning.upgrade-notice>div{display:grid;gap:4px;flex:1}
+.data-upgrade-panel{flex-direction:column}
+.data-upgrade-actions{display:flex;flex-wrap:wrap;gap:8px}
+.premigration-list{display:grid;gap:6px;margin-top:6px}
+.app[data-theme="light"] .state-note,.app[data-theme="light"] .assignment-group-head span,.app[data-theme="light"] .field-hint{color:rgb(var(--ns-blue-49u))}
+.app[data-theme="light"] .view-toggle button{color:rgb(var(--ns-blue-24a))}
+@media(max-width:740px){.assignment-summary-wide{grid-template-columns:repeat(3,1fr)}.state-badges{max-width:none;justify-content:flex-start}.inline-notice,.storage-warning.qualification-banner,.storage-warning.upgrade-notice{margin:10px 12px 0;flex-wrap:wrap}}
+.course-assignment-link{display:inline-flex;align-items:center;min-height:24px;color:inherit}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRADE_ITEM_STATUS_LABELS, isAssignmentClosed } from "./academic";
+import { GRADE_ITEM_STATUS_LABELS, isFinishedForPlanning as isAssignmentClosed } from "./academic";
 import { createCourse, initialSnapshot, updateAssignmentStatus, updateCourse } from "./academic-repository";
 import { selectCourseProgress } from "./workspace-intelligence";
 
@@ -21,10 +21,13 @@ describe("WC-03: course progress is always derived", () => {
       if (!assignments.length) { expect(selectCourseProgress(snapshot, course.id)).toBe(0); continue; }
       expect(selectCourseProgress(snapshot, course.id)).toBe(Math.round(assignments.filter(isAssignmentClosed).length / assignments.length * 100));
     }
-    // Personal status changes (not provider-owned) do not count as completion in v1.
-    const open = snapshot.assignments.find(item => item.status === "not_started")!;
+    // An in-progress personal status does not count as completion…
+    const open = snapshot.assignments.find(item => item.personalStatus === "not_started")!;
     const before = selectCourseProgress(snapshot, open.courseId);
     expect(selectCourseProgress(updateAssignmentStatus(snapshot, open.id, "in_progress"), open.courseId)).toBe(before);
+    // …while "Completed (marked by you)" does (spec section 5: the progress label says it includes personal completions).
+    const total = snapshot.assignments.filter(item => item.courseId === open.courseId).length;
+    expect(selectCourseProgress(updateAssignmentStatus(snapshot, open.id, "completed"), open.courseId)).toBe(Math.round((before / 100 * total + 1) / total * 100));
   });
 
   it("editing a course keeps its stored value unchanged (no migration)", () => {

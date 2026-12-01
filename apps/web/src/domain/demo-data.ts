@@ -1,8 +1,9 @@
 import type { AcademicAssignment, AcademicCourse, AcademicEvent, AcademicResource, AcademicTerm, GradeItem, StudyCard } from "./academic";
+import { upgradeAssignment, type AcademicAssignmentV1 } from "./academic-schema";
 
 export const demoTerm: AcademicTerm = {
   id: "term-fall-2026", name: "Fall 2026",
-  startsAt: "2026-08-24T00:00:00", endsAt: "2026-12-18T23:59:59",
+  startsAt: "2026-08-24T00:00:00", endsAt: "2026-12-18T23:59:59", source: "demo",
 };
 export const demoCourses: AcademicCourse[] = [
   { id: "eng-204", code: "ENG 204", name: "Academic Writing", instructor: "Dr. Morgan", termId: demoTerm.id, source: "demo", color: "blue", progress: 82 },
@@ -18,7 +19,8 @@ const day = (offset: number) => {
   value.setHours(23, 59, 0, 0);
   return value.toISOString();
 };
-export const demoAssignments: AcademicAssignment[] = [
+/** The demo assignments exactly as every build up to 5.0.1 seeded them (schema v1); the v2 seed is their conversion. */
+export const demoAssignmentsV1: AcademicAssignmentV1[] = [
   { id: "a-eng-01", courseId: "eng-204", title: "Research response — Draft 2", description: "Revise the research response using source-evaluation notes and instructor feedback.", dueAt: day(-1), pointsPossible: 50, status: "in_progress", priority: "urgent", estimatedMinutes: 75, personalNotes: "Revisit the thesis and strengthen the second source.", source: "demo", updatedAt: now.toISOString() },
   { id: "a-bio-06", courseId: "bio-112", title: "Module 6 knowledge check", description: "Review cell transport, membrane structure and homeostasis.", dueAt: day(0), pointsPossible: 20, status: "not_started", priority: "high", estimatedMinutes: 25, personalNotes: "", source: "demo", updatedAt: now.toISOString() },
   { id: "a-his-04", courseId: "his-210", title: "Comparative analysis outline", description: "Prepare an outline comparing two historical perspectives.", dueAt: day(2), pointsPossible: 40, status: "in_progress", priority: "normal", estimatedMinutes: 50, personalNotes: "Find one more primary source.", source: "demo", updatedAt: now.toISOString() },
@@ -28,6 +30,7 @@ export const demoAssignments: AcademicAssignment[] = [
   { id: "a-his-03", courseId: "his-210", title: "Primary source discussion", description: "Discuss the context and reliability of a primary source.", dueAt: day(-5), pointsPossible: 20, status: "missing", priority: "high", estimatedMinutes: 30, personalNotes: "Check whether late submission is still available.", source: "demo", updatedAt: now.toISOString() },
   { id: "a-mat-07", courseId: "mat-151", title: "Chapter 7 quiz", description: "Practice functions and graph transformations.", dueAt: day(-6), pointsPossible: 25, status: "graded", priority: "normal", estimatedMinutes: 30, personalNotes: "", source: "demo", updatedAt: now.toISOString() },
 ];
+export const demoAssignments: AcademicAssignment[] = demoAssignmentsV1.map(upgradeAssignment);
 
 
 const resourceNow = now.toISOString();

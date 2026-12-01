@@ -83,7 +83,8 @@ export interface ProviderConnection {
 }
 
 export type OverlayEntityType = "assignment" | "course";
-export type PersonalPlanningStatus = "not_started" | "in_progress" | "missing";
+/** 5.0.2: "completed" is the student's own marker (NS-DATA-008); it never implies a Canvas submission. */
+export type PersonalPlanningStatus = "not_started" | "in_progress" | "completed" | "missing";
 export type OverlayPriority = "low" | "normal" | "high" | "urgent";
 
 export interface OverlayFields {
@@ -377,7 +378,7 @@ export function commitScope(previous: ProviderState, commit: ScopeCommit, now: s
 
 const OVERLAY_ENTITY_TYPES: OverlayEntityType[] = ["assignment", "course"];
 const PRIORITIES: OverlayPriority[] = ["low", "normal", "high", "urgent"];
-const PLANNING_STATUSES: PersonalPlanningStatus[] = ["not_started", "in_progress", "missing"];
+const PLANNING_STATUSES: PersonalPlanningStatus[] = ["not_started", "in_progress", "completed", "missing"];
 const COLOURS = ["blue", "violet", "teal", "amber", "rose", "slate"];
 
 /**

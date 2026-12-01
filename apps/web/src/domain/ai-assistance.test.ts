@@ -10,7 +10,10 @@ describe("provider-free academic assistant boundary", () => {
     expect(context.assignments).toBe(snapshot.assignments.length);
     expect(context.resources).toBe(snapshot.resources?.length ?? 0);
     expect(context.studyCards).toBe(snapshot.studyCards?.length ?? 0);
-    expect(context.openAssignments).toBe(snapshot.assignments.filter(item => !["submitted", "graded"].includes(item.status)).length);
+    expect(context.openAssignments).toBe(snapshot.assignments.filter(item => !item.providerState && item.personalStatus !== "completed").length);
+    // Spec section 5: the two completion counts are reported separately; a personal completion is never "submitted".
+    expect(context.submittedOrGraded).toBe(snapshot.assignments.filter(item => item.providerState).length);
+    expect(context.completedByStudent).toBe(0);
   });
 
   it("prepares clearly labeled simulations without claiming a provider connection", () => {

@@ -1,9 +1,9 @@
 /**
  * Archive-first persisted-text migration procedure (NSX-030, V1-TO-V2-MIGRATION-SPECIFICATION.md section 5).
  *
- * UNWIRED AND NOT AUTHORIZED TO RUN (owner decision O-2 pending): no application code imports this module. It operates only on
- * an injected text store and an injected conversion, so it can be tested without activating anything and never touches
- * IndexedDB attachment bytes (BR-6).
+ * WIRED IN 5.0.2 (academic-repository.ts upgradeStoredWorkspace), and reachable only when the O-2 gate is open
+ * (data-upgrade-gate.ts). It operates only on an injected text store and an injected conversion, so it is tested without
+ * a browser and never touches IndexedDB attachment bytes (BR-6).
  */
 export interface TextStore {
   getItem(key: string): string | null;

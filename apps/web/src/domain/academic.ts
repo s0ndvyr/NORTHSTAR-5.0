@@ -1,27 +1,76 @@
-export type AssignmentStatus = "not_started" | "in_progress" | "submitted" | "graded" | "missing";
-export type PersonalAssignmentStatus = Exclude<AssignmentStatus, "submitted" | "graded">;
 /**
- * Single source of the v1 lifecycle rules (NSX-030, NS-DATA-008). Every consumer asks these instead of comparing raw
- * status values, so the v2 split (personalStatus + providerState, see V1-TO-V2-MIGRATION-SPECIFICATION.md) changes one place.
- * v1 stores one field: Submitted/Graded are provider-owned (demo data until a provider is connected) and read-only locally.
+ * Assignment state model, schema version 2 (NS-DATA-008, NSX-030; docs/5.0.0/PERSONAL-COMPLETED-STATE-SPECIFICATION.md).
+ * Two independent fields replace the single v1 `status`:
+ * - personalStatus: NORTHSTAR-owned planning state, written only by local commands. "completed" means "I have finished
+ *   my own work"; it never claims a submission.
+ * - providerState: provider-owned Submitted/Graded with provenance, written only by a provider read (or present in demo
+ *   data). No local command can create, change or clear it.
+ * The persisted v1 shape (single `status`) lives in academic-schema.ts with the reversible conversions.
  */
-export function isProviderOwnedStatus(status: AssignmentStatus): status is "submitted" | "graded" {
-  return status === "submitted" || status === "graded";
+export type PersonalAssignmentStatus = "not_started" | "in_progress" | "completed" | "missing";
+export const PERSONAL_ASSIGNMENT_STATUSES: readonly PersonalAssignmentStatus[] = ["not_started", "in_progress", "completed", "missing"];
+export type ProviderAssignmentStatus = "submitted" | "graded";
+export interface ProviderAssignmentState {
+  status: ProviderAssignmentStatus;
+  /** "demo" for illustrative data (and every converted v1 value); "canvas" only when read from a provider. */
+  source: "demo" | "canvas";
+  /** When this value was observed at its source (ISO-8601). */
+  observedAt: string;
 }
 
-/** True when the assignment no longer needs work. In v1 only a provider-recorded Submitted/Graded state closes it. */
-export function isAssignmentClosed(assignment: { status: AssignmentStatus }): boolean {
-  return isProviderOwnedStatus(assignment.status);
+/** The derived lifecycle every workspace reads (spec section 4); never read the raw fields for queue or count logic. */
+export interface AssignmentLifecycle {
+  provider: ProviderAssignmentStatus | null;
+  providerSource: ProviderAssignmentState["source"] | null;
+  personal: PersonalAssignmentStatus | null;
+  /** The provider reports Submitted or Graded (never inferred from a personal status). */
+  providerComplete: boolean;
+  /** The student marked their own work completed. */
+  personallyCompleted: boolean;
+  /** Nothing further is expected: provider-complete or personally completed. Queues and counts only; never "submitted". */
+  finishedForPlanning: boolean;
+  /** The student says they are done but no provider confirmation exists; the UI must say so, not imply submission. */
+  completedWithoutProviderConfirmation: boolean;
+  /** The student's own "missing" note (official Canvas missing flags are shown from the provider record). */
+  markedMissing: boolean;
+}
+
+export function selectAssignmentLifecycle(assignment: Pick<AcademicAssignment, "personalStatus" | "providerState">): AssignmentLifecycle {
+  const provider = assignment.providerState?.status ?? null;
+  const personal = assignment.personalStatus ?? null;
+  const providerComplete = provider !== null;
+  const personallyCompleted = personal === "completed";
+  return {
+    provider, providerSource: assignment.providerState?.source ?? null, personal, providerComplete, personallyCompleted,
+    finishedForPlanning: providerComplete || personallyCompleted,
+    completedWithoutProviderConfirmation: personallyCompleted && !providerComplete,
+    markedMissing: personal === "missing" && !providerComplete,
+  };
+}
+
+/** True when the assignment needs no further planning (provider Submitted/Graded, or personally Completed). */
+export function isFinishedForPlanning(assignment: Pick<AcademicAssignment, "personalStatus" | "providerState">): boolean {
+  return selectAssignmentLifecycle(assignment).finishedForPlanning;
+}
+/** Plain-language state for search results and summaries: never says "submitted" for a personal completion. */
+export function assignmentStateText(assignment: Pick<AcademicAssignment, "personalStatus" | "providerState">): string {
+  const lifecycle = selectAssignmentLifecycle(assignment);
+  if (lifecycle.provider) return PROVIDER_STATUS_LABELS[lifecycle.provider] + (lifecycle.providerSource === "demo" ? " (demo data)" : "");
+  return PERSONAL_STATUS_SHORT_LABELS[lifecycle.personal ?? "not_started"];
+}
+
+/** Open work that is past due or that the student marked missing. */
+export function needsAttention(assignment: Pick<AcademicAssignment, "personalStatus" | "providerState" | "dueAt">, now: number = Date.now()): boolean {
+  const lifecycle = selectAssignmentLifecycle(assignment);
+  return !lifecycle.finishedForPlanning && (lifecycle.markedMissing || isPastDue(assignment, now));
 }
 
 /**
  * D-3 field authority (owner direction 2026-11-27; CAI-DEC-03). Demo and NORTHSTAR records are locally editable. A
- * record from a real provider (any source other than "demo" or "northstar"; none can exist until a provider adapter is
- * authorized, because the v1 validator accepts only those two) keeps its official fields read-only, while the personal
- * NORTHSTAR overlay stays editable.
+ * record from a real provider keeps its official fields read-only, while the personal NORTHSTAR overlay stays editable.
  */
 export const OFFICIAL_ASSIGNMENT_FIELDS = ["title", "courseId", "description", "dueAt", "pointsPossible"] as const;
-export const PERSONAL_ASSIGNMENT_FIELDS = ["priority", "estimatedMinutes", "personalNotes", "status"] as const;
+export const PERSONAL_ASSIGNMENT_FIELDS = ["priority", "estimatedMinutes", "personalNotes", "personalStatus", "personalTargetAt"] as const;
 
 export function isProviderRecordSource(source: string | undefined): boolean {
   return source !== undefined && source !== "demo" && source !== "northstar";
@@ -66,10 +115,15 @@ export interface AcademicAssignment {
   dueAt: string | null;
   /** null only for provider assignments without official points (v1 records always have a number). */
   pointsPossible: number | null;
-  status: AssignmentStatus;
+  /** NORTHSTAR-owned. Absent when the student has recorded no personal state (e.g. a converted provider-owned v1 record). */
+  personalStatus?: PersonalAssignmentStatus;
+  /** Provider-owned. Read-only to every local command. */
+  providerState?: ProviderAssignmentState;
   priority: AssignmentPriority;
   estimatedMinutes: number;
   personalNotes: string;
+  /** NORTHSTAR-owned personal target ("plan to finish by"); never an official due date. v2 only. */
+  personalTargetAt?: string;
   source: RecordSource;
   updatedAt: string;
 }
@@ -79,6 +133,8 @@ export interface AcademicTerm {
   name: string;
   startsAt: string;
   endsAt: string;
+  /** Catalogue `sourceKind` (NS-DATA-004 gap closed in v2). Optional only because provider terms are projected. */
+  source?: "demo" | "northstar" | "canvas";
 }
 
 /** "page" and "file" are provider content (5.0.1 projection only); v1 records use note/link/reference. */
@@ -120,6 +176,8 @@ export interface WritingDraft {
   assignmentId?: string;
   revision: number;
   savedAt: string;
+  /** Catalogue `updatedAt` (NS-DATA-004 gap closed in v2); always equal to savedAt when written by this build. */
+  updatedAt?: string;
   source: "northstar";
 }
 
@@ -199,8 +257,9 @@ export interface PracticeAttempt {
 }
 
 
+/** The in-memory workspace is always schema version 2; academic-schema.ts converts stored v1 text reversibly. */
 export interface AcademicSnapshot {
-  schemaVersion: 1;
+  schemaVersion: 2;
   revision: number;
   term: AcademicTerm;
   courses: AcademicCourse[];
@@ -234,10 +293,22 @@ export const GRADE_ITEM_STATUS_LABELS: Record<GradeItemStatus, string> = {
   excused: "Excused",
 };
 
-export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
+export const PERSONAL_STATUS_LABELS: Record<PersonalAssignmentStatus, string> = {
   not_started: "Not started",
   in_progress: "In progress",
-  submitted: "Submitted",
-  graded: "Graded",
+  completed: "Completed (marked by you)",
+  missing: "Missing (my note)",
+};
+/** Short form for compact badges; the full label or a provenance note accompanies it where space allows. */
+export const PERSONAL_STATUS_SHORT_LABELS: Record<PersonalAssignmentStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  completed: "Completed by you",
   missing: "Missing",
 };
+export const PROVIDER_STATUS_LABELS: Record<ProviderAssignmentStatus, string> = { submitted: "Submitted", graded: "Graded" };
+
+/** Provenance note for a provider-owned value: demo data is never presented as an official record. */
+export function providerStateNote(state: ProviderAssignmentState): string {
+  return state.source === "demo" ? "Demo data" : "From Canvas, as of " + new Date(state.observedAt).toLocaleString();
+}

@@ -71,7 +71,10 @@ test("J47 connect the simulated provider: canonical Canvas records appear once i
   await expect(row).toHaveCount(1);
   await expect(row.locator(".origin-label")).toHaveText("CANVAS");
   await expect(row.getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0);
-  await expect(page.locator(".assignment-row", { hasText: "Problem Set 6" }).locator(".status-pill")).toHaveText("Graded");
+  // 5.0.2 (CS-5): the official state is its own badge with provenance; no personal state is invented for it.
+  const gradedRow = page.locator(".assignment-row", { hasText: "Problem Set 6" });
+  await expect(gradedRow.locator(".status-pill.status-graded")).toHaveText("GradedFROM CANVAS");
+  await expect(gradedRow.locator(".personal-state")).toHaveCount(0);
   await expect(page.locator(".assignment-row", { hasText: "Midterm Project Proposal" })).toContainText("No official due date");
 
   await page.goto("/courses");

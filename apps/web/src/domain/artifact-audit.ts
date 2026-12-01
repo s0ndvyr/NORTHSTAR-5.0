@@ -1,6 +1,14 @@
 import type { AcademicSnapshot, AssignmentArtifact } from "./academic";
 import { listAssignmentArtifactFiles, type StoredArtifactInfo } from "./assignment-artifact-storage";
-import { ACADEMIC_CONFLICTS_KEY, ACADEMIC_RECOVERY_KEY, loadAcademicSnapshotResult } from "./academic-repository";
+import { ACADEMIC_CONFLICTS_KEY, ACADEMIC_PREMIGRATION_KEY, ACADEMIC_RECOVERY_KEY, loadAcademicSnapshotResult } from "./academic-repository";
+
+/**
+ * Raw text of every store that may name an attachment besides the saved workspace: conflict copies, recovery copies and
+ * (5.0.2) the pre-upgrade copies. A file named in any of them is protected, even when that text is unreadable here.
+ */
+export function readProtectedText(): string {
+  return [ACADEMIC_CONFLICTS_KEY, ACADEMIC_RECOVERY_KEY, ACADEMIC_PREMIGRATION_KEY].map(key => window.localStorage.getItem(key) ?? "").join("\n");
+}
 
 /**
  * Attachment bytes live in IndexedDB; their metadata lives in the academic snapshot. The two can drift apart
@@ -16,7 +24,7 @@ export interface ArtifactAudit {
   orphans: StoredArtifactInfo[];
   /** Unreferenced files added within the grace period; never offered for removal. */
   recent: StoredArtifactInfo[];
-  /** Unreferenced here, but named in conflict copies or archived recovery data; never offered for removal. */
+  /** Unreferenced here, but named in conflict copies, archived recovery data or a pre-upgrade copy; never offered for removal. */
   protectedByRecovery: StoredArtifactInfo[];
   /** Metadata in the workspace whose file bytes are not in browser storage. */
   missingBytes: AssignmentArtifact[];
@@ -65,7 +73,7 @@ export async function auditStoredArtifacts(now: number = Date.now()): Promise<Ar
   }
   let protectedText = "";
   try {
-    protectedText = (window.localStorage.getItem(ACADEMIC_CONFLICTS_KEY) ?? "") + "\n" + (window.localStorage.getItem(ACADEMIC_RECOVERY_KEY) ?? "");
+    protectedText = readProtectedText();
   } catch {
     return { status: "blocked", reason: "storage-unavailable" };
   }
@@ -102,7 +110,7 @@ export async function releaseArtifactBytes(candidateIds: string[], remove: (id: 
   const loaded = loadAcademicSnapshotResult();
   let protectedText: string | null = null;
   try {
-    protectedText = (window.localStorage.getItem(ACADEMIC_CONFLICTS_KEY) ?? "") + "\n" + (window.localStorage.getItem(ACADEMIC_RECOVERY_KEY) ?? "");
+    protectedText = readProtectedText();
   } catch {
     protectedText = null;
   }

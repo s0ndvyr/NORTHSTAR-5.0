@@ -92,6 +92,26 @@ for (const file of productionFiles.filter(path => path.endsWith(".tsx"))) {
   if (literal) fail("NS-UX-001 colour literal in an inline style", file, literal[1]);
 }
 
+// NS-DATA-008 / CS-4 (5.0.2): workspaces read the assignment lifecycle through selectAssignmentLifecycle (and the helpers
+// built on it), never the raw personalStatus / providerState fields. Only the model, its schema and persistence, the
+// projection that builds the fields, the provider overlay store/editor and the shared state component may name them.
+const LIFECYCLE_FIELD_OWNERS = new Set([
+  "src/domain/academic.ts", "src/domain/academic-schema.ts", "src/domain/academic-repository.ts", "src/domain/academic-projection.ts",
+  "src/domain/assignment-lifecycle.ts", "src/domain/provider-store.ts", "src/domain/field-authority-matrix.ts", "src/provider/ProviderViews.tsx",
+  "src/AssignmentState.tsx",
+]);
+for (const file of productionFiles) {
+  if (LIFECYCLE_FIELD_OWNERS.has(rel(file))) continue;
+  const match = code(file).match(/\.(personalStatus|providerState)\b/);
+  if (match) fail("NS-DATA-008 raw assignment state read outside the lifecycle selector", file, match[0]);
+}
+
+// O-2 (5.0.2): the upgrade gate's test override may never be reachable from application code.
+for (const file of productionFiles) {
+  if (rel(file) === "src/domain/data-upgrade-gate.ts") continue;
+  if (/\bsetUpgradeGateForTests\b/.test(code(file))) fail("O-2 test-only upgrade gate override used by application code", file);
+}
+
 // NS-SCOPE-001: no native submission, quiz/test engine or general document editor in the new app.
 const SCOPE = [
   [/\bsubmitAssignment\b|\bturnIn[A-Z]\w*|\/submissions\b/, "native assignment submission"],

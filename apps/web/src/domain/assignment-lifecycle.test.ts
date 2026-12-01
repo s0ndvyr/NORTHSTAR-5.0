@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AcademicAssignment, AssignmentStatus } from "./academic";
-import { demoAssignments } from "./demo-data";
+import type { AcademicAssignmentV1 as AcademicAssignment, AssignmentStatusV1 as AssignmentStatus } from "./academic-schema";
+import { demoAssignments, demoAssignmentsV1 } from "./demo-data";
 import { downgradeAssignmentV2ToV1, migrateAssignmentV1ToV2, selectAssignmentLifecycle, type AcademicAssignmentV2 } from "./assignment-lifecycle";
 
 const statuses: AssignmentStatus[] = ["not_started", "in_progress", "submitted", "graded", "missing"];
@@ -25,12 +25,16 @@ describe("v1 <-> v2 assignment lifecycle conversion (specification-by-code)", ()
   });
 
   it("round-trips every seeded demo assignment unchanged", () => {
-    expect(demoAssignments.length).toBeGreaterThan(0);
-    for (const original of demoAssignments) {
+    expect(demoAssignmentsV1.length).toBeGreaterThan(0);
+    for (const original of demoAssignmentsV1) {
       const back = downgradeAssignmentV2ToV1(migrateAssignmentV1ToV2(original));
       expect(back.lossy).toBe(false);
       expect(back.assignment).toEqual(original);
+      // Byte level: the v1 text is reproduced exactly, including key order (spec section 4, T-M1).
+      expect(JSON.stringify(back.assignment)).toBe(JSON.stringify(original));
     }
+    // The 5.0.2 v2 seed is exactly the conversion of the v1 seed.
+    expect(demoAssignments).toEqual(demoAssignmentsV1.map(migrateAssignmentV1ToV2));
   });
 
   it("maps personal statuses to personalStatus and provider-owned statuses to providerState without inventing a personal status", () => {
@@ -69,7 +73,7 @@ describe("assignment lifecycle selector", () => {
 
   it("never lets a personal completed state look like a provider submission", () => {
     const lifecycle = selectAssignmentLifecycle({ ...base, personalStatus: "completed" });
-    expect(lifecycle).toEqual({ provider: null, personal: "completed", providerComplete: false, personallyCompleted: true, finishedForPlanning: true, completedWithoutProviderConfirmation: true });
+    expect(lifecycle).toEqual({ provider: null, providerSource: null, personal: "completed", providerComplete: false, personallyCompleted: true, finishedForPlanning: true, completedWithoutProviderConfirmation: true, markedMissing: false });
   });
 
   it("treats provider Submitted/Graded as complete without implying a personal state", () => {

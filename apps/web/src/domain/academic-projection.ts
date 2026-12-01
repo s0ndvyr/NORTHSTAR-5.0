@@ -1,4 +1,4 @@
-import type { AcademicAssignment, AcademicCourse, AcademicEvent, AcademicResource, AcademicSnapshot, AcademicTerm, AssignmentStatus, GradeItem } from "./academic";
+import type { AcademicAssignment, AcademicCourse, AcademicEvent, AcademicResource, AcademicSnapshot, AcademicTerm, GradeItem, ProviderAssignmentState } from "./academic";
 import { CONTENT_COVERAGE, coverageForItemType, type CoverageRow } from "./content-coverage";
 import type { ProviderLifecycle, RecordOf } from "./provider-model";
 import {
@@ -13,8 +13,8 @@ import {
  * owning store (v1 repository for local records, overlay service for provider records).
  *
  * Projection rules (status-1 etc. are the rule names in the field authority matrix):
- * - status-1: a provider assignment shows Canvas "Graded"/"Submitted" only when the provider-owned submission state says
- *   so; otherwise it shows the personal planning status. A local action can never produce Submitted/Graded.
+ * - status-1 (v2, 5.0.2): providerState (Submitted/Graded, source canvas) comes only from the provider-owned submission
+ *   state; personalStatus only from the NORTHSTAR overlay. Both may be present; a local action can never produce providerState.
  * - Official due dates come only from the assignment record; calendar deadlines are projected from it, not duplicated.
  * - Tombstoned provider records leave the working lists; unavailable ones stay visible and are labelled.
  */
@@ -75,11 +75,16 @@ function colourFor(id: string): string {
   return COLOURS[hash % COLOURS.length];
 }
 
-export function providerAssignmentStatus(submission: RecordOf<"submission-state"> | null, overlay: PersonalOverlay | null): AssignmentStatus {
+/**
+ * status-1 (v2): the provider-owned state comes only from the provider's submission record; the personal planning status
+ * comes only from the NORTHSTAR overlay. The two are separate fields and never derived from each other.
+ */
+export function providerAssignmentState(submission: RecordOf<"submission-state"> | null): ProviderAssignmentState | undefined {
   const state = submission?.lifecycle === "active" ? submission.fields.workflowState : null;
-  if (state === "graded" && submission?.fields.excused !== true) return "graded";
-  if (state === "submitted" || state === "pending_review" || (state === "graded" && submission?.fields.excused === true)) return "submitted";
-  return overlay?.fields.personalStatus ?? "not_started";
+  if (!submission || !state) return undefined;
+  if (state === "graded" && submission.fields.excused !== true) return { status: "graded", source: "canvas", observedAt: submission.observedAt };
+  if (state === "submitted" || state === "pending_review" || (state === "graded" && submission.fields.excused === true)) return { status: "submitted", source: "canvas", observedAt: submission.observedAt };
+  return undefined;
 }
 
 export function reconciliationLabel(state: OverlayReconciliation): string {
@@ -155,8 +160,12 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
     const submission = submissions.get(record.fields.courseId + "/" + record.externalRef.externalId) ?? null;
     assignments.push({
       id: record.id, courseId, title: record.fields.title, description: record.fields.descriptionText, dueAt: record.fields.dueAt, pointsPossible: record.fields.pointsPossible,
-      status: providerAssignmentStatus(submission, overlay), priority: overlay?.fields.priority ?? "normal", estimatedMinutes: overlay?.fields.estimatedMinutes ?? 0,
-      personalNotes: overlay?.fields.personalNotes ?? "", source: "canvas", updatedAt: record.updatedAt,
+      ...(overlay?.fields.personalStatus ? { personalStatus: overlay.fields.personalStatus } : {}),
+      ...(providerAssignmentState(submission) ? { providerState: providerAssignmentState(submission) } : {}),
+      priority: overlay?.fields.priority ?? "normal", estimatedMinutes: overlay?.fields.estimatedMinutes ?? 0,
+      personalNotes: overlay?.fields.personalNotes ?? "",
+      ...(overlay?.fields.personalTargetAt ? { personalTargetAt: overlay.fields.personalTargetAt } : {}),
+      source: "canvas", updatedAt: record.updatedAt,
     });
     info("assignment", record);
     const courseRecord = coursesByExternal.get(record.fields.courseId)!;

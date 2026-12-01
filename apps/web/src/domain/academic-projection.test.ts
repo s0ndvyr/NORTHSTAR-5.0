@@ -1,3 +1,4 @@
+import { selectAssignmentLifecycle } from "./academic";
 import { describe, expect, it } from "vitest";
 import { connectedEnvironment } from "../../server/test-support";
 import { IDS } from "../../server/fixtures/canvas-fixture-data";
@@ -44,16 +45,24 @@ describe("unified workspace projection (NS-CAI-001, NS-CAI-010)", () => {
     expect(isAcademicSnapshot(view)).toBe(false);
   });
 
-  it("status-1: Graded/Submitted only from the provider; otherwise the personal status", async () => {
+  it("status-1 (v2): Graded/Submitted only from the provider; the personal status only from the overlay; both kept apart", async () => {
     const { view, state } = await projected();
     const byTitle = (title: string) => view.assignments.find(item => item.title === title)!;
-    expect(byTitle("Problem Set 6").status).toBe("graded");
-    expect(byTitle("Reading Response: Chapter 9").status).toBe("submitted");
-    expect(byTitle("Lab Report 3: Enzyme Kinetics").status).toBe("not_started");
+    expect(byTitle("Problem Set 6").providerState).toMatchObject({ status: "graded", source: "canvas" });
+    expect(byTitle("Problem Set 6").personalStatus).toBeUndefined();
+    expect(byTitle("Reading Response: Chapter 9").providerState).toMatchObject({ status: "submitted", source: "canvas" });
+    const labBefore = byTitle("Lab Report 3: Enzyme Kinetics");
+    expect(labBefore.providerState).toBeUndefined();
+    expect(selectAssignmentLifecycle(labBefore)).toMatchObject({ provider: null, personal: null, finishedForPlanning: false });
     const lab = findRecordByExternal(state, "assignment", "1000000000000000201")!;
     const edited = applyOverlayOperation(state, { operationId: "op", entityId: lab.id, patch: { personalStatus: "in_progress", priority: "urgent" }, baseOverlayRevision: 0, baseRecordRevision: lab.localRevision, createdAt: "2026-11-29T15:00:00Z", unverified: false, description: "x" }, "2026-11-29T15:00:00Z").state;
     const again = projectWorkspace(initialSnapshot(), edited, NOW).view.assignments.find(item => item.id === lab.id)!;
-    expect(again).toMatchObject({ status: "in_progress", priority: "urgent", dueAt: (lab.fields as { dueAt: string }).dueAt });
+    expect(again).toMatchObject({ personalStatus: "in_progress", priority: "urgent", dueAt: (lab.fields as { dueAt: string }).dueAt });
+    expect(again.providerState).toBeUndefined();
+    // NS-DATA-008: "completed" is the student's marker; it never becomes a provider state.
+    const done = applyOverlayOperation(edited, { operationId: "op2", entityId: lab.id, patch: { personalStatus: "completed" }, baseOverlayRevision: 1, baseRecordRevision: lab.localRevision, createdAt: "2026-11-29T15:01:00Z", unverified: false, description: "y" }, "2026-11-29T15:01:00Z").state;
+    const completed = projectWorkspace(initialSnapshot(), done, NOW).view.assignments.find(item => item.id === lab.id)!;
+    expect(selectAssignmentLifecycle(completed)).toMatchObject({ personal: "completed", provider: null, completedWithoutProviderConfirmation: true, finishedForPlanning: true });
   });
 
   it("official grades are read-only projections with feedback; hidden scores are not shown as zero", async () => {
