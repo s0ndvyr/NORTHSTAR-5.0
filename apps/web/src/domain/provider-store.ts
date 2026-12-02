@@ -401,10 +401,16 @@ const COLOURS = ["blue", "violet", "teal", "amber", "rose", "slate"];
  * Validates a NORTHSTAR edit of a provider entity. Only overlay fields are accepted; an official field name, a
  * provider-owned status (submitted/graded) or an unknown key makes the whole patch invalid (nothing is applied).
  */
+/** The overlay fields each entity type accepts (field-authority-matrix.ts lists every one of them as NORTHSTAR-owned). */
+const RESOURCE_OVERLAY_FIELDS = ["resourceType", "tags", "confirmedAssignmentIds", "rejectedAssignmentIds", "personalNotes", "bookmarked"];
+export const OVERLAY_ALLOWED_FIELDS: Readonly<Record<OverlayEntityType, readonly string[]>> = {
+  assignment: ["priority", "personalStatus", "personalNotes", "estimatedMinutes", "personalTargetAt"],
+  course: ["personalLabel", "color", "personalNotes", "personalGoals", "visibility", "visibilityChangedAt"],
+  page: RESOURCE_OVERLAY_FIELDS, file: RESOURCE_OVERLAY_FIELDS, "module-item": RESOURCE_OVERLAY_FIELDS,
+};
+
 export function validateOverlayPatch(entityType: OverlayEntityType, patch: Record<string, unknown>): { ok: true; value: OverlayFields } | { ok: false; reason: string } {
-  const allowed = entityType === "assignment" ? ["priority", "personalStatus", "personalNotes", "estimatedMinutes", "personalTargetAt"]
-    : entityType === "course" ? ["personalLabel", "color", "personalNotes", "personalGoals", "visibility", "visibilityChangedAt"]
-      : ["resourceType", "tags", "confirmedAssignmentIds", "rejectedAssignmentIds", "personalNotes", "bookmarked"];
+  const allowed = OVERLAY_ALLOWED_FIELDS[entityType];
   const value: OverlayFields = {};
   for (const [key, raw] of Object.entries(patch)) {
     if (raw === undefined) continue;

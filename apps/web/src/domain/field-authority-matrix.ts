@@ -100,6 +100,15 @@ const OVERLAY_ROWS: Array<[string, string]> = [
   ["personalTargetAt", "Personal target date; separate from the official due date"],
   ["personalLabel", "Personal course label; separate from the official course name"],
   ["color", "Personal course colour"],
+  // 5.0.3 (course lifecycle WC-04 and the resource library). Personal only; Canvas is never written.
+  ["personalGoals", "Personal course goals"],
+  ["visibility", "Personal course archive/hide (active, hidden, archived); separate from the official workflow_state (concluded)"],
+  ["visibilityChangedAt", "When the personal archive/hide last changed"],
+  ["resourceType", "Personal library type for a Canvas page, file or module link (overrides the inferred type)"],
+  ["tags", "Personal library tags"],
+  ["confirmedAssignmentIds", "Assignments you linked to a resource (personal relationship)"],
+  ["rejectedAssignmentIds", "Suggested relationships you rejected (suggestions only; official links are not rejectable)"],
+  ["bookmarked", "Personal bookmark on a library resource"],
 ];
 
 const DERIVED_ROWS: Array<[string, string]> = [
@@ -109,6 +118,12 @@ const DERIVED_ROWS: Array<[string, string]> = [
   ["course.workloadMinutes", "rule workload-1: sum of personal estimates (or the stated default) of open work; labelled as an estimate"],
   ["gradebook.recordedPercentage", "rule grade-summary-1: scored points / possible points; excludes unscored items; labelled as recorded, not official"],
   ["record.freshness", "rule freshness-1: age of the last successful scope read against FRESHNESS_POLICY"],
+  ["course.officialState", "rule course-state-1 (5.0.3): concluded when Canvas workflow_state is completed or the record is archived; unavailable when not returned on the last complete read"],
+  ["course.inActivePlanning", "rule course-state-1 (5.0.3): personally active and not concluded; never changes or removes linked records"],
+  ["calendar.deadline", "rule calendar-1 (5.0.3): projected from the assignment's official due date (not copied); the personal target is a separate item"],
+  ["library.resourceType", "rule library-type-1 (5.0.3): from the file type or Canvas item type (source), else inferred and labelled; yours when set"],
+  ["library.relationship", "rule library-relation-1 (5.0.3): instructions link (definite), same module (suggested), or yours"],
+  ["library.version", "rule library-version-1 (5.0.3): Canvas-reported changes from the sync history; earlier file contents are not stored"],
 ];
 
 function buildMatrix(): FieldAuthorityRow[] {

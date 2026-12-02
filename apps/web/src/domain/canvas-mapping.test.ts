@@ -145,3 +145,14 @@ describe("field authority matrix (NS-CAI-004, CAI-DEC-03)", () => {
     expect(authorityOf("submission-state", "score")?.sensitivity).toBe("academic-record");
   });
 });
+
+describe("5.0.3 overlay fields are all in the field authority matrix", () => {
+  it("every field the overlay validator accepts is a NORTHSTAR-owned matrix row (and no other field is accepted)", async () => {
+    const { OVERLAY_ALLOWED_FIELDS, validateOverlayPatch } = await import("./provider-store");
+    for (const [type, fields] of Object.entries(OVERLAY_ALLOWED_FIELDS)) {
+      for (const field of fields) expect(OVERLAY_FIELDS, type + "." + field).toContain(field);
+      // Negative control: an official field of the same entity is refused.
+      expect(validateOverlayPatch(type as never, { title: "x" }).ok).toBe(false);
+    }
+  });
+});

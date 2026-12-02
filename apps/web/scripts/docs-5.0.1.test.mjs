@@ -11,6 +11,9 @@ const DOCS = new URL("../../../docs/5.0.1/", import.meta.url);
 // Since 5.0.2 the field authority matrix changed (personal "completed", lifecycle rules); the authoritative generated copy
 // is docs/5.0.2/FIELD-AUTHORITY-MATRIX-5.0.2.md. docs/5.0.1/FIELD-AUTHORITY-MATRIX.md is kept unchanged as the 5.0.1 record.
 const DOCS_502 = new URL("../../../docs/5.0.2/", import.meta.url);
+// 5.0.3 added overlay and derived rows (course lifecycle, resource library); the authoritative generated copy is
+// docs/5.0.3/FIELD-AUTHORITY-MATRIX-5.0.3.md. The 5.0.2 copy is kept unchanged as the 5.0.2 record.
+const DOCS_503 = new URL("../../../docs/5.0.3/", import.meta.url);
 const START = "<!-- generated:start (scripts/docs-5.0.1.test.mjs) -->";
 const END = "<!-- generated:end -->";
 const cell = value => String(value).replaceAll("|", "\\|");
@@ -42,7 +45,15 @@ function check(file, table, base = DOCS) {
   expect(current).toBe(table);
 }
 
-describe("Generated documentation matches the code (5.0.1 coverage; 5.0.2 field authority)", () => {
-  it("5.0.2 FIELD-AUTHORITY-MATRIX-5.0.2.md", () => check("FIELD-AUTHORITY-MATRIX-5.0.2.md", authorityTable(), DOCS_502));
+describe("Generated documentation matches the code (5.0.1 coverage; 5.0.3 field authority)", () => {
+  it("5.0.3 FIELD-AUTHORITY-MATRIX-5.0.3.md", () => check("FIELD-AUTHORITY-MATRIX-5.0.3.md", authorityTable(), DOCS_503));
+  it("the 5.0.2 record is unchanged except for the rows 5.0.3 added", () => {
+    const text = readFileSync(new URL("FIELD-AUTHORITY-MATRIX-5.0.2.md", DOCS_502), "utf8");
+    const recorded = text.slice(text.indexOf(START) + START.length, text.indexOf(END)).trim().split("\n");
+    const current = authorityTable().split("\n");
+    // Every 5.0.2 row is still present, verbatim, in the current matrix (5.0.3 only adds rows).
+    for (const row of recorded) expect(current).toContain(row);
+    expect(current.length).toBeGreaterThan(recorded.length);
+  });
   it("COURSE-CONTENT-COVERAGE-MATRIX.md", () => check("COURSE-CONTENT-COVERAGE-MATRIX.md", coverageTable()));
 });

@@ -1,0 +1,20 @@
+Phase 5.0.3 old-build compatibility check (2026-12-02 UTC)
+
+Method: a workspace written by the 5.0.3 code (course, event, resource and study extensions: archived and hidden courses, label/goals/notes,
+a weekly office-hours series in America/New_York with one skipped and one changed date, a two-day all-day event, a typed and
+tagged resource linked to an assignment, a practice question with a source reference) was saved as schema v2 and as its v1
+downgrade. Each was placed in localStorage and loaded by the code of the closed 5.0.2 build (commit 122d76f, a git worktree),
+projected, used by notifications and search, then changed (an assignment status) and saved by the 5.0.2 code.
+Script: old-build-compat-check-5.0.3.ts (run in the 5.0.2 worktree with vitest; not part of the 5.0.3 tree).
+
+Result:
+v2 load status=loaded storedVersion=2
+v2 save {"ok":true,"kind":"written","version":2}
+v2 after-save visibility=archived recurrence=true overrides=1 allDay=true resourceType=video studyKind=practice-question goals=A
+v1 load status=loaded storedVersion=1
+v1 save {"ok":true,"kind":"written","version":2,"upgrade":"migrated"}
+v1 after-save visibility=archived recurrence=true overrides=1 allDay=true resourceType=video studyKind=practice-question goals=A
+
+Reading: the 5.0.2 build loads 5.0.3 data (v2 and v1), shows it (it ignores the new fields: an archived course appears as an
+ordinary course there), and its own saves keep every 5.0.3 field. The v1 save upgraded to v2 because 5.0.2 is an owner-authorized
+upgrade build (D-502-01); this is the existing 5.0.2 behaviour, not a 5.0.3 migration.
