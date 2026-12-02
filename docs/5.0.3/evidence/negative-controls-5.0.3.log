@@ -32,3 +32,5 @@ NC-9 overlay accepts a field the authority matrix does not list (Canvas displayN
     × only allowed personal fields can be written to a resource overlay
 NC-10 a study item may store a score => exit 1 failing: 1 (restored: yes)
     × a study item never stores a score or attempts (self-guided only)
+NC-11 the sync history stops recording a file's previous name => exit 1 failing: 1 (restored: yes)
+    × a Canvas file rename is recorded with its previous name, size and Canvas time; a page body change records no value

@@ -217,3 +217,30 @@ describe("lifecycle, disconnect and storage pressure (NS-CAI-006, OFFLINE policy
     expect(canvas.sessionMaxAgeSeconds).toBe(30 * 86_400);
   });
 });
+
+describe("5.0.3 resource version references in the sync history", () => {
+  it("a Canvas file rename is recorded with its previous name, size and Canvas time; a page body change records no value", async () => {
+    const { state } = await synced();
+    const file = Object.values(state.records).find(record => record.entityType === "file")!;
+    const before = file.fields as { displayName: string; sizeBytes: number | null; providerUpdatedAt: string | null };
+    const renamed = { entityType: "file", externalRef: file.externalRef, sourceUpdatedAt: "2026-11-29T15:30:00.000Z", fields: { ...file.fields, displayName: "Renamed handout.pdf", sizeBytes: 999, providerUpdatedAt: "2026-11-29T15:30:00.000Z" } } as never;
+    const result = commitScope(state, { scopeKey: "files/course:" + IDS.bio, objects: [renamed], seenExternalIds: [file.externalRef.externalId], ownsMembership: false, identityIncomplete: false }, T1);
+    const entry = result.state.history.filter(item => item.entityId === file.id).at(-1)!;
+    expect(entry).toMatchObject({ kind: "changed", at: T1 });
+    expect(entry.fields).toEqual(expect.arrayContaining(["displayName", "sizeBytes", "providerUpdatedAt"]));
+    expect(entry.detail).toMatchObject({
+      displayName: { from: before.displayName, to: "Renamed handout.pdf" },
+      sizeBytes: { from: before.sizeBytes, to: 999 },
+      providerUpdatedAt: { from: before.providerUpdatedAt, to: "2026-11-29T15:30:00.000Z" },
+    });
+    // Negative control: the official record itself now carries the new name (history is a record of change, not a copy).
+    expect((result.state.records[file.id].fields as { displayName: string }).displayName).toBe("Renamed handout.pdf");
+
+    const page = Object.values(state.records).find(record => record.entityType === "page")!;
+    const withBody = { entityType: "page", externalRef: page.externalRef, sourceUpdatedAt: page.sourceUpdatedAt, fields: { ...page.fields, bodyText: "A private page body" } } as never;
+    const pageResult = commitScope(result.state, { scopeKey: "pages/course:" + IDS.bio, objects: [withBody], seenExternalIds: [page.externalRef.externalId], ownsMembership: false, identityIncomplete: false }, T1);
+    const pageEntry = pageResult.state.history.filter(item => item.entityId === page.id).at(-1);
+    if (pageEntry?.fields.includes("bodyText")) expect(pageEntry.detail?.bodyText).toBeUndefined();
+    expect(JSON.stringify(pageResult.state.history)).not.toContain("A private page body");
+  });
+});
