@@ -250,7 +250,9 @@ export interface CommitResult {
 
 // ---------------------------------------------------------------- scope commit (validated provider reads)
 
-const SCHEDULE_FIELDS = new Set(["dueAt", "unlockAt", "lockAt", "pointsPossible", "title", "startAt", "endAt", "name", "workflowState"]);
+// 5.0.3: file/page identity fields are recorded with their previous value too, so a resource's history keeps a durable
+// version reference (Canvas's own updated time, name, size and type) even though no earlier bytes are stored.
+const SCHEDULE_FIELDS = new Set(["dueAt", "unlockAt", "lockAt", "pointsPossible", "title", "startAt", "endAt", "name", "workflowState", "displayName", "providerUpdatedAt", "sizeBytes", "contentType", "locked", "hidden", "lockedForUser", "published"]);
 /** Fields whose changes are recorded without values (academic-record or content). */
 const VALUE_FREE_HISTORY = new Set(["score", "grade", "comments", "rubricAssessment", "currentScore", "finalScore", "currentGrade", "finalGrade", "descriptionText", "bodyText"]);
 /** Page bodies are read by a separate on-demand scope; a list read must not erase the cached body. */
