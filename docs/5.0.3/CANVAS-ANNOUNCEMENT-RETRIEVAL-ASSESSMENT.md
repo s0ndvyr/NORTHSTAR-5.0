@@ -1,6 +1,6 @@
 # Phase 5.0.3 — Canvas Announcement Retrieval Assessment
 
-**Outcome: assessed, not implemented. Owner decision D-503-01 is required and is PENDING.** Announcements stay link-only (open the course in Canvas), exactly as in 5.0.1–5.0.2. The BFF allowlist was **not** changed. **NSX-027 still gates all live Canvas access**; nothing here authorizes it.
+**Outcome: assessed, not implemented. Owner decision D-503-01 = C, DEFER (2026-12-02).** Announcements stay link-only (open the course in Canvas), exactly as in 5.0.1–5.0.2. The BFF allowlist was **not** changed. **NSX-027 still gates all live Canvas access**; nothing here authorizes it.
 
 ## 1. What the assignment asked
 
@@ -41,4 +41,16 @@ The exact parameter names and scope string must be checked against the instituti
 
 > **D-503-01 — Canvas announcements (read-only).** Do you authorize adding the read-only Canvas Announcements endpoint (`GET /api/v1/announcements`, scope `url:GET|/api/v1/announcements`) to the NORTHSTAR server allowlist, to be used only after NSX-027 institutional authorization is granted? **Options:** (A) authorize for a later phase; (B) keep announcements link-only (status quo); (C) defer the question until NSX-027 is resolved.
 
-Until the owner answers, the status is **DEFERRED (not authorized)**: no code, no allowlist entry, no scope request.
+The owner answered: see §6.
+
+## 6. Owner decision (recorded 2026-12-02)
+
+**D-503-01 — C, DEFER.** Owner's words: "Defer announcement content retrieval until institutional authorization NSX-027 is resolved. Keep announcements link-only. Do not expand the Canvas API allowlist. Do not implement announcement content retrieval. Preserve the existing read-only authority boundaries."
+
+| Consequence | State in the qualified 5.0.3 build |
+|---|---|
+| Announcement content retrieval | Not implemented |
+| Allowlist (`server/bff/canvas-allowlist.ts`) | Unchanged: GET only, no announcements or discussion path; the scope guard still rejects discussion paths |
+| What the student sees | Link-only: the course hub says announcements are not retrieved and to open the course in Canvas |
+| Read-only authority boundary | Unchanged (NS-CAN-005, NS-SCOPE-001) |
+| When to revisit | Only after NSX-027 is resolved, as a new owner decision; §4 lists what that work would involve |

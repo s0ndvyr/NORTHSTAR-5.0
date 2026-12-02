@@ -68,3 +68,7 @@ Negative control NC-7 (active planning includes archived courses) is caught by 3
 - **Course editor** (local courses): code, name, instructor, accent, personal label, goals, notes. No progress field (WC-03, journey "WC-03: the course editor has no progress field").
 - **Course hub:** official Canvas panel (read-only), derived progress (labelled "Not a grade"), assignments, the next two weeks of calendar items, resources (linking to the library filtered to the course), study items, goals and notes, and Hide / Archive actions.
 - Course cards: Edit (local only), Hide, Archive, or Restore, each with an accessible name naming the course code.
+
+## 7. Owner decision D-503-02 (2026-12-02)
+
+**A, APPROVE:** "Concluded Canvas courses are treated as historical courses. Exclude them from active planning, Dashboard, notifications, and default Assignments, Calendar, and Resources views. Retain their history in Gradebook, Search, and the Concluded section. Preserve associated academic records. Do not delete course data." This is exactly the behaviour of §3 and §5 (`inActivePlanning` is false when the official state is `concluded`); nothing is deleted. Evidence: course-lifecycle test "a course concluded in Canvas is history…", J58 (the concluded CHEM 101 assignment appears only with the filter), J77 (Concluded in Canvas section).

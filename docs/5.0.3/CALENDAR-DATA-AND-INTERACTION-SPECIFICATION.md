@@ -53,7 +53,7 @@ Tests: "supports daily intervals, counts, skipped occurrences and one-occurrence
 | View | Range | Layout |
 |---|---|---|
 | **Day** | one date | "All day & due" strip (up to 8, then "+N more") and a time grid with up to **4** side-by-side columns |
-| **Week** (default) | Sunday–Saturday | strip (3 per day, then "+N") and a time grid with up to **2** columns per day |
+| **Week** (default — owner decision D-503-03, approved) | Sunday–Saturday | strip (3 per day, then "+N") and a time grid with up to **2** columns per day |
 | **Month** | whole weeks covering the month | up to **3** compact items per day, then "+N more" |
 | **Semester** | whole weeks covering the term | per day: open deadlines, exams and other items as counts; days with three or more deadlines outlined; opens on the current week |
 | **Agenda** | every item, grouped by date | full rows with kind, course, source label, state; inline Edit / Delete (Skip for a series date) |
@@ -96,3 +96,7 @@ Fields: title, type (class, office hours, exam, study block, reminder, personal)
 - Reduced motion: sheet animations are off (global rule plus a specific one).
 
 **Physical iPad verification has not been performed** (see IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.3.md).
+
+## 9. Owner decision D-503-03 (2026-12-02)
+
+"Week remains the default Calendar view. Preserve the other supported views: Day, Month, Semester, and Agenda." Implemented: `/calendar` with no `view` parameter opens Week; Day, Month, Semester and Agenda remain (and are reachable by the view buttons and by `?view=`). The calendar journey asserts the Week default and the other four views; J71 exercises all five.

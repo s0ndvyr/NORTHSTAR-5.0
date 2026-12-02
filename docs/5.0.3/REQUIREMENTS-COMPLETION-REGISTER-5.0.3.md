@@ -13,13 +13,13 @@ Status values: **Done** (implemented and verified by the cited tests in the qual
 | CRS-05 | Course editor | Done | `CoursesWorkspace.tsx` CourseEditor (code, name, instructor, accent, label, goals, notes) | workspaces "creates a course and exposes its course hub"; WC-03 journey |
 | CRS-06 | WC-04 archive/hide, never delete; no orphans; reversible | Done | `setCourseVisibility`; overlay for Canvas; confirmation with linked-record counts | course-lifecycle (5 tests); J70; J77; NC-1 |
 | CRS-07 | Concluded in Canvas distinguished from personal archive/hide | Done | `courseState()` official vs personal; separate section and labels | "a course concluded in Canvas is history"; J77 |
-| CRS-08 | Archived history reachable; active planning excludes it | Done | `scopeToActiveCourses`; filters; Gradebook and Search keep history | cross-workspace tests; J70; J58; NC-7 |
+| CRS-08 | Archived history reachable; active planning excludes it; **concluded Canvas courses are history (D-503-02, approved)** | Done | `scopeToActiveCourses`; filters; Gradebook and Search keep history | cross-workspace tests; J70; J58; NC-7 |
 
 ## Calendar
 
 | ID | Requirement | Status | Implementation | Verification |
 |---|---|---|---|---|
-| CAL-01 | Day, Week, Month, Semester and Agenda views | Done | `CalendarWorkspace.tsx` | J71; accessibility sweep on every view |
+| CAL-01 | Day, Week, Month, Semester and Agenda views; **Week is the default (D-503-03, approved)** | Done | `CalendarWorkspace.tsx` (default `week`) | J71; calendar journey asserts the Week default; accessibility sweep on every view |
 | CAL-02 | Several compact events per day, priority stacking, never discard; "+N" and full-day inspector | Done | `compactDay`, `layoutTimed`, full-day sheet | calendar-model layout tests; J71; NC-2, NC-3 |
 | CAL-03 | Kinds: class, study, reminder, personal, deadline, provider event, office hours, exam | Done | `CalendarItemKind`; `activity` refinement | calendar-model; J73 (office hours); J71 (exam) |
 | CAL-04 | Deadlines are projections, not copies; "Your target" separate | Done | `buildCalendarItems` | "one deadline item per assignment; the target is separate"; NC-4 |
@@ -47,7 +47,7 @@ Status values: **Done** (implemented and verified by the cited tests in the qual
 |---|---|---|---|
 | ANN-01 | Assess the official endpoint and permissions | Done | CANVAS-ANNOUNCEMENT-RETRIEVAL-ASSESSMENT.md |
 | ANN-02 | Do not silently expand the allowlist | Done | allowlist unchanged (verified) |
-| ANN-03 | Owner decision documented and asked; deferred if not authorized | Deferred | **D-503-01 pending**; link-only |
+| ANN-03 | Owner decision documented and asked; deferred if not authorized | Deferred (owner decision) | **D-503-01 = C, DEFER** until NSX-027; link-only; allowlist unchanged |
 
 ## Cross-workspace, data, design, testing, documentation
 
@@ -66,6 +66,22 @@ Status values: **Done** (implemented and verified by the cited tests in the qual
 | DES-03 | Touch and Apple Pencil | Done — owner check | pointer events for touch/pen; iPad checklist |
 | DES-04 | Accessibility | Done — owner check | accessibility sweep (both themes, four viewports, every calendar view); VoiceOver on the checklist |
 | TST-01 | Full test coverage with negative controls | Done | TEST-EVIDENCE-MAP-5.0.3.md |
-| TST-02 | `qualify.sh`: default and CSP builds (and gate-closed) | Done (all steps passed on `83f8a80`) | evidence/qualification-83f8a80.log |
+| TST-02 | `qualify.sh`: default and CSP builds (and gate-closed), re-run after the version correction | Done (all steps passed on `3172c0f`, version 5.0.3) | evidence/qualification-3172c0f.log (earlier: 83f8a80, passed, before the version correction) |
 | TST-03 | iPad manual checklist for the owner; no claim of physical verification | Done (checklist) / **Not performed** (device) | IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.3.md |
 | DOC-01 | `docs/5.0.3/` document set and evidence | Done | README.md |
+
+## Owner completion assignment (2026-12-02): decisions and application version
+
+| ID | Requirement | Status | Implementation | Verification |
+|---|---|---|---|---|
+| DEC-01 | Record D-503-01, D-503-02, D-503-03 as owner-approved, in every affected document | Done | OWNER-DECISION-REGISTER-5.0.3.md §1; specifications; this register; risk register | document review |
+| VER-01 | 5.0.3 is the application version of the Phase 5.0.3 build | Done | `apps/web/package.json` / lockfile 5.0.3 | `app-version.test.mjs`; preview-identity journey |
+| VER-02 | Every place the version is defined, generated, displayed or exported identified | Done | docs/VERSIONING-POLICY.md §2; closure report §5 | built bundle inspected (`version:"5.0.3"`, no stale version) |
+| VER-03 | UI, Settings, browser title, build metadata and backup manifests show the correct version | Done | single source → `BUILD_INFO`; JSON backup `appVersion` added | preview-identity journey; J61 (archive); J64 (JSON backup); unit test |
+| VER-04 | "Development preview" distinguishable from the version | Done | `PREVIEW · 5.0.3 · <commit>`; "Development preview — not production" | preview-identity journey |
+| VER-05 | The displayed version cannot silently fall behind the build | Done | phase check, ledger fingerprints, build-time validation, `version:status` qualification step | `app-version.test.mjs`; NC-12..NC-15 |
+| VER-06 | Automated version-mismatch checks | Done | as VER-05, plus journeys | as VER-05 |
+| VER-07 | Permanent versioning policy, prominent, referenced in handoffs | Done | docs/VERSIONING-POLICY.md; root and app READMEs; closure report | document review |
+| VER-08 | Root `VERSION` investigated, not changed casually | Done | baseline marker (5.0.0, Phase 0); left unchanged; distinction documented | policy §2 |
+| VER-09 | Full re-qualification after the version correction; clean tree | Done (all steps passed on `3172c0f`, version 5.0.3) | `qualify.sh` on the corrected commit | evidence/qualification-3172c0f.log |
+

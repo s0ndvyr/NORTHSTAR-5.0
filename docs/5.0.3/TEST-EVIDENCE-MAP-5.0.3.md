@@ -1,26 +1,41 @@
 # Phase 5.0.3 — Test Evidence Map
 
-All evidence is from the development environment (Linux, Node 22.23.5, Chromium through Playwright 1.56.1) against the **simulated** provider. It is not evidence of a real Canvas tenant (NSX-027) or of a physical iPad (checklist pending).
+All evidence is from the development environment (Linux, Node 22.23.5, Chromium through Playwright 1.56.1) against the **simulated** provider. It is not evidence of a real Canvas tenant (NSX-027) or of a physical iPad (the owner's checklist is not yet done).
 
-## 1. Qualification
+## 1. Qualification (after the version correction)
 
 | Item | Value |
 |---|---|
-| Qualified commit | `83f8a80fc006ab3a414784ef5d259f5c7ea5ca05` |
-| Tree | `9a94375be16135a842b156ab522c345909e2155f` |
-| Script | `bash apps/web/scripts/qualify.sh` (same steps as CI): typecheck, architecture and scope guard, tooling self-test, dependency audit, Vitest, production build, bundle budget, Playwright on the default build, on the CSP-enforced build and on the O-2 gate-closed verification build, clean tree before and after |
-| Result | **ALL STEPS PASSED** (2026-12-02 UTC) |
-| Log | [evidence/qualification-83f8a80.log](evidence/qualification-83f8a80.log) |
-| Domain tests | 338 passed (33 files) |
-| Browser journeys per build | default build 75 passed, 2 skipped; CSP-enforced build 76 passed, 1 skipped; O-2 gate-closed build 73 passed, 4 skipped (skips are the build-specific journeys, as in 5.0.2) |
-| Bundle | JavaScript 780.83 / 800 KiB raw, 234.30 / 250 KiB gzip; CSS 114.83 / 125 KiB raw; total gzip 255.41 / 300 KiB |
+| Qualified commit | `3172c0fdb7b83f340a824e990a3cc88861f78ebd` |
+| Tree | `e128625c3929be6181db83b37fe1fb83123628c5` |
+| Application version | **5.0.3** (printed by `qualify.sh` and checked by its `version:status` step) |
+| Script | `bash apps/web/scripts/qualify.sh` (same steps as CI): typecheck, architecture and scope guard, **application version consistency**, tooling self-test, dependency audit, Vitest, production build, bundle budget, Playwright on the default build, on the CSP-enforced build and on the O-2 gate-closed verification build, clean tree before and after |
+| Result | **ALL STEPS PASSED** (2026-12-02 UTC; application version 5.0.3; working tree clean before and after) |
+| Log | [evidence/qualification-3172c0f.log](evidence/qualification-3172c0f.log) |
+| Domain tests | 353 passed (34 files) |
+| Browser journeys per build | default build 75 passed, 2 skipped; CSP-enforced build 76 passed, 1 skipped; O-2 gate-closed build 73 passed, 4 skipped (the same build-specific skips as 5.0.2 and the earlier 5.0.3 runs) |
+| Bundle | JavaScript 780.87 / 800 KiB raw, 234.32 / 250 KiB gzip; CSS 114.83 / 125 KiB raw, 21.10 / 30 KiB gzip; total gzip 255.42 / 300 KiB |
+| Production dependency audit | 0 vulnerabilities (`npm audit --omit=dev --audit-level=high`) |
 
 ### Earlier qualification runs (kept, not hidden)
 
 | Commit | Result | What happened |
 |---|---|---|
+| `83f8a80` | ALL STEPS PASSED ([log](evidence/qualification-83f8a80.log)) | The reviewed implementation; it **displayed the stale version 5.0.2**. Kept as history; it is not proof for the corrected build |
 | `c4e8c35` | ALL STEPS PASSED ([log](evidence/qualification-c4e8c35.log)) | Implementation before the version-history test was added |
 | `795c9f2` | **FAILED** one step ([log](evidence/qualification-795c9f2-FAILED.log)) | Gate-closed build, iPad Pro 12.9 landscape sweep: the agenda title "Chapter 7 quiz" measured 70×23.9 px against the 24 px minimum (it passed in the other two builds and in earlier runs: a sub-pixel layout difference at a minimum set to exactly 24 px). Fixed in `83f8a80` by giving agenda titles, "+N" and calendar chips a 28 px minimum. The test was not changed |
+
+## 1a. Version safeguards (added by the completion assignment)
+
+| Evidence | Proves |
+|---|---|
+| `scripts/app-version.test.mjs` (15 tests) | Version format and numbering (5.0.3 → 5.0.3.1 → 5.0.3.2); package.json, lockfile, newest phase folder and ledger agree; the code matches the ledger's fingerprint for the frozen 5.0.3; no hard-coded version literal in `src/`, `server/`, `public/`; 5.0.2 and 5.0.3 recorded as different code; in-memory negative controls for each rule |
+| `academic-repository.test.ts` (+2 assertions) | The JSON backup names the application version; a backup without the field still restores |
+| Preview-identity journey | Top bar `PREVIEW · 5.0.3 · <commit7>`, title `NORTHSTAR 5.0.3 · Preview <commit7>`, Settings `NORTHSTAR 5.0.3 · Development preview` and the exact commit |
+| J61, J64 | The archive manifest and README, and the JSON backup, carry 5.0.3 |
+| Calendar journey | The calendar opens on Week (D-503-03); the other four views are available |
+| NC-12..NC-15 (real repository) | Stale 5.0.2 → 2 tests fail; CSS change after freeze → fails; hard-coded version → 2 tests fail; malformed version → the build stops |
+| Built bundle | `version:"5.0.3",channel:"development-preview"`; no other version string |
 
 ## 2. Domain tests added in 5.0.3 (Vitest)
 
@@ -58,7 +73,7 @@ All evidence is from the development environment (Linux, Node 22.23.5, Chromium 
 
 ## 5. Negative controls
 
-[evidence/negative-controls-5.0.3.log](evidence/negative-controls-5.0.3.log): eleven deliberate defects, each caught by at least one test, each file restored byte for byte:
+[evidence/negative-controls-5.0.3.log](evidence/negative-controls-5.0.3.log): fifteen deliberate defects (NC-1..NC-11 behaviour, NC-12..NC-15 version safeguards), each caught by at least one test, each file restored byte for byte:
 
 | NC | Defect | Caught by |
 |---|---|---|
@@ -73,6 +88,10 @@ All evidence is from the development environment (Linux, Node 22.23.5, Chromium 
 | 9 | Overlay accepts a Canvas field the matrix does not list | 2 |
 | 10 | A study item may store a score | 1 |
 | 11 | The sync history stops recording a file's previous name | 1 |
+| 12 | The version goes back to the stale 5.0.2 | 2 |
+| 13 | A CSS change after 5.0.3 was frozen | 1 |
+| 14 | A second, hard-coded version in the application | 2 |
+| 15 | A malformed version | the build stops |
 
 Journey-level negative controls are built into J70 (dashboard item visible before archive), J74 (stored start unchanged after Suggest and Keep), J75 (no permission note for a readable course) and the cross-workspace test (full view still notifies).
 

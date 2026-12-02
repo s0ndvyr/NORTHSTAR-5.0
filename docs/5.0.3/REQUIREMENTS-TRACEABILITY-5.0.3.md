@@ -23,3 +23,6 @@ Traces each 5.0.3 requirement (REQUIREMENTS-COMPLETION-REGISTER-5.0.3.md) to its
 | DATA-02 | D-502-01, D-502-04 ("Do not introduce another workspace data migration") | additive fields only | compatibility evidence; inventory §13 |
 | DES-01..04 | NS-UX-001 (tokens), NS-UX-003 (motion), NSX-021/NSX-023 (accessibility; iPad review manual) | `workspaces-503.css`, `shared.tsx` | architecture check; accessibility sweep; reduced-motion journey |
 | TST-01..03 | 5.0.2 qualification practice | `qualify.sh` (unchanged) | evidence/ |
+| DEC-01 | Owner completion assignment (2026-12-02): D-503-01 C, D-503-02 A, D-503-03 Week | documents; `CalendarWorkspace.tsx` default; `course-lifecycle.ts` | J58, J77, calendar journey |
+| VER-01..09 | Owner completion assignment (2026-12-02): version correction and permanent versioning policy; 5.0.0 preview-identity directive (2026-11-28) | `apps/web/package.json`, `vite.config.ts`, `build-info.ts`, `academic-repository.ts` (backup `appVersion`), `scripts/app-version.mjs`, `release/app-versions.json`, `qualify.sh`, CI workflow, docs/VERSIONING-POLICY.md | `app-version.test.mjs`; preview identity; J61; J64; NC-12..NC-15 |
+

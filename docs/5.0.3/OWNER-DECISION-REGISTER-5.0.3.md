@@ -2,14 +2,26 @@
 
 Dates are UTC (the development environment's time base) unless marked ET (the owner's Eastern Time, UTC−5 in December). No decision below is recorded as approved unless the owner's words are quoted.
 
-## 1. Decisions requested from the owner (PENDING)
+## 1. Owner decisions
 
-| ID | Question | Options | Engineering recommendation | Current behaviour until decided |
+The owner recorded D-503-01..03 in the assignment "NORTHSTAR 5.0.3 — Owner Decisions, Version Correction & Phase Completion", received 2026-12-02 (UTC; the environment did not record the exact minute). They replace the engineering recommendations listed here earlier.
+
+| ID | Decision | Status | Owner's words (verbatim) | Implementation and evidence |
 |---|---|---|---|---|
-| **D-503-01** | **Canvas announcements (read-only).** Authorize adding `GET /api/v1/announcements` (scope `url:GET|/api/v1/announcements`) to the server allowlist, used only after NSX-027 institutional authorization? (CANVAS-ANNOUNCEMENT-RETRIEVAL-ASSESSMENT.md) | A — authorize for a later phase; B — keep link-only; C — defer until NSX-027 is resolved | C (no live Canvas yet, so nothing can be verified) | **DEFERRED, not authorized.** Link-only; allowlist unchanged |
-| **D-503-02** | **Concluded Canvas courses leave active planning.** A course Canvas reports as concluded (`completed`) is treated as history: out of the dashboard, notifications and the default Assignments, Calendar and Resources views (still in Gradebook, Search and the Concluded section). Confirm? | A — confirm; B — keep concluded courses in active planning until the student archives them | A | Implemented as A (J58 updated to assert both views) |
-| **D-503-03** | **Calendar default view.** The calendar opens on **Week** (iPad landscape shows the week comfortably); the 5.0.2 list is the Agenda view. Confirm or choose another default? | Week / Agenda / Day / Month | Week | Week |
-| **D-503-04** | **Phase 5.0.3 closure.** Authorize formal closure after reviewing the closure report and completing the iPad manual checklist? | Approve / request changes | — | Ready for owner review; not closed |
+| **D-503-01** | **Canvas announcements: C, DEFER** | **APPROVED (defer)** | "D-503-01 — Canvas announcements: C, DEFER. Defer announcement content retrieval until institutional authorization NSX-027 is resolved. Keep announcements link-only. Do not expand the Canvas API allowlist. Do not implement announcement content retrieval. Preserve the existing read-only authority boundaries." | No announcement retrieval exists; `server/bff/canvas-allowlist.ts` is unchanged (no announcements or discussion path; the scope guard still rejects discussion paths); the course hub says announcements are not retrieved. CANVAS-ANNOUNCEMENT-RETRIEVAL-ASSESSMENT.md §6 |
+| **D-503-02** | **Concluded Canvas courses: A, APPROVE** | **APPROVED** | "D-503-02 — Concluded Canvas courses: A, APPROVE. Concluded Canvas courses are treated as historical courses. Exclude them from active planning, Dashboard, notifications, and default Assignments, Calendar, and Resources views. Retain their history in Gradebook, Search, and the Concluded section. Preserve associated academic records. Do not delete course data." | `courseState().inActivePlanning` is false for concluded courses; `scopeToActiveCourses` and the default filters exclude them; Gradebook, Search and the "Concluded in Canvas" section keep them; nothing is deleted. Tests: course-lifecycle "a course concluded in Canvas is history…", J58 (11 by default, 12 with the filter), J77 |
+| **D-503-03** | **Calendar default: WEEK, APPROVE** | **APPROVED** | "D-503-03 — Calendar default: WEEK, APPROVE. Week remains the default Calendar view. Preserve the other supported views: Day, Month, Semester, and Agenda. Ensure the default is consistently documented and implemented." | `CalendarWorkspace.tsx`: `view` defaults to `"week"` when the URL names no view. Journey "creates and edits the connected calendar agenda" asserts Week is pressed on opening and Day, Month, Semester and Agenda are available; J71 uses every view |
+| **D-503-04** | **Phase 5.0.3 formal closure** | **PENDING** (owner) | — | Not closed. Requires the owner's physical iPad checklist and the owner's closure decision |
+
+## 1a. Owner requirement: application version and versioning policy (same assignment)
+
+| Item | Record |
+|---|---|
+| Finding | The owner saw NORTHSTAR identified as **5.0.2** in the Codespaces preview while reviewing 5.0.3. Cause: `apps/web/package.json` still said 5.0.2; the build reads it into the build metadata shown in the interface and written to backups |
+| Correction | Application version **5.0.3** for the Phase 5.0.3 build (commit `3172c0f`). Every version surface derives from `package.json` (docs/VERSIONING-POLICY.md §2) |
+| Permanent policy | docs/VERSIONING-POLICY.md: phase build 5.0.3, then 5.0.3.1, 5.0.3.2, …; never reuse a version for different code; documentation-only changes keep the version; commit IDs and "Development preview" are separate from the version |
+| Safeguards | Build-time validation, version ledger with code fingerprints, version tests in every `npm run test`, `version:status` step in `qualify.sh` and CI; negative controls NC-12..NC-15 |
+| Root `VERSION` file | Investigated and **left unchanged**: it is the NORTHSTAR 5.0.0 project baseline marker created at Phase 0 (it says so), not the running application's version. Root `package.json` 0.4.32 and `release.json` belong to the frozen NORTHSTAR 4.4 application |
 
 ## 2. Owner instructions honoured (from the 5.0.3 assignment)
 
@@ -17,11 +29,11 @@ Dates are UTC (the development environment's time base) unless marked ET (the ow
 |---|---|
 | "Do not begin Phase 5.0.4." | No 5.0.4 work. AI generation (5.0.5) not started; study guides are deterministic |
 | "Do not push to GitHub or deploy. No production release is authorized." | Nothing pushed or deployed; local commits only |
-| "Do not change NORTHSTAR 4.4. It remains frozen." | No file outside `apps/web` and `docs/` changed (the 4.4 tree is untouched; see the closure report diff summary) |
+| "Do not change NORTHSTAR 4.4. It remains frozen." | No NORTHSTAR 4.4 file changed. Outside `apps/web/` and `docs/`, only the 5.0 section of the root `README.md` (link to the versioning policy) and the 5.0 web qualification workflow (`.github/workflows/northstar-web-qualification.yml`, one added check step, mirroring `qualify.sh`) changed; the 4.4 root application, Canvas Worker, `VERSION`, `release.json` and the 4.4 workflows are untouched |
 | "The final 5.0.2 commit and full history must be preserved." | 5.0.3 commits are on top of `122d76f`; no rewrite |
 | No quiz/test engine, question bank, graded attempts, submission, discussion posting, document editor, fake Canvas status, impersonation, simulated-as-real claim, external calendar connection, unrestricted proxy or browser credentials | Scope guard (architecture check) and validators; study items reject score/attempts (NC-10); no calendar feed code; allowlist unchanged |
 | "NSX-027 remains the institutional authorization gate." | Only the simulated provider is used in tests; announcements deferred |
-| "Do not silently expand the allowlist." | Unchanged; D-503-01 requested |
+| "Do not silently expand the allowlist." | Unchanged; D-503-01 decided C (defer) |
 | "Do not perform another persisted-data migration without documenting the need, backup, rollback, and owner authorization." | **No migration.** Additive optional fields in schema v2 (and passed through by v1); the closed 5.0.2 build reads 5.0.3 data and keeps the fields (evidence) |
 | "Do not weaken assertions to make qualification pass." | Three journeys changed because the UI changed; each kept or tightened its assertions (TEST-EVIDENCE-MAP-5.0.3.md §4) |
 | "Do not claim physical iPad verification unless it has actually been performed." | Not performed; checklist provided |

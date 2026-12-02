@@ -24,3 +24,9 @@ How each workspace uses the 5.0.3 course lifecycle, calendar model and resource 
 - A library entry links to the assignments it supports (with the basis), to its course hub, and to Study Lab ("Create a study item from this").
 - A study item links back to its source by reference (`sourceRefs`), not by copying it.
 - Archiving a course changes what active planning shows; every link above keeps working from the course hub and with the archived filters.
+
+## Owner decisions applied (2026-12-02)
+
+- **D-503-02 (approved):** concluded Canvas courses are history in every row above that says "active planning"; Gradebook, Search and the Concluded section keep them.
+- **D-503-03 (approved):** the Calendar opens on Week.
+- **D-503-01 (deferred):** announcements stay link-only on the course hub.
