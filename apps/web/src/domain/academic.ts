@@ -104,7 +104,26 @@ export interface AcademicCourse {
   /** Origin of this course record; absent only in early version-1 browser snapshots. */
   source?: RecordSource;
   updatedAt?: string;
+  // ---- 5.0.3: NORTHSTAR-owned personal course information (never written by a provider) ----
+  /** Personal nickname shown beside the official name; never replaces it. */
+  personalLabel?: string;
+  personalGoals?: string;
+  personalNotes?: string;
+  /** WC-04 personal archive/hide. Absent = active. Never deletes anything linked to the course. */
+  visibility?: CourseVisibility;
+  visibilityChangedAt?: string;
+  /** Projection only (Canvas courses): the official lifecycle as Canvas reports it. Never stored locally. */
+  officialState?: "active" | "concluded" | "unavailable";
 }
+
+/**
+ * WC-04 (owner decision 2026-11-28; 5.0.3): a course is archived or hidden, never deleted.
+ * - "archived": finished for you; kept as history with everything linked to it.
+ * - "hidden": not relevant to your planning (for example a non-academic Canvas course); kept, just not shown by default.
+ * Both are personal and reversible, and both are separate from a course Canvas concluded (officialState).
+ */
+export type CourseVisibility = "active" | "hidden" | "archived";
+export const COURSE_VISIBILITIES: readonly CourseVisibility[] = ["active", "hidden", "archived"];
 
 export interface AcademicAssignment {
   id: string;
@@ -151,7 +170,22 @@ export interface AcademicResource {
   createdAt: string;
   updatedAt: string;
   source: RecordSource;
+  // ---- 5.0.3 resource library (resource-library.ts) ----
+  /** Library type; for provider resources a projection of the source (or your correction), never official data. */
+  resourceType?: ResourceType;
+  tags?: string[];
+  /** Personal relationships to assignments (local or canonical provider ids). */
+  assignmentIds?: string[];
+  topic?: string;
 }
+
+/** Approved library types (owner A/A/A/A/A, Courses/Resources decision 2). */
+export type ResourceType = "lecture" | "reading" | "slides" | "document" | "video" | "link" | "dataset" | "reference";
+export const RESOURCE_TYPES: readonly ResourceType[] = ["lecture", "reading", "slides", "document", "video", "link", "dataset", "reference"];
+
+/** Where a study item came from (owner decision 4: study materials keep their source references). */
+export interface SourceRef { type: "resource" | "assignment" | "module" | "course"; id: string; title: string }
+export type StudyCardKind = "flashcard" | "practice-question" | "summary";
 
 export interface StudyCard {
   id: string;
@@ -165,6 +199,9 @@ export interface StudyCard {
   createdAt: string;
   updatedAt: string;
   source: "demo" | "northstar";
+  /** 5.0.3: absent = flashcard. Practice questions are self-check prompts: no score, timer or attempt is ever kept. */
+  kind?: StudyCardKind;
+  sourceRefs?: SourceRef[];
 }
 
 export type StudyRating = "again" | "hard" | "good" | "easy";
@@ -188,6 +225,7 @@ export interface AcademicEvent {
   id: string;
   title: string;
   kind: AcademicEventKind;
+  /** Canonical instant (ISO-8601). For an all-day event: the start of startDate in the event's time zone. */
   startsAt: string;
   endsAt: string;
   courseId?: string;
@@ -195,7 +233,34 @@ export interface AcademicEvent {
   notes: string;
   source: RecordSource;
   updatedAt: string;
+  // ---- 5.0.3 (calendar-model.ts) ----
+  /** IANA time zone the event's wall-clock times belong to (recurrence and all-day dates are computed in it). */
+  timeZone?: string;
+  /** All-day semantics: startDate..endDate (inclusive, YYYY-MM-DD) are the authority; never shifted by a time zone. */
+  allDay?: boolean;
+  startDate?: string;
+  endDate?: string;
+  /** Finer activity than `kind` (kept within the 5.0.2 kinds so earlier builds still read the data). */
+  activity?: EventActivity;
+  recurrence?: EventRecurrence;
+  /** Occurrence keys (YYYY-MM-DD of the original start, in timeZone) that were skipped. */
+  exceptions?: string[];
+  /** Occurrence key -> changes for that occurrence only. */
+  overrides?: Record<string, EventOccurrenceOverride>;
 }
+
+export type EventActivity = "office-hours" | "exam";
+export interface EventRecurrence {
+  frequency: "daily" | "weekly" | "monthly";
+  /** Every N days/weeks/months (1..12). */
+  interval: number;
+  /** Weekly only: weekdays 0 (Sunday)..6. Defaults to the start date's weekday. */
+  byWeekday?: number[];
+  /** Last date (inclusive, YYYY-MM-DD) or an occurrence count; exactly one is required (series are always bounded). */
+  until?: string;
+  count?: number;
+}
+export interface EventOccurrenceOverride { startsAt: string; endsAt: string; title?: string; notes?: string }
 
 export interface AssignmentArtifact {
   id: string;

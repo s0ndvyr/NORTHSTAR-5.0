@@ -3,6 +3,7 @@ import { OFFICIAL_ASSIGNMENT_FIELDS, PERSONAL_ASSIGNMENT_STATUSES, isProviderRec
 import { ASSIGNMENT_STATUSES_V1, downgradeSnapshot, sameSnapshot, upgradeSnapshot, type AcademicSnapshotV1, type DowngradeLoss } from "./academic-schema";
 import { isUpgradeGateOpen } from "./data-upgrade-gate";
 import { runMigration, type MigrationOutcome, type TextStore } from "./migration-procedure";
+import { isCourseVisibility, validCourseExtensions, validEventExtensions, validResourceExtensions, validStudyExtensions } from "./academic-extensions";
 import { isCanonicalProviderReference } from "./provider-model";
 import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources, demoStudyCards, demoTerm } from "./demo-data";
 
@@ -21,15 +22,16 @@ export type StoredSchemaVersion = 1 | 2;
 export const ARCHIVE_RESTORE_JOURNAL_KEY = "northstar-5-archive-restore-journal-v1";
 const VALID_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 
-export type CourseInput = Pick<AcademicCourse, "code" | "name" | "instructor" | "color" | "progress">;
+export type CourseInput = Pick<AcademicCourse, "code" | "name" | "instructor" | "color" | "progress"> & Partial<Pick<AcademicCourse, "personalLabel" | "personalGoals" | "personalNotes">>;
 export type AssignmentArtifactInput = Pick<AssignmentArtifact, "id" | "assignmentId" | "fileName" | "mimeType" | "sizeBytes">;
 export type AssignmentInput = Pick<AcademicAssignment, "courseId" | "title" | "description" | "dueAt" | "pointsPossible" | "priority" | "estimatedMinutes" | "personalNotes">;
 /** Local patches may carry personal planning statuses only; Submitted/Graded are provider-owned (NS-DATA-008). */
 export type AssignmentPatch = Partial<AssignmentInput> & { personalStatus?: PersonalAssignmentStatus; personalTargetAt?: string | null };
-export type ResourceInput = Pick<AcademicResource, "courseId" | "title" | "kind" | "description" | "url" | "content">;
-export type StudyCardInput = Pick<StudyCard, "courseId" | "prompt" | "answer">;
+export type ResourceInput = Pick<AcademicResource, "courseId" | "title" | "kind" | "description" | "url" | "content"> & Partial<Pick<AcademicResource, "resourceType" | "tags" | "assignmentIds" | "topic">>;
+export type StudyCardInput = Pick<StudyCard, "courseId" | "prompt" | "answer"> & Partial<Pick<StudyCard, "kind" | "sourceRefs">>;
 export type WritingDraftInput = Pick<WritingDraft, "title" | "body"> & { id?: string; assignmentId?: string };
-export type AcademicEventInput = Pick<AcademicEvent, "title" | "kind" | "startsAt" | "endsAt" | "notes"> & { courseId?: string; assignmentId?: string };
+export type AcademicEventInput = Pick<AcademicEvent, "title" | "kind" | "startsAt" | "endsAt" | "notes"> & { courseId?: string; assignmentId?: string }
+  & Partial<Pick<AcademicEvent, "timeZone" | "allDay" | "startDate" | "endDate" | "activity" | "recurrence" | "exceptions" | "overrides">>;
 export type GradeItemInput = Pick<GradeItem, "courseId" | "title" | "score" | "pointsPossible" | "status"> & { assignmentId?: string; feedback?: string };
 
 /**
@@ -108,8 +110,9 @@ function isValidAssignment(value: unknown, courseIds: Set<string>, version: Stor
     && typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt));
 }
 
-function isValidResource(value: unknown, courseIds: Set<string>): value is AcademicResource {
-  if (!isRecord(value)) return false;
+function isValidResource(value: unknown, courseIds: Set<string>, assignmentIds?: Set<string>): value is AcademicResource {
+  if (!isRecord(value) || !validResourceExtensions(value)) return false;
+  if (Array.isArray(value.assignmentIds) && assignmentIds && !value.assignmentIds.every(id => assignmentIds.has(String(id)))) return false;
   const validKind = value.kind === "note" || value.kind === "link" || value.kind === "reference";
   let validUrl = typeof value.url === "string";
   if (typeof value.url === "string" && value.url) { try { validUrl = new URL(value.url).protocol === "https:"; } catch { validUrl = false; } }
@@ -124,7 +127,7 @@ function isValidResource(value: unknown, courseIds: Set<string>): value is Acade
 }
 
 function isValidEvent(value: unknown, courseIds: Set<string>, assignmentIds: Set<string>): value is AcademicEvent {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !validEventExtensions(value)) return false;
   return typeof value.id === "string" && value.id.length > 0
     && typeof value.title === "string" && value.title.trim().length > 0
     && ["class", "study", "reminder", "personal"].includes(String(value.kind))
@@ -179,7 +182,7 @@ function isValidWritingDraft(value: unknown, assignmentIds: Set<string>, version
 }
 
 function isValidStudyCard(value: unknown, courseIds: Set<string>): value is StudyCard {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !validStudyExtensions(value)) return false;
   return typeof value.id === "string" && value.id.length > 0
     && typeof value.courseId === "string" && courseIds.has(value.courseId)
     && typeof value.prompt === "string" && value.prompt.trim().length > 0
@@ -261,7 +264,8 @@ function isValidSnapshot(value: unknown, version: StoredSchemaVersion): boolean 
       || typeof course.color !== "string" || typeof course.progress !== "number"
       || !Number.isFinite(course.progress) || course.progress < 0 || course.progress > 100
       || (course.source !== undefined && course.source !== "demo" && course.source !== "northstar")
-      || (course.updatedAt !== undefined && (typeof course.updatedAt !== "string" || !Number.isFinite(Date.parse(course.updatedAt))))) return false;
+      || (course.updatedAt !== undefined && (typeof course.updatedAt !== "string" || !Number.isFinite(Date.parse(course.updatedAt))))
+      || !validCourseExtensions(course)) return false;
     if (courseIds.has(course.id)) return false;
     courseIds.add(course.id);
   }
@@ -274,7 +278,7 @@ function isValidSnapshot(value: unknown, version: StoredSchemaVersion): boolean 
   const assignmentRefs = new ReferenceSet(assignmentIds, "assignment");
   const resourceIds = new Set<string>();
   for (const resource of (value.resources ?? [])) {
-    if (!isValidResource(resource, courseRefs) || resourceIds.has(resource.id)) return false;
+    if (!isValidResource(resource, courseRefs, assignmentRefs) || resourceIds.has(resource.id)) return false;
     resourceIds.add(resource.id);
   }
   const studyCardIds = new Set<string>();
@@ -982,7 +986,8 @@ function isValidCourseInput(input: CourseInput): boolean {
     && typeof input.name === "string" && input.name.trim().length > 0
     && typeof input.instructor === "string" && input.instructor.trim().length > 0
     && typeof input.color === "string" && input.color.trim().length > 0
-    && typeof input.progress === "number" && Number.isFinite(input.progress) && input.progress >= 0 && input.progress <= 100;
+    && typeof input.progress === "number" && Number.isFinite(input.progress) && input.progress >= 0 && input.progress <= 100
+    && validCourseExtensions(input as Record<string, unknown>);
 }
 
 export function createCourse(snapshot: AcademicSnapshot, input: CourseInput): AcademicSnapshot {
@@ -1001,6 +1006,24 @@ export function updateCourse(snapshot: AcademicSnapshot, id: string, input: Cour
   return { ...snapshot, revision: snapshot.revision + 1, courses: snapshot.courses.map(course => course.id === id ? {
     ...course, ...input, code: input.code.trim().toUpperCase(), name: input.name.trim(), instructor: input.instructor.trim(), color: input.color.trim(), source: "northstar" as const, updatedAt: new Date().toISOString(),
   } : course) };
+}
+
+/**
+ * WC-04 (5.0.3): archive or hide a course for yourself, or make it active again. Changes ONLY the course's own
+ * visibility fields: every linked assignment, event, grade item, resource, study card, draft and attachment stays exactly
+ * as it was, still linked to the course (the no-orphan rule). Canvas courses use the provider overlay instead.
+ */
+export function setCourseVisibility(snapshot: AcademicSnapshot, id: string, visibility: AcademicCourse["visibility"]): AcademicSnapshot {
+  if (!isCourseVisibility(visibility)) return snapshot;
+  const current = snapshot.courses.find(course => course.id === id);
+  if (!current || (current.visibility ?? "active") === visibility) return snapshot;
+  const now = new Date().toISOString();
+  return { ...snapshot, revision: snapshot.revision + 1, courses: snapshot.courses.map(course => {
+    if (course.id !== id) return course;
+    const { visibility: _old, visibilityChangedAt: _at, ...rest } = course;
+    // "active" is stored as the absence of the field, so an active course reads exactly as before 5.0.3.
+    return visibility === "active" ? { ...rest, visibilityChangedAt: now } : { ...rest, visibility, visibilityChangedAt: now };
+  }) };
 }
 
 export function createAssignment(snapshot: AcademicSnapshot, input: AssignmentInput & { personalTargetAt?: string | null }): AcademicSnapshot {
@@ -1075,13 +1098,26 @@ export function deleteAssignment(snapshot: AcademicSnapshot, id: string): Academ
   const events = (snapshot.events ?? []).map(event => event.assignmentId === id ? { ...event, assignmentId: undefined } : event);
   const gradeItems = (snapshot.gradeItems ?? []).map(item => item.assignmentId === id ? { ...item, assignmentId: undefined } : item);
   const artifacts = (snapshot.artifacts ?? []).filter(item => item.assignmentId !== id);
-  return { ...revise(snapshot, snapshot.assignments.filter(assignment => assignment.id !== id)), writingDrafts, events, gradeItems, artifacts };
+  // 5.0.3: a resource's personal link to the deleted assignment is detached; the resource itself is kept.
+  const resources = (snapshot.resources ?? []).map(item => item.assignmentIds?.includes(id) ? { ...item, assignmentIds: item.assignmentIds.filter(other => other !== id) } : item);
+  return { ...revise(snapshot, snapshot.assignments.filter(assignment => assignment.id !== id)), writingDrafts, events, gradeItems, artifacts, ...(snapshot.resources ? { resources } : {}) };
 }
 
 /** Returns the fresh demo snapshot, or null when it could not be saved (the current data is then left as it was). */
 export function resetAcademicSnapshot(): AcademicSnapshot | null {
   const fresh = initialSnapshot();
   return saveAcademicSnapshot(fresh, true) ? fresh : null;
+}
+
+/** Removes keys whose value is undefined (an explicit "clear"), so stored JSON never depends on undefined handling. */
+function compact<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+}
+
+function resourceLinksValid(snapshot: AcademicSnapshot, resource: Record<string, unknown>): boolean {
+  if (!validResourceExtensions(resource)) return false;
+  const ids = resource.assignmentIds;
+  return !Array.isArray(ids) || ids.every(id => hasAssignment(snapshot, String(id)));
 }
 
 export function createResource(snapshot: AcademicSnapshot, input: ResourceInput): AcademicSnapshot {
@@ -1094,15 +1130,16 @@ export function createResource(snapshot: AcademicSnapshot, input: ResourceInput)
     title: input.title.trim(), description: input.description.trim(), url: input.url.trim(), content: input.content.trim(),
     createdAt: now, updatedAt: now, source: "northstar",
   };
-  return { ...snapshot, revision: snapshot.revision + 1, resources: [...(snapshot.resources ?? []), resource] };
+  if (!resourceLinksValid(snapshot, resource as unknown as Record<string, unknown>)) return snapshot;
+  return { ...snapshot, revision: snapshot.revision + 1, resources: [...(snapshot.resources ?? []), compact(resource)] };
 }
 
 export function updateResource(snapshot: AcademicSnapshot, id: string, patch: Partial<ResourceInput>): AcademicSnapshot {
   const resources = snapshot.resources ?? [];
   const current = resources.find(resource => resource.id === id);
   if (!current) return snapshot;
-  const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() };
-  if (!next.title || !hasCourse(snapshot, next.courseId)) return snapshot;
+  const next = compact({ ...current, ...patch, title: (patch.title ?? current.title).trim(), updatedAt: new Date().toISOString() });
+  if (!next.title || !hasCourse(snapshot, next.courseId) || !resourceLinksValid(snapshot, next as unknown as Record<string, unknown>)) return snapshot;
   if (next.url) { try { if (new URL(next.url).protocol !== "https:") return snapshot; } catch { return snapshot; } }
   return { ...snapshot, revision: snapshot.revision + 1, resources: resources.map(resource => resource.id === id ? next : resource) };
 }
@@ -1116,7 +1153,8 @@ export function deleteResource(snapshot: AcademicSnapshot, id: string): Academic
 export function createStudyCard(snapshot: AcademicSnapshot, input: StudyCardInput): AcademicSnapshot {
   if (!hasCourse(snapshot, input.courseId) || !input.prompt.trim() || !input.answer.trim()) return snapshot;
   const now = new Date().toISOString();
-  const card: StudyCard = { ...input, id: "study-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2)), prompt: input.prompt.trim(), answer: input.answer.trim(), nextReviewAt: now, intervalDays: 0, easeFactor: 2.5, repetitions: 0, createdAt: now, updatedAt: now, source: "northstar" };
+  const card: StudyCard = compact({ ...input, id: "study-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2)), prompt: input.prompt.trim(), answer: input.answer.trim(), nextReviewAt: now, intervalDays: 0, easeFactor: 2.5, repetitions: 0, createdAt: now, updatedAt: now, source: "northstar" as const });
+  if (!validStudyExtensions(card as unknown as Record<string, unknown>)) return snapshot;
   return { ...snapshot, revision: snapshot.revision + 1, studyCards: [...(snapshot.studyCards ?? []), card] };
 }
 
@@ -1278,10 +1316,11 @@ export function createAcademicEvent(snapshot: AcademicSnapshot, input: AcademicE
     || (input.courseId && !hasCourse(snapshot, input.courseId))
     || (input.assignmentId && assignmentCourseMismatch(snapshot, input.assignmentId, input.courseId))) return snapshot;
   const now = new Date().toISOString();
-  const event: AcademicEvent = {
+  const event: AcademicEvent = compact({
     ...input, id: "event-" + (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)),
-    title: input.title.trim(), notes: input.notes.trim(), source: "northstar", updatedAt: now,
-  };
+    title: input.title.trim(), notes: input.notes.trim(), source: "northstar" as const, updatedAt: now,
+  });
+  if (!validEventExtensions(event as unknown as Record<string, unknown>)) return snapshot;
   return { ...snapshot, revision: snapshot.revision + 1, events: [...(snapshot.events ?? []), event] };
 }
 
@@ -1289,12 +1328,42 @@ export function updateAcademicEvent(snapshot: AcademicSnapshot, id: string, patc
   const events = snapshot.events ?? [];
   const current = events.find(event => event.id === id);
   if (!current || current.source !== "northstar") return snapshot;
-  const next = { ...current, ...patch, title: (patch.title ?? current.title).trim(), notes: (patch.notes ?? current.notes).trim(), updatedAt: new Date().toISOString() };
+  const merged = { ...current, ...patch, title: (patch.title ?? current.title).trim(), notes: (patch.notes ?? current.notes).trim(), updatedAt: new Date().toISOString() };
+  // Ending a series also ends its per-occurrence exceptions and changes; leaving all-day clears its dates.
+  if ("recurrence" in patch && patch.recurrence === undefined) { merged.exceptions = undefined; merged.overrides = undefined; }
+  if ("allDay" in patch && !patch.allDay) { merged.startDate = undefined; merged.endDate = undefined; }
+  const next = compact(merged);
   if (!next.title || !Number.isFinite(Date.parse(next.startsAt)) || !Number.isFinite(Date.parse(next.endsAt))
     || Date.parse(next.endsAt) <= Date.parse(next.startsAt)
     || (next.courseId && !hasCourse(snapshot, next.courseId))
-    || (next.assignmentId && assignmentCourseMismatch(snapshot, next.assignmentId, next.courseId))) return snapshot;
+    || (next.assignmentId && assignmentCourseMismatch(snapshot, next.assignmentId, next.courseId))
+    || !validEventExtensions(next as unknown as Record<string, unknown>)) return snapshot;
   return { ...snapshot, revision: snapshot.revision + 1, events: events.map(event => event.id === id ? next : event) };
+}
+
+/**
+ * Recurring personal events (5.0.3): change ONE occurrence (stored as an override of the series, never a copy), or skip
+ * one occurrence (an exception). The series and its other occurrences are unchanged. Demo and provider events are read-only.
+ */
+export function editEventOccurrence(snapshot: AcademicSnapshot, id: string, occurrenceKey: string, change: { startsAt: string; endsAt: string; title?: string; notes?: string }): AcademicSnapshot {
+  const current = (snapshot.events ?? []).find(event => event.id === id);
+  if (!current || current.source !== "northstar" || !current.recurrence || current.exceptions?.includes(occurrenceKey)) return snapshot;
+  const override = compact({ startsAt: change.startsAt, endsAt: change.endsAt, title: change.title?.trim() || undefined, notes: change.notes?.trim() });
+  return updateAcademicEvent(snapshot, id, { overrides: { ...(current.overrides ?? {}), [occurrenceKey]: override } });
+}
+
+export function skipEventOccurrence(snapshot: AcademicSnapshot, id: string, occurrenceKey: string): AcademicSnapshot {
+  const current = (snapshot.events ?? []).find(event => event.id === id);
+  if (!current || current.source !== "northstar" || !current.recurrence || current.exceptions?.includes(occurrenceKey)) return snapshot;
+  const { [occurrenceKey]: _dropped, ...overrides } = current.overrides ?? {};
+  return updateAcademicEvent(snapshot, id, { exceptions: [...(current.exceptions ?? []), occurrenceKey].sort(), overrides: Object.keys(overrides).length ? overrides : undefined });
+}
+
+export function restoreEventOccurrence(snapshot: AcademicSnapshot, id: string, occurrenceKey: string): AcademicSnapshot {
+  const current = (snapshot.events ?? []).find(event => event.id === id);
+  if (!current || current.source !== "northstar" || !current.exceptions?.includes(occurrenceKey)) return snapshot;
+  const exceptions = current.exceptions.filter(key => key !== occurrenceKey);
+  return updateAcademicEvent(snapshot, id, { exceptions: exceptions.length ? exceptions : undefined });
 }
 
 export function deleteAcademicEvent(snapshot: AcademicSnapshot, id: string): AcademicSnapshot {

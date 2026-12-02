@@ -1,5 +1,7 @@
 import type { AcademicAssignment, AcademicCourse, AcademicEvent, AcademicResource, AcademicSnapshot, AcademicTerm, GradeItem, ProviderAssignmentState } from "./academic";
 import { CONTENT_COVERAGE, coverageForItemType, type CoverageRow } from "./content-coverage";
+import { isTimeZone } from "./academic-extensions";
+import { dateKeyOf } from "./timezone";
 import type { ProviderLifecycle, RecordOf } from "./provider-model";
 import {
   latestSuccessfulSync, recordFreshness, recordsOfType, scopeRefreshFailed,
@@ -87,6 +89,17 @@ export function providerAssignmentState(submission: RecordOf<"submission-state">
   return undefined;
 }
 
+/** 5.0.3: personal library fields of a Canvas resource (your corrections), never official data. */
+function resourceOverlay(overlay: PersonalOverlay | undefined): Partial<AcademicResource> {
+  if (!overlay) return {};
+  const fields = overlay.fields;
+  return {
+    ...(fields.resourceType ? { resourceType: fields.resourceType } : {}),
+    ...(fields.tags?.length ? { tags: fields.tags } : {}),
+    ...(fields.confirmedAssignmentIds?.length ? { assignmentIds: fields.confirmedAssignmentIds } : {}),
+  };
+}
+
 export function reconciliationLabel(state: OverlayReconciliation): string {
   switch (state) {
     case "saved-locally": return "Saved on this device";
@@ -129,6 +142,13 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
       instructor: course.fields.instructors === null ? "Instructor not shared" : course.fields.instructors.join(", ") || "No instructor listed",
       termId: course.fields.termId ? "provider-term-" + course.fields.termId : local.term.id, color: overlay?.fields.color ?? colourFor(course.id), progress: 0,
       source: "canvas", updatedAt: course.updatedAt,
+      // 5.0.3: personal information from the overlay; the official lifecycle stays the provider's (never merged).
+      ...(overlay?.fields.personalLabel ? { personalLabel: overlay.fields.personalLabel } : {}),
+      ...(overlay?.fields.personalGoals ? { personalGoals: overlay.fields.personalGoals } : {}),
+      ...(overlay?.fields.personalNotes ? { personalNotes: overlay.fields.personalNotes } : {}),
+      ...(overlay?.fields.visibility && overlay.fields.visibility !== "active" ? { visibility: overlay.fields.visibility } : {}),
+      ...(overlay?.fields.visibilityChangedAt ? { visibilityChangedAt: overlay.fields.visibilityChangedAt } : {}),
+      officialState: course.lifecycle === "archived" || course.fields.workflowState === "completed" ? "concluded" : course.lifecycle === "unavailable" ? "unavailable" : "active",
     });
     info("course", course);
     const scopeKeys = ["assignments", "submissions", "assignment-groups", "modules", "pages", "files"].map(resource => resource + "/course:" + external);
@@ -191,9 +211,16 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
   const events: AcademicEvent[] = [];
   for (const record of recordsOfType(provider, "calendar-event").filter(item => item.lifecycle === "active")) {
     const courseId = courseIdFor(record.fields.courseId);
+    // 5.0.3: provider timestamps are kept as given (never reinterpreted); all-day events keep their calendar dates in the
+    // provider's time zone, and a missing end stays an instant (endsAt = startsAt).
+    const courseZone = record.fields.courseId ? coursesByExternal.get(record.fields.courseId)?.fields.timeZone ?? null : null;
+    const zoneSource = record.fields.timeZone ?? courseZone;
+    const zone = zoneSource && isTimeZone(zoneSource) ? zoneSource : undefined;
+    const allDay = record.fields.allDay && zone ? { allDay: true, startDate: dateKeyOf(Date.parse(record.fields.startAt), zone), endDate: dateKeyOf(Math.max(Date.parse(record.fields.startAt), Date.parse(record.fields.endAt ?? record.fields.startAt) - 1), zone) } : {};
     events.push({
       id: record.id, title: record.fields.title, kind: "institution", startsAt: record.fields.startAt, endsAt: record.fields.endAt ?? record.fields.startAt,
       courseId, notes: [record.fields.locationName, record.fields.descriptionText].filter(Boolean).join(" · "), source: "canvas", updatedAt: record.updatedAt,
+      ...(zone ? { timeZone: zone } : {}), ...allDay,
     });
     info("calendar-event", record);
   }
@@ -202,20 +229,20 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
   for (const page of pages.filter(item => visible(item.lifecycle))) {
     const courseId = courseIdFor(page.fields.courseId);
     if (!courseId) continue;
-    resources.push({ id: page.id, courseId, title: page.fields.title, kind: "page", description: page.fields.lockedForUser ? "Canvas page · locked in Canvas" : "Canvas page", url: page.fields.htmlUrl ?? "", content: page.fields.bodyText ?? "", createdAt: page.createdAt, updatedAt: page.updatedAt, source: "canvas" });
+    resources.push({ id: page.id, courseId, title: page.fields.title, kind: "page", description: page.fields.lockedForUser ? "Canvas page · locked in Canvas" : "Canvas page", url: page.fields.htmlUrl ?? "", content: page.fields.bodyText ?? "", createdAt: page.createdAt, updatedAt: page.updatedAt, source: "canvas", ...resourceOverlay(provider.overlays[page.id]) });
     info("resource", page);
   }
   for (const file of files.filter(item => visible(item.lifecycle))) {
     const courseId = courseIdFor(file.fields.courseId);
     if (!courseId) continue;
     const size = file.fields.sizeBytes === null ? "size unknown" : file.fields.sizeBytes >= 1_048_576 ? (file.fields.sizeBytes / 1_048_576).toFixed(1) + " MB" : Math.max(1, Math.round(file.fields.sizeBytes / 1024)) + " KB";
-    resources.push({ id: file.id, courseId, title: file.fields.displayName, kind: "file", description: "Canvas file · " + (file.fields.contentType ?? "unknown type") + " · " + size, url: file.fields.htmlUrl ?? "", content: "", createdAt: file.createdAt, updatedAt: file.updatedAt, source: "canvas" });
+    resources.push({ id: file.id, courseId, title: file.fields.displayName, kind: "file", description: "Canvas file · " + (file.fields.contentType ?? "unknown type") + " · " + size, url: file.fields.htmlUrl ?? "", content: "", createdAt: file.createdAt, updatedAt: file.updatedAt, source: "canvas", ...resourceOverlay(provider.overlays[file.id]) });
     info("resource", file);
   }
   for (const item of items.filter(entry => visible(entry.lifecycle) && entry.fields.itemType === "ExternalUrl" && entry.fields.externalUrl)) {
     const courseId = courseIdFor(item.fields.courseId);
     if (!courseId) continue;
-    resources.push({ id: item.id, courseId, title: item.fields.title, kind: "link", description: "External link from a Canvas module", url: item.fields.externalUrl!, content: "", createdAt: item.createdAt, updatedAt: item.updatedAt, source: "canvas" });
+    resources.push({ id: item.id, courseId, title: item.fields.title, kind: "link", description: "External link from a Canvas module", url: item.fields.externalUrl!, content: "", createdAt: item.createdAt, updatedAt: item.updatedAt, source: "canvas", ...resourceOverlay(provider.overlays[item.id]) });
     info("resource", item);
   }
 

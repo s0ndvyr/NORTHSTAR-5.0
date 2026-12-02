@@ -82,7 +82,8 @@ export interface ProviderConnection {
   grantedResources: ProviderResource[];
 }
 
-export type OverlayEntityType = "assignment" | "course";
+/** 5.0.3: Canvas pages, files and module items carry personal library overlays (resource type, tags, relationships). */
+export type OverlayEntityType = "assignment" | "course" | "page" | "file" | "module-item";
 /** 5.0.2: "completed" is the student's own marker (NS-DATA-008); it never implies a Canvas submission. */
 export type PersonalPlanningStatus = "not_started" | "in_progress" | "completed" | "missing";
 export type OverlayPriority = "low" | "normal" | "high" | "urgent";
@@ -95,6 +96,18 @@ export interface OverlayFields {
   personalTargetAt?: string | null;
   personalLabel?: string;
   color?: string;
+  // ---- 5.0.3 course (WC-04) ----
+  personalGoals?: string;
+  /** Personal archive/hide of a Canvas course; never sent to Canvas, never deletes anything. Absent = active. */
+  visibility?: "active" | "hidden" | "archived";
+  visibilityChangedAt?: string;
+  // ---- 5.0.3 library (pages, files, module items) ----
+  resourceType?: "lecture" | "reading" | "slides" | "document" | "video" | "link" | "dataset" | "reference";
+  tags?: string[];
+  /** Your manual corrections of automatic relationships (canonical assignment ids). The provider's own links are unchanged. */
+  confirmedAssignmentIds?: string[];
+  rejectedAssignmentIds?: string[];
+  bookmarked?: boolean;
 }
 
 /**
@@ -376,7 +389,8 @@ export function commitScope(previous: ProviderState, commit: ScopeCommit, now: s
 
 // ---------------------------------------------------------------- overlays (NORTHSTAR-owned)
 
-const OVERLAY_ENTITY_TYPES: OverlayEntityType[] = ["assignment", "course"];
+const OVERLAY_ENTITY_TYPES: OverlayEntityType[] = ["assignment", "course", "page", "file", "module-item"];
+const RESOURCE_TYPE_VALUES = ["lecture", "reading", "slides", "document", "video", "link", "dataset", "reference"];
 const PRIORITIES: OverlayPriority[] = ["low", "normal", "high", "urgent"];
 const PLANNING_STATUSES: PersonalPlanningStatus[] = ["not_started", "in_progress", "completed", "missing"];
 const COLOURS = ["blue", "violet", "teal", "amber", "rose", "slate"];
@@ -386,7 +400,9 @@ const COLOURS = ["blue", "violet", "teal", "amber", "rose", "slate"];
  * provider-owned status (submitted/graded) or an unknown key makes the whole patch invalid (nothing is applied).
  */
 export function validateOverlayPatch(entityType: OverlayEntityType, patch: Record<string, unknown>): { ok: true; value: OverlayFields } | { ok: false; reason: string } {
-  const allowed = entityType === "assignment" ? ["priority", "personalStatus", "personalNotes", "estimatedMinutes", "personalTargetAt"] : ["personalLabel", "color", "personalNotes"];
+  const allowed = entityType === "assignment" ? ["priority", "personalStatus", "personalNotes", "estimatedMinutes", "personalTargetAt"]
+    : entityType === "course" ? ["personalLabel", "color", "personalNotes", "personalGoals", "visibility", "visibilityChangedAt"]
+      : ["resourceType", "tags", "confirmedAssignmentIds", "rejectedAssignmentIds", "personalNotes", "bookmarked"];
   const value: OverlayFields = {};
   for (const [key, raw] of Object.entries(patch)) {
     if (raw === undefined) continue;
@@ -399,6 +415,14 @@ export function validateOverlayPatch(entityType: OverlayEntityType, patch: Recor
       case "personalTargetAt": if (raw !== null && (typeof raw !== "string" || !Number.isFinite(Date.parse(raw)))) return { ok: false, reason: "invalid target date" }; value.personalTargetAt = raw === null ? null : new Date(Date.parse(raw as string)).toISOString(); break;
       case "personalLabel": if (typeof raw !== "string" || raw.length > 120) return { ok: false, reason: "invalid label" }; value.personalLabel = raw.trim(); break;
       case "color": if (!COLOURS.includes(raw as string)) return { ok: false, reason: "invalid colour" }; value.color = raw as string; break;
+      case "personalGoals": if (typeof raw !== "string" || raw.length > 20000) return { ok: false, reason: "invalid goals" }; value.personalGoals = raw; break;
+      case "visibility": if (raw !== "active" && raw !== "hidden" && raw !== "archived") return { ok: false, reason: "invalid visibility" }; value.visibility = raw; break;
+      case "visibilityChangedAt": if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) return { ok: false, reason: "invalid time" }; value.visibilityChangedAt = new Date(Date.parse(raw)).toISOString(); break;
+      case "resourceType": if (!RESOURCE_TYPE_VALUES.includes(raw as string)) return { ok: false, reason: "invalid resource type" }; value.resourceType = raw as OverlayFields["resourceType"]; break;
+      case "tags": if (!Array.isArray(raw) || raw.length > 30 || !raw.every(tag => typeof tag === "string" && tag.trim() && tag.length <= 40)) return { ok: false, reason: "invalid tags" }; value.tags = (raw as string[]).map(tag => tag.trim()); break;
+      case "confirmedAssignmentIds":
+      case "rejectedAssignmentIds": if (!Array.isArray(raw) || raw.length > 100 || !raw.every(id => typeof id === "string" && id.length > 0 && id.length <= 64)) return { ok: false, reason: "invalid relationship" }; value[key] = [...new Set(raw as string[])]; break;
+      case "bookmarked": if (typeof raw !== "boolean") return { ok: false, reason: "invalid bookmark" }; value.bookmarked = raw; break;
     }
   }
   return { ok: true, value };
