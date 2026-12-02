@@ -1,5 +1,7 @@
 # NORTHSTAR 5.0 — Initial Requirements Traceability
 
+> **Phase 5.0.2 (2026-12-02):** the requirements carried into 5.0.2 (O-2 / NS-DATA-003 migration part, NS-DATA-004 gaps, NS-DATA-005 / NS-DATA-007 archive, NS-DATA-008, NS-ACAD-002) are traced in `docs/5.0.2/REQUIREMENTS-TRACEABILITY-5.0.2.md` (qualified on `99fa7ce`). The rows below record their 5.0.0 status.
+
 > **Phase 5.0.0 status authority (re-reconciled 2026-11-29 at the Phase 5.0.0 closure; earlier 2026-11-28 after the owner decisions):** `PHASE-5.0.0-COMPLETION-REGISTER.md` holds the current per-requirement status, phase assignment, evidence and blockers. Every status cell below starts with the register status at closure (2026-11-29). Requirements owned by later phases keep their 2026-11-28 disposition and are marked "outside Phase 5.0.0". Owner-approved deferrals are shown as deferrals to their phase (5.0.2, 5.0.3 or 5.0.6), never as completed implementation.
 
 Status values: **Planned**, **Audit required**, **Not implemented**, **Not verified**, **In progress**. Implementation progress is not release acceptance; every acceptance criterion still needs evidence.

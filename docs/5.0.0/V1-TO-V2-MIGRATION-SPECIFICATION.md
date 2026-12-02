@@ -1,6 +1,6 @@
 # Snapshot Schema v1 → v2 — Migration Specification (NSX-030, NSX-012, NSX-022)
 
-> **Phase 5.0.2 update (2026-12-01):** implemented, wired and qualified (`ca4b986`, all steps passed), with the first persisted v2 write **gated by the owner's written O-2 authorization** (decision D-502-01). Current status, deviations and the execution plan: `docs/5.0.2/MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md`. The status lines below record the 5.0.0 state.
+> **Phase 5.0.2 update (2026-12-01):** implemented, wired and qualified (`ca4b986`, all steps passed), and **authorized by the owner on 2026-12-02 (D-502-01)**: enabled in normal builds from `99fa7ce` (qualified, all steps passed). A device's data is migrated only when an authorized build runs there and a change is made. Current status, deviations and the execution plan: `docs/5.0.2/MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md`. The status lines below record the 5.0.0 state.
 
 **Requirements:** NS-DATA-005, NS-DATA-008, NS-CAI-009/010 · **Related:** `ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md`, `PERSONAL-COMPLETED-STATE-SPECIFICATION.md`, `LOCAL-CONFLICT-RECOVERY.md`
 **Status:** Specified. **Not authorized to run (O-2 pending) and not implemented in the application.** The record-level conversion exists as unwired code with tests (`assignment-lifecycle.ts`, `3d2f4c0`). No stored data has been changed and none will be until the owner authorizes it.

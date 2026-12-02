@@ -1,7 +1,10 @@
-# Phase 5.0.2 — Saved-Data Upgrade (O-2): Execution Plan, Authorization Request and Rollback Record
+# Phase 5.0.2 — Saved-Data Upgrade (O-2): Execution Plan, Authorization Record and Rollback Record
 
 **Specification followed:** `docs/5.0.0/V1-TO-V2-MIGRATION-SPECIFICATION.md`. Deviations are listed in §6.
-**Status (2026-12-01):** implemented and qualified; **not executed on any real data.** The O-2 gate is closed: `OWNER_AUTHORIZATION = null` in `apps/web/src/domain/data-upgrade-gate.ts`.
+**Status (2026-12-02):**
+- **AUTHORIZED by the owner** (D-502-01, 2026-12-02: "I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2").
+- **Enabled in normal builds** from commit `99fa7ce` (`OWNER_AUTHORIZATION` in `apps/web/src/domain/data-upgrade-gate.ts`). Qualified: `qualify.sh` passed all steps on `99fa7ce`.
+- **Not yet executed on any real data.** Authorization is not migration: a device's saved data is migrated only when an authorized build runs on that device and the user makes a change there. Opening the app never writes.
 
 ## 1. What the upgrade changes
 
@@ -30,6 +33,7 @@ v1 → v2 → v1 reproduces the stored v1 text **byte for byte**. Tested: demo s
       - A change v1 can hold is still saved as v1.
       - A change v1 cannot hold stays in this session with a visible notice.
       - The original is untouched.
+      - **Spec 5.2.2 path:** the notice offers "Download original and upgrade". It downloads the **exact** stored text and asks for confirmation. Only then does the upgrade run without the in-browser copy, and only while the stored text is still exactly the downloaded text; verification and restore still apply. Declining changes nothing.
    3. Write the v2 text, read it back and verify. If verification fails, **restore the exact v1 text** and report the failure.
    4. Save your change on top, as v2.
    - The same-revision upgrade write never passes through the conflict rule (T-M10). A real two-tab conflict is still preserved.
@@ -74,10 +78,10 @@ v1 → v2 → v1 reproduces the stored v1 text **byte for byte**. Tested: demo s
 | T-M11 | Passing |
 | T-M12 | Passing (Vitest) and the J66 older-version export |
 | T-M13 | Passing (Vitest) and J66 rollback in the browser |
-| T-M14 | Passing: J66 and J67 in the qualification build with the gate open (real Chromium, disposable profile) |
+| T-M14 | Passing:<br>• J66, J67 and J69 in the authorized default and CSP builds (real Chromium, disposable profiles);<br>• J59 in the closed verification build;<br>• **real old-build check**: the actual 5.0.1 build (`412f955`) opened data upgraded by this build, showed its recovery banner, never overwrote it, and imported the older-version export (`evidence/old-build-compat-result.txt`, 11 of 11 checks) |
 | T-M15 | Passing: text part (Vitest) and IndexedDB part (J66: attachment bytes identical before and after) |
 
-The negative controls (NC-1..NC-8b) are in `evidence/negative-controls-5.0.2.log`. **CI note:** the spec asks for T-M items green in CI. The qualification script and the CI workflow both run them, and `qualify.sh` passed in this environment (TEST-EVIDENCE-MAP-5.0.2.md §1). The repository's GitHub Actions run happens when the branch is pushed, which you control.
+The negative controls (NC-1..NC-12) are in `evidence/negative-controls-5.0.2.log`. **CI note:** the spec asks for T-M items green in CI. The qualification script and the CI workflow both run them, and `qualify.sh` passed in this environment (TEST-EVIDENCE-MAP-5.0.2.md §1). The repository's GitHub Actions run happens when the branch is pushed, which you control.
 
 ## 6. Deviations from the 5.0.0 specification (deliberate, and safer)
 
@@ -85,12 +89,29 @@ The negative controls (NC-1..NC-8b) are in `evidence/negative-controls-5.0.2.log
 - **"Restore original copy" keeps the replaced v2 text in the recovery store first.** The spec did not require this; it makes the rollback itself undoable.
 - **v2 also closes the two NS-DATA-004 gaps** (term `source`, draft `updatedAt`) and adds the optional personal target date, as 5.0.0 planned ("add with the v2 schema"). All three are reversible, and the lossless-downgrade checks cover them.
 
-## 7. Authorization request (D-502-01)
+## 7. Authorization record (D-502-01)
 
-> "I authorize the NORTHSTAR saved-data upgrade (O-2, schema v1 → v2) as described in MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md, on my devices."
+| | |
+|---|---|
+| Decision | D-502-01: APPROVED AND AUTHORIZED |
+| Date | 2026-12-02 |
+| Owner's words | "D-502-01 — SAVED-DATA MIGRATION: APPROVED AND AUTHORIZED. I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2." |
+| Recorded in code | `OWNER_AUTHORIZATION = { reference: "Owner decision D-502-01, 2026-12-02 (docs/5.0.2/OWNER-DECISION-REGISTER-5.0.2.md)", authorizedAt: "2026-12-02" }`, commit `99fa7ce` |
+| Qualification of the authorized code | `qualify.sh` on `99fa7ce5600d0c0430b29ca28ce66d3a0b184ad8`, tree `71c9d6bebf07d8c9372eb813cfeb633b4309916c`: **ALL STEPS PASSED** (`evidence/qualification-99fa7ce.log`) |
+| Executed on real data? | **No.** It runs on a device the first time an authorized build is used there and a change is made |
+| Still open | D-502-02 (dismissible vs blocking offer) and D-502-03 (Settings exposure). The recommended options are built as defaults awaiting decision (OWNER-DECISION-REGISTER-5.0.2.md §2) |
 
-When you send that sentence, two things follow:
-1. A one-line commit sets `OWNER_AUTHORIZATION` to your message reference and date.
-2. That commit is qualified with `qualify.sh`.
+## 8. Failure guarantee (why a failure cannot silently destroy recoverable v1 data)
 
-No other code changes. Each device upgrades on your next change there, keeping the exact original copy.
+| Failure point | What remains | Evidence |
+|---|---|---|
+| The copy cannot be stored | The v1 text is untouched; nothing v2 is written. The user is told and offered the download-and-confirm path | T-M7, J69 |
+| Crash or close after the copy, before the v2 write | v1 is untouched and readable; the next save retries cleanly; the copy is not duplicated | T-M8 |
+| The v2 write is rejected or partial | The original is written back | `runMigration`; T-M8 and T-M9 |
+| The v2 text reads back wrong | The exact v1 text is restored; the copy is kept | T-M9; without-copy variant tested |
+| The original cannot be written back after a failure (worst case) | The exact v1 text is still in the pre-upgrade copy (`restore-failed` outcome) | `runMigration` contract; NC-3 |
+| An older build opens v2 data | It refuses to load it as its own and never overwrites it | T-M4; the real 5.0.1 check |
+| A competing tab | Its save is preserved as a conflict; never last-write-wins | T-M10 |
+| Rollback | It restores the exact original and keeps the replaced v2 text in the recovery store | T-M13, J66 |
+
+The pre-upgrade copy is never removed automatically: only the user's confirmed action removes it (BR-2).

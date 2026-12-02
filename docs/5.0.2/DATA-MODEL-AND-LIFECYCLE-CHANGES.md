@@ -29,8 +29,8 @@ The architecture guard fails the build if any workspace module reads `personalSt
 
 | Version | Who writes it | Contents |
 |---|---|---|
-| 1 | Every build up to 5.0.1. The 5.0.2 build while the O-2 gate is closed | as 5.0.0 |
-| 2 | The 5.0.2 build once the gate is open (owner authorization), or after a workspace was already upgraded | §1, plus term `source` and draft `updatedAt` |
+| 1 | Every build up to 5.0.1; the 5.0.2 builds before the owner's authorization; the closed verification build. An authorized build keeps writing v1 until the first change on that device triggers the upgrade | as 5.0.0 |
+| 2 | Authorized 5.0.2 builds (from `99fa7ce`, D-502-01): after the archive-first upgrade on a device's first change, and for a new browser | §1, plus term `source` and draft `updatedAt` |
 
 The in-memory workspace is always v2. `academic-schema.ts` holds the reversible conversions:
 - `upgradeSnapshot` and `downgradeSnapshot` preserve key order;

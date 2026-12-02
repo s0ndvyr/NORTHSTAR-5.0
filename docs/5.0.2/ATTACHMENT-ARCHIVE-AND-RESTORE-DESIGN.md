@@ -46,7 +46,7 @@ localStorage (the workspace) and IndexedDB (the bytes) cannot share a transactio
 | 2 | **Space check** (`navigator.storage.estimate`): bytes to add plus workspace text, with a 10% margin | Refused with MB needed and available; nothing written |
 | 3 | **Journal** `northstar-5-archive-restore-journal-v1`: the ids being added, the ids the current workspace uses, and a fingerprint of the workspace being restored. Written and read back | Refused; nothing written |
 | 4 | **Add missing bytes** in **one** IndexedDB transaction using `add`, so an existing file is never overwritten | Added bytes released through the NSX-029 rule; journal cleared; workspace unchanged ("Browser storage is full" when that is the cause) |
-| 5 | **Save the workspace:**<br>• forced restore;<br>• unreadable data archived first;<br>• **O-2 gated:** a v2 archive on a device not authorized to store v2 is refused with an explanation. | Added bytes released; journal cleared; workspace unchanged |
+| 5 | **Save the workspace:**<br>• forced restore;<br>• unreadable data archived first;<br>• **O-2 gated:** (in a build that may not upgrade) a v2 archive on a device not authorized to store v2 is refused with an explanation. | Added bytes released; journal cleared; workspace unchanged |
 | 6 | **Release** the replaced workspace's bytes through the NSX-029 rule: only bytes nothing saved and no copy uses | Failures are reported; the Storage health check finds them later |
 | 7 | **Clear the journal** | — |
 
