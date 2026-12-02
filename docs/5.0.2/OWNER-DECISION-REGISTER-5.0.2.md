@@ -1,73 +1,38 @@
-# Phase 5.0.2 — Owner Decision Register
+# Phase 5.0.2 — Owner Decision Register (final)
 
-**Updated 2026-12-02.**
-- D-502-01 is **approved** by the owner (§1).
-- D-502-02, D-502-03, D-502-04 and D-502-05 are **pending**.
+**Final state:** all five Phase 5.0.2 owner decisions are **APPROVED**, and Phase 5.0.2 is **formally CLOSED** (D-502-05).
+- Register finalized 2026-12-02 UTC (2026-12-01 Eastern Time).
+- Dates are given with an explicit timezone. ET is the owner's local Eastern Time (EST, UTC−5, in December). UTC is the time base of the development environment and of every commit and log.
 
-Where code needed a behaviour for a pending decision, the recommended option is implemented and labelled as the default awaiting decision. It is not an approval.
+## 1. Owner decisions
 
-## 1. Decisions taken by the owner
-
-| ID | Decision | Date | Owner's words (verbatim) | Effect |
+| ID | Decision | Approved (owner's local time) | Owner's words (verbatim) | Implementation and evidence |
 |---|---|---|---|---|
-| **D-502-01 (O-2)** | **APPROVED AND AUTHORIZED:** the v1-to-v2 persisted academic data migration | 2026-12-02 | "D-502-01 — SAVED-DATA MIGRATION: APPROVED AND AUTHORIZED. I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2." | Recorded in code as `OWNER_AUTHORIZATION` (`apps/web/src/domain/data-upgrade-gate.ts`, commit `99fa7ce`). Qualified: `qualify.sh` passed all steps on `99fa7ce`. Normal builds from `99fa7ce` on may upgrade a device's stored workspace |
+| **D-502-01 (O-2)** | **APPROVED AND AUTHORIZED:** v1-to-v2 persisted academic data migration | **2026-12-01, Eastern Time.** The same event is 2026-12-02 in UTC (see §2) | "D-502-01 — SAVED-DATA MIGRATION: APPROVED AND AUTHORIZED. I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2." | Recorded in code as `OWNER_AUTHORIZATION` (`apps/web/src/domain/data-upgrade-gate.ts`) in commit `99fa7ce` (committed 2026-12-02T03:09:16Z = 2026-12-01 22:09 EST). `qualify.sh` passed all steps on `99fa7ce` |
+| **D-502-02 (BR-3)** | **APPROVED:** the post-migration backup download offer is **dismissible** | Received in the final closure instruction (2026-12-02 UTC session) | "D-502-02: Approve the dismissible post-migration backup download offer." | The notice "Your saved data now uses the new format" offers **Download original** and **Dismiss**; it is a status notice, not a blocking dialog (App.tsx). Verified unchanged in `99fa7ce`; J66 exercises both buttons |
+| **D-502-03** | **APPROVED:** the original pre-migration copy is listed in Settings with Download, Restore and Remove, and is **never deleted automatically** | Same | "D-502-03: Approve listing the original pre-migration copy in Settings with Download, Restore, and Remove options. It must never be automatically deleted." | Settings › Saved data lists each copy with Download, Restore and Remove (`DataUpgradePanel.tsx`). The only code that deletes a copy is `removePremigrationEntry`, called solely from that Remove action after a confirmation. Copies survive reset, import, start-fresh and rollback (BR-2 test, T-M13, J66) |
+| **D-502-04** | **APPROVED:** keep the journaled two-store attachment restore protocol; **no further workspace data migration** | Same | "D-502-04: Approve retaining the journaled two-store attachment restore protocol. Do not introduce another workspace data migration." | The journaled protocol is implemented (`workspace-archive.ts`; ATTACHMENT-ARCHIVE-AND-RESTORE-DESIGN.md §3–§7). The workspace stays in localStorage; the workspace repository has no IndexedDB access. No other migration exists or is planned in 5.0.2 |
+| **D-502-05** | **APPROVED:** formal closure of Phase 5.0.2, subject to the date/timezone correction | Same | "D-502-05: I authorize formal closure of Phase 5.0.2, subject to the following final correction." | Correction made (§2), documentation only. Phase 5.0.2 **CLOSED** (PHASE-5.0.2-CLOSURE-REPORT.md) |
 
-**What the authorization does and does not mean:**
-- It **does not mean any saved data has been migrated.** No device's data has been changed by this decision.
-- A device's data is migrated only when **an authorized build** (commit `99fa7ce` or later) runs on that device **and** the user makes a change there. Opening the app never writes.
-- The migration keeps an exact copy of the original first (MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md).
-- The owner's live preview data changes only after the owner updates the Codespace to this branch and then edits something.
-- The authorization covers the migration as specified in 5.0.0 and carried into 5.0.2. The three implementation deviations (all safer or additive) are listed in MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md §6 and summarized in the closure report, so the owner can object to any of them before closure.
+## 2. Date and timezone correction for D-502-01 (investigated)
 
-## 2. Decisions still needed from the owner (exact wording, recommendation, and what is built)
-
-### D-502-02 — first-save backup offer (BR-3)
-
-> **Question:** After the saved-data upgrade, should the offer to download a backup of the original data be **dismissible** or **blocking**?
-
-| Option | Consequence |
+| Item | Finding |
 |---|---|
-| **Dismissible** (recommended) | A notice appears on the save that performed the upgrade, with "Download original" and "Dismiss". The exact original is already kept in the browser (Settings › Saved data), so dismissing loses nothing |
-| Blocking | You must download the original before continuing. It is an extra step on an iPad, and it adds no protection beyond the in-browser copy |
-
-**Built:** the dismissible notice, as the recommended default awaiting this decision. If you choose blocking, it is a small change and is re-qualified.
-
-### D-502-03 — exposure of the pre-upgrade copy in Settings
-
-> **Question:** How should the pre-upgrade copy of your original data be shown in Settings?
-
-| Option | Consequence |
-|---|---|
-| **Listed with Download, Restore and Remove; never removed automatically** (recommended) | You can save it, roll back to it (with confirmation; the replaced data goes to the recovery store) or delete it (with confirmation) |
-| Download only | No in-app rollback; the copy can only be taken out of the browser |
-
-**Built:** the recommended listing, as the default awaiting this decision.
-
-### D-502-04 — cross-store atomicity for attachments
-
-> **Question:** Keep the journaled two-store protocol for archive restore (workspace in browser storage, files in the browser database), or plan to move the whole workspace into the browser database for single-transaction atomicity?
-
-| Option | Consequence |
-|---|---|
-| **Keep the journaled protocol** (recommended) | Not atomic, but every partial state is detected and repaired only with your confirmation; no used file is deleted and no unverified workspace replaces yours. No further data migration |
-| Move the workspace into IndexedDB (a later phase) | True atomicity, but a second persisted-data migration that needs its own authorization, plus new recovery paths |
-
-**Built:** the journaled protocol (ATTACHMENT-ARCHIVE-AND-RESTORE-DESIGN.md §7).
-
-### D-502-05 — formal closure of Phase 5.0.2
-
-> **Question:** Approve formal closure of Phase 5.0.2 on qualified commit `99fa7ce5600d0c0430b29ca28ce66d3a0b184ad8` (tree `71c9d6bebf07d8c9372eb813cfeb633b4309916c`)?
-
-The closure report §6 states that every mandatory requirement is implemented and qualified. It also states that D-502-02..04 can be decided at closure: the built defaults are the recommendations.
+| Owner's statement | The authorization was given on **2026-12-01, Eastern Time** |
+| Earlier record | 2026-12-02, in this register, the migration record, the closure report and the code record |
+| Cause | **UTC conversion.**<br>• The development environment runs in UTC (`/etc/timezone` = Etc/UTC; every commit and log is in UTC).<br>• When the authorization message arrived, the environment's date had already rolled to 2026-12-02 UTC.<br>• I recorded that UTC calendar date without converting to the owner's timezone. |
+| What the evidence fixes | • **Earliest:** received after 2026-12-02T00:00:00Z, when the environment reported the date change. That is 2026-12-01 19:00 EST.<br>• **Latest:** received before 2026-12-02T03:09:16Z, the commit `99fa7ce` that recorded it. That is 2026-12-01 22:09 EST.<br>• **Exact minute:** not recorded by the environment. **Not invented here.** |
+| Corrected record | **Authorization event: 2026-12-01 (ET).** Same event in UTC: **2026-12-02**, between 00:00 and 03:09 UTC. Both are labelled wherever the date appears |
+| Values left unchanged, by instruction | • `OWNER_AUTHORIZATION.authorizedAt = "2026-12-02"` and the reference text "Owner decision D-502-01, 2026-12-02 (…)" in the qualified code `99fa7ce`, which the Settings panel displays.<br>• The commit message of `99fa7ce`.<br>Both are the **UTC calendar date** of the same event. They were left unchanged to keep the qualified implementation intact (no functional effect). Recorded as KI-502-01 (CLOSURE-REPORT §5): the label can gain an explicit "UTC" or the ET date the next time application code changes |
 
 ## 3. Inherited decisions honoured (not reopened)
 
 | Decision | How 5.0.2 respects it |
 |---|---|
 | O-1 (2026-11-27): personal Completed, distinct from Submitted/Graded | Implemented as specified |
-| O-2 deferral (2026-11-28) | Not read as an authorization. The upgrade stayed off in every delivered build until D-502-01 (2026-12-02) |
-| NSX-029 (2026-11-28): ownership protocol accepted; archive/restore in 5.0.2 | Archive and restore built on the unchanged protocol. Pre-upgrade copies now also protect the files they name |
-| WC-03 / WC-05 | Progress derived (now counting personal Completed, with that stated in the label). "Scored" unchanged |
+| O-2 deferral (2026-11-28) | Not read as an authorization. The upgrade stayed off in every build until D-502-01 (2026-12-01 ET; recorded in `99fa7ce`) |
+| NSX-029 (2026-11-28): ownership protocol accepted; archive/restore in 5.0.2 | Archive and restore built on the unchanged protocol. Pre-upgrade copies also protect the files they name |
+| WC-03 / WC-05 | Progress derived (counting personal Completed, with that stated in the label). "Scored" unchanged |
 | WC-04 (5.0.3) | Not started |
 | 5.0.1 decisions A–D; bundle budgets | Unchanged and enforced |
 | NSX-027: real Canvas gated | Unchanged. The simulated provider stays labelled |
@@ -77,10 +42,10 @@ The closure report §6 states that every mandatory requirement is implemented an
 
 | ID | Decision | Why |
 |---|---|---|
-| E-502-01 | The workspace is v2 **in memory** in every build. A build that may not upgrade saves v1 whenever that is lossless and refuses (never drops) anything v1 cannot hold | One lifecycle selector everywhere without writing v2 before authorization |
-| E-502-02 | The upgrade is enabled only by the recorded owner authorization. Build-time overrides exist only for automated qualification: `closed`, a verification build that may not upgrade (closing always wins), and `qualification`. Both show a permanent banner. No runtime switch exists | Real data can be upgraded only by an authorized build |
+| E-502-01 | The workspace is v2 **in memory** in every build. A build that may not upgrade saves v1 whenever that is lossless and refuses (never drops) anything v1 cannot hold | One lifecycle selector everywhere |
+| E-502-02 | The upgrade is enabled only by the recorded owner authorization. Build-time overrides exist only for automated qualification: `closed` (closing always wins) and `qualification`. Both show a permanent banner. No runtime switch exists | Real data can be upgraded only by an authorized build |
 | E-502-03 | Pre-upgrade copies are a list of entries, each holding the exact original text | A later upgrade never replaces an earlier copy (BR-2) |
-| E-502-04 | Personal Completed on Canvas assignments used the 5.0.1 overlay store from the start (outside O-2) | The overlay is separate from the v1 workspace |
+| E-502-04 | Personal Completed on Canvas assignments uses the 5.0.1 overlay store | The overlay is separate from the v1 workspace |
 | E-502-05 | The workspace archive is a standard uncompressed ZIP | It opens in the Files app; no new dependency |
-| E-502-06 | Destination routing uses only official Canvas fields; external tools open through Canvas's own launch | Established routing rules; no forged launch |
-| E-502-07 | Spec 5.2.2, the no-room-for-a-copy path: the upgrade runs without an in-browser copy only after the user has downloaded the **exact** original and confirmed. It applies to that exact text only, and verification and restore still apply | The 5.0.0 specification requires this path; implemented with the owner's authorization in force |
+| E-502-06 | Destination routing uses only official Canvas fields; external tools open through Canvas's own launch | Established routing rules |
+| E-502-07 | Spec 5.2.2: without room for the in-browser copy, the upgrade runs only after the user downloads the exact original and confirms; verification and restore still apply | Required by the 5.0.0 specification |

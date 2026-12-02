@@ -74,8 +74,8 @@ The Storage health check (5.0.0) now also lists each unused file with a **Downlo
 
 | Option | Atomicity | Cost / risk | Decision |
 |---|---|---|---|
-| A. Journaled two-store protocol (implemented) | Not atomic, but every partial state is detected and repairable; no path deletes a used file or replaces the workspace with unverified data | No persisted-format change; works on v1 and v2 workspaces | **Recommended and implemented** |
-| B. Move the workspace into IndexedDB (one database, one transaction for workspace and bytes) | Atomic | A second persisted-architecture migration (localStorage → IndexedDB), new recovery paths, and loss of the synchronous load that prevents first-run cross-tab races. Needs its own owner authorization like O-2 | **Not done.** Not justified: no failure mode of A loses data |
+| A. Journaled two-store protocol (implemented) | Not atomic, but every partial state is detected and repairable; no path deletes a used file or replaces the workspace with unverified data | No persisted-format change; works on v1 and v2 workspaces | **Approved by the owner (D-502-04) and implemented** |
+| B. Move the workspace into IndexedDB (one database, one transaction for workspace and bytes) | Atomic | A second persisted-architecture migration (localStorage → IndexedDB), new recovery paths, and loss of the synchronous load that prevents first-run cross-tab races. Needs its own owner authorization like O-2 | **Not done, by owner decision D-502-04** ("Do not introduce another workspace data migration") |
 
 ## 8. Limits
 

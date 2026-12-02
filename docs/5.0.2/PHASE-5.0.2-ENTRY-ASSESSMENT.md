@@ -1,6 +1,6 @@
 # Phase 5.0.2 — Entry Assessment
 
-> Historical record of the phase entry (2026-12-01). Since then the owner approved D-502-01 (O-2) on 2026-12-02; current decisions are in OWNER-DECISION-REGISTER-5.0.2.md.
+> Historical record of the phase entry (2026-12-01). Since then the owner approved D-502-01 (O-2) on 2026-12-01 ET (2026-12-02 UTC) and closed the phase (D-502-05); current decisions are in OWNER-DECISION-REGISTER-5.0.2.md.
 
 **Date:** 2026-12-01 · **Phase:** 5.0.2 Assignment & Coursework Experience · **Branch:** `claude/northstar-5-0-1-impl-re525z` (the designated development branch; local only, not pushed)
 

@@ -1,109 +1,89 @@
-# NORTHSTAR Phase 5.0.2 — Closure Assessment (for owner acceptance)
+# NORTHSTAR Phase 5.0.2 — Closure Report
 
-**Date:** 2026-12-02 · **Phase:** 5.0.2 Assignment & Coursework Experience · **Status:** all mandatory requirements are implemented and qualified, and the O-2 migration is authorized. **The phase is not closed:** formal closure (D-502-05) and three presentation and design decisions (D-502-02..04) are yours (§6).
+**Phase:** 5.0.2 Assignment & Coursework Experience · **Status: FORMALLY CLOSED**
+- Owner decision D-502-05, given with the final closure instruction, subject to the date/timezone correction, which is completed (§4).
+- **Report finalized:** 2026-12-02 UTC, which is 2026-12-01 Eastern Time.
+- **Timezones:** ET = the owner's local Eastern Time (EST, UTC−5). UTC = the time base of the development environment, commits and logs.
 
 ## 1. What was implemented
 
-- **Assignment state separation (NS-DATA-008).**
-  - Your planning status and Canvas's official state are two separate fields, shown as two badges with provenance.
-  - "Completed (marked by you)" never reads as Submitted or Graded and carries "Not confirmed as submitted".
-  - A provider refresh never changes it.
-  - Every workspace reads one lifecycle selector, and an automated guard enforces that.
-- **Personal Completed and target dates.** Canvas assignments use the provider overlay. NORTHSTAR's own assignments are stored as format v2 after the upgrade. Target dates appear on the Calendar as "YOUR TARGET" and never replace the official due date.
-- **Assignments workspace:**
-  - personal and official filters;
-  - planning groups (Needs attention, Due today, Next 7 days, Later, No due date, Finished);
-  - a sort by your target date;
-  - summary counts that never merge "completed by you" with "submitted".
-- **Work destinations:**
-  - a Google document linked in the official instructions;
-  - an external tool, opened through Canvas's own launch;
-  - writing and PDF work to the Canvas page;
-  - the plain Canvas link beside it, not replacing it.
-- **Workspace archive (NSX-029).**
-  - One .zip with the saved workspace and every attachment's bytes, each with a checksum.
-  - Restoring verifies everything first, checks space, journals the operation, adds bytes add-only and replaces the workspace only after confirmation.
-  - Failures and interruptions are repaired only with your confirmation.
-  - Unused files can be downloaded before removal.
-- **Saved-data upgrade (O-2), archive-first and reversible**, now **authorized and enabled** (§3).
-- **Schema gaps (NS-DATA-004).** Term origin and draft update time were added; Canvas state is stored separately.
-- **Defects fixed:**
-  - D-502-D1 (from 5.0.1): Export backup failed while Canvas was connected.
-  - D-502-D2: a false conflict after the first edit, caught during development.
+- **Assignment state separation (NS-DATA-008):**
+  - Personal status and official Canvas state are separate fields and separate badges, with provenance.
+  - "Completed (marked by you)" never reads as Submitted or Graded and is never changed by a provider refresh.
+  - One lifecycle selector drives every workspace, enforced by an automated guard.
+- **Personal Completed and personal target dates:** Canvas assignments use the provider overlay; NORTHSTAR's own assignments use the v2 workspace. Targets appear on the Calendar as "YOUR TARGET".
+- **Assignments workspace:** personal and official filters, planning groups, a sort by target date, and summary counts that never merge personal and official completion.
+- **Work destinations:** a Google document from the instructions; an external tool through Canvas's launch; writing and PDF work to the Canvas page; the plain Canvas link beside it.
+- **Workspace archive (NSX-029):** a ZIP with checksums; verified, space-checked, journaled restore; interruption recovery and file removal only on confirmation; orphan download.
+- **Saved-data migration (O-2):** archive-first, verified, reversible. Authorized by the owner and enabled in normal builds (§3).
+- **Schema gaps (NS-DATA-004):** term origin and draft update time added; Canvas state stored separately.
+- **Defects fixed:** D-502-D1 (5.0.1: Export backup failed while Canvas was connected) and D-502-D2 (a false conflict caught during development).
 
-## 2. Qualification (actual results)
+## 2. Qualification
 
 | | |
 |---|---|
-| **Qualified commit** | `99fa7ce5600d0c0430b29ca28ce66d3a0b184ad8`, tree `71c9d6bebf07d8c9372eb813cfeb633b4309916c`. It records your authorization |
-| Command | `bash apps/web/scripts/qualify.sh`, unmodified, in the project test environment (Node 22.23.5, npm 11.6.2, Chromium 1194) |
-| **Result** | **RESULT: ALL STEPS PASSED** (20 of 20). Log `evidence/qualification-99fa7ce.log`, SHA-256 `7c897c64…94bb` |
-| Unit and script tests | 29 files, **290 passed**, including T-M1..T-M15 (5.0.1 baseline: 246) |
-| Browser, default build (authorized) | **67 passed**, 2 skipped by design |
-| Browser, security policy enforced | **68 passed**, 1 skipped by design |
-| Browser, verification build that may not upgrade | **65 passed**, 4 skipped by design |
-| Real 5.0.1 build against upgraded data | **11 of 11 checks passed** (`evidence/old-build-compat-result.txt`) |
-| Bundle | JS 702.2/800 KiB raw, 210.5/250 KiB gzip; CSS 98.3/125 KiB; combined 228.8/300 KiB |
-| Dependency audit | 0 vulnerabilities |
-| Branch | `claude/northstar-5-0-1-impl-re525z`. Local only; not pushed or deployed. Commits after `99fa7ce` change documentation only |
-
-**Qualification history:** `ed8f7c3` and `b15f891` failed; their root causes were fixed (test isolation, and the known R-501-05). `ca4b986` passed before your authorization. All logs are in `evidence/`.
+| **Final qualified implementation** | **`99fa7ce5600d0c0430b29ca28ce66d3a0b184ad8`**, tree **`71c9d6bebf07d8c9372eb813cfeb633b4309916c`** |
+| Command and result | `bash apps/web/scripts/qualify.sh`, unmodified: **RESULT: ALL STEPS PASSED** (20 of 20). Run 2026-12-02T03:09:16Z–03:16:19Z, which is 2026-12-01 22:09–22:16 EST. Log `evidence/qualification-99fa7ce.log`, SHA-256 `7c897c642e65ad877424aed45cde20ae2114a756637c65fae14389bd508394bb` |
+| Unit and script tests | 29 files, **290 passed**, including T-M1..T-M15 |
+| Browser journeys | Default build (authorized): **67 passed**, 2 skipped by design. CSP enforced: **68 passed**, 1 skipped. Verification build that may not upgrade: **65 passed**, 4 skipped |
+| Real 5.0.1 build against upgraded data | 11 of 11 checks passed |
+| Bundle; audit | JS 702.2/800 KiB raw, 210.5/250 KiB gzip; CSS 98.3/125 KiB; combined 228.8/300 KiB. 0 vulnerabilities |
+| After `99fa7ce` | **Documentation only.** `git diff 99fa7ce..HEAD -- apps .github` is empty, and qualified application code was not changed. The closure corrections are documentation changes, so qualification was not re-run (owner instruction 5). Documentation and package checks are in §7 |
 
 ## 3. Migration authorization and safety
 
-- **Authorization:** D-502-01 approved by you on 2026-12-02, quoted verbatim in OWNER-DECISION-REGISTER-5.0.2.md. Recorded in code (`OWNER_AUTHORIZATION`) in `99fa7ce`, and qualified there.
-- **Your live saved data has NOT been migrated.** Authorization is not migration. A device's data is migrated only when a build from `99fa7ce` or later runs on that device and you change something there. Opening the app never writes. In your Codespace preview, that means after you update to this branch and then make an edit.
+- **Authorized:** D-502-01 on **2026-12-01, Eastern Time** (the same event is 2026-12-02 in UTC). It is quoted verbatim in OWNER-DECISION-REGISTER-5.0.2.md and recorded in code in `99fa7ce`.
+- **Authorization is not migration.** A device's saved data is migrated only when a build from `99fa7ce` or later runs on that device and the user changes something. Opening the app never writes. No owner data had been migrated at the time of this report.
 - **Safety, verified:**
+  - An exact copy of the original is stored and read back before any v2 write; without it, nothing is upgraded except through the explicit download-and-confirm path (spec 5.2.2).
+  - The result is verified byte-reversible, read back after writing, and restored on failure.
+  - An interruption retries cleanly; rollback restores the exact original.
+  - Conflict and recovery copies are kept; attachments are never touched.
+  - The real 5.0.1 build never overwrites v2 data.
+  - Evidence: T-M5..T-M15, J59, J66, J67, J69, NC-1..NC-12, and the real old-build check (MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md §4, §8).
 
-| Protection | Evidence |
+## 4. Owner decisions (all approved)
+
+| ID | Decision | Matches the implementation |
+|---|---|---|
+| D-502-01 | Migration approved and authorized; 2026-12-01 ET (2026-12-02 UTC) | Yes: `OWNER_AUTHORIZATION`, `99fa7ce` |
+| D-502-02 | Dismissible post-migration backup download offer | Yes: notice with Download original and Dismiss; not a blocking dialog |
+| D-502-03 | Original copy listed in Settings with Download, Restore and Remove; never automatically deleted | Yes: Settings › Saved data. The only deletion is the confirmed Remove action |
+| D-502-04 | Journaled two-store restore retained; no further workspace data migration | Yes: `workspace-archive.ts`. The workspace repository has no IndexedDB access; no other migration exists |
+| D-502-05 | Formal closure, subject to the date/timezone correction | Yes: correction completed; phase CLOSED |
+
+**Date/timezone correction (investigated).**
+- **Earlier record:** 2026-12-02, without a timezone label.
+- **Cause:** UTC conversion. The environment runs in UTC, and its date had rolled to 2026-12-02 UTC before the authorization message arrived. That UTC date was recorded unconverted.
+- **The evidence bounds the event to:**
+  - after 2026-12-02 00:00 UTC (2026-12-01 19:00 EST);
+  - before 2026-12-02 03:09:16 UTC (2026-12-01 22:09 EST), when commit `99fa7ce` recorded it.
+- **Exact minute:** not recorded, and not invented.
+- **Corrected record:** both representations are labelled in the decision register, the migration record and this report.
+- **Code record:** `authorizedAt: "2026-12-02"`, and the reference text shown in Settings, are the UTC calendar date. They were left unchanged to keep the qualified code intact (KI-502-01, §5).
+
+## 5. Deferred risks and requirements (carried; none blocks closure)
+
+| Item | Status / target |
 |---|---|
-| An exact copy of the original is stored and read back before anything v2 is written; if it cannot be, nothing is upgraded | T-M6, T-M7, J66, J69; NC-1, NC-3, NC-12 |
-| v2 is verified to convert back to the original **byte for byte**, then read back after writing; any failure restores the exact original | T-M6, T-M9; NC-2 |
-| An interrupted upgrade leaves v1 readable and retries cleanly | T-M8 |
-| Storage full: only after you download the exact original and confirm (spec 5.2.2); declining changes nothing | J69, two unit tests, NC-10 |
-| Rollback restores the exact original and keeps the replaced data | T-M13, J66; NC-5 |
-| Conflicts and recovery copies are preserved; v1 conflict entries are never rewritten | T-M10, T-M11 |
-| Attachments are never touched; files named by the copy are protected | T-M15 (unit and browser) |
-| Old builds: real 5.0.1 refuses to load v2 as its own, never overwrites it, and imports the older-version export | T-M4; real old-build check |
-| Lossy downgrade is disclosed (Completed shows as In progress) | T-M12, J66 |
+| KI-502-01: the Settings panel and code record show the authorization date as "2026-12-02" (UTC) without a timezone label | Label only. Relabel the next time application code changes |
+| R-501-05: typing during the ~0.2 s page transition can be lost (seen once in testing; saved data unaffected) | 5.0.6 |
+| R-501-06 / R-501-07 / R-502-07: in-memory bridge sessions; unencrypted local data, archives and backups | 5.0.6 security review |
+| NSX-027: real Canvas verification (V-501-01..05), including real external-tool and Google behaviour | Phase enabling real Canvas |
+| D-6: physical iPad and manual accessibility checks, now including archive download/restore in Safari and Files, and device storage quota (R-502-06) | 5.0.6 |
+| WC-04 course archive/hide; announcement content (decision B); full Calendar, Resources and Dashboard Studio; AI provider | 5.0.3–5.0.5 |
 
-**Conclusion:** no tested failure path destroys or overwrites your recoverable v1 data without an exact copy existing, either in the browser or as the download you confirmed.
+There are **no open defects** in 5.0.2.
 
-**Deviations from the 5.0.0 specification** (MIGRATION record §6). All are safer or additive; tell me if you object to any:
-1. Original copies are kept as a list, so a later upgrade never replaces an earlier copy.
-2. Rollback first keeps the replaced v2 data in the recovery store.
-3. v2 also carries the two NS-DATA-004 fields and the optional personal target date.
+## 6. Closure statement
 
-## 4. Remaining owner decisions (not approved; the built defaults are the recommendations)
+All five owner decisions are approved and recorded. The decision-dependent behaviour matches the decisions. Every mandatory requirement inherited from 5.0.0 and 5.0.1 is implemented, qualified and traced (REQUIREMENTS-TRACEABILITY-5.0.2.md). The date/timezone correction is completed. **Phase 5.0.2 is formally CLOSED.**
 
-| ID | Exact question | Recommendation | Built today |
-|---|---|---|---|
-| **D-502-02** | After the saved-data upgrade, should the offer to download a backup of the original data be **dismissible** or **blocking**? | **Dismissible:** the exact original is already kept in the browser | Dismissible notice (default awaiting your decision) |
-| **D-502-03** | How should the pre-upgrade copy of your original data be shown in Settings? | **Listed with Download, Restore and Remove; never removed automatically** | As recommended (default awaiting your decision) |
-| **D-502-04** | Keep the journaled two-store protocol for archive restore, or plan to move the whole workspace into the browser database for single-transaction atomicity? | **Keep the journaled protocol:** moving would be a second data migration | Journaled protocol |
-| **D-502-05** | Approve formal closure of Phase 5.0.2 on `99fa7ce`? | **Approve** (§6) | — |
+**Not done, as instructed:**
+- Phase 5.0.3 has not begun.
+- Nothing was pushed to GitHub or deployed.
 
-## 5. Outstanding defects and deferred requirements
+## 7. Closure documentation and package checks
 
-- **Defects open in 5.0.2:** none.
-- **Carried, owner-accepted:**
-
-| Item | Target |
-|---|---|
-| R-501-05: typing during the 0.2-second page transition can be lost (seen once in testing; saved data is never affected) | 5.0.6 |
-| R-501-06 / R-501-07: in-memory bridge sessions; unencrypted local data, including archives and backups (R-502-07) | 5.0.6 security review |
-| Real Canvas verification (NSX-027, V-501-01..05), including real external-tool and Google behaviour | Phase enabling real Canvas |
-| Physical iPad and manual accessibility checks (D-6), now including archive download/restore in Safari and Files, and device storage quota | 5.0.6 |
-| Course archive/hide (WC-04); announcement content (decision B); full Calendar, Resources and Dashboard Studio; AI provider | 5.0.3–5.0.5 |
-
-## 6. Readiness for formal closure
-
-**Ready for formal closure, pending your decisions.**
-- Every mandatory 5.0.2 requirement inherited from 5.0.0 and 5.0.1 is implemented, qualified and traced (REQUIREMENTS-TRACEABILITY-5.0.2.md). That covers O-2, NSX-029, NS-DATA-008, NS-DATA-004 and NS-ACAD-002.
-- The migration is authorized, with its safety qualified.
-- The working tree is clean and there are no open defects.
-- **Closure requires:**
-  - **D-502-05** (closure approval);
-  - your answers to **D-502-02..04**, or an explicit statement that the built recommended defaults stand.
-
-If you choose "blocking" for D-502-02, I will make that small change and re-qualify before closure. Phase 5.0.3 has not begun and will not begin until you approve closure.
+Run on the final documentation commit: the documentation drift test, the architecture guard (it reads the persistence inventory), relative-link resolution across `docs/5.0.2`, a verification that no file outside `docs/` changed since `99fa7ce`, and a bundle import into an empty repository with `git fsck --full --strict`. The results are in the package's `START-HERE.md`.

@@ -1,6 +1,6 @@
 # Personal "Completed" State — Specification (NSX-030, owner decision O-1 resolved)
 
-> **Phase 5.0.2 update (2026-12-01):** implemented and qualified (`ca4b986`). Canvas assignments have the personal Completed state now (provider overlay); NORTHSTAR (local) assignments have it in authorized builds since the owner's O-2 authorization (D-502-01, 2026-12-02; qualified on `99fa7ce`). Evidence: `docs/5.0.2/REQUIREMENTS-COMPLETION-REGISTER-5.0.2.md` (R-502-04). Section 8 below records the 5.0.0 state.
+> **Phase 5.0.2 update (2026-12-01):** implemented and qualified (`ca4b986`). Canvas assignments have the personal Completed state now (provider overlay); NORTHSTAR (local) assignments have it in authorized builds since the owner's O-2 authorization (D-502-01, 2026-12-01 ET / 2026-12-02 UTC; qualified on `99fa7ce`). Evidence: `docs/5.0.2/REQUIREMENTS-COMPLETION-REGISTER-5.0.2.md` (R-502-04). Section 8 below records the 5.0.0 state.
 
 **Decision source:** owner, 2026-11-27: "The student needs a personal completed state, distinct from provider-owned Submitted and Graded. Document the exact state model and implications before implementing it."
 **Requirements:** NS-DATA-008, NS-SCOPE-001, NS-ACAD-002 · **Related:** `ASSIGNMENT-STATUS-OWNERSHIP-ANALYSIS.md`, `V1-TO-V2-MIGRATION-SPECIFICATION.md`

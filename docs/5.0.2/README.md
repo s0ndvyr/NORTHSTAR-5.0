@@ -1,8 +1,8 @@
 # NORTHSTAR 5.0.2 — Assignment & Coursework Experience
 
-**Status (2026-12-02):** implemented and qualified on the development branch: `qualify.sh` passed all steps on `99fa7ce`.
-- **O-2 saved-data upgrade:** authorized by the owner (D-502-01) and enabled in normal builds. No real data has been upgraded yet; that happens per device on the first change in an authorized build.
-- **Awaiting:** the owner's decisions D-502-02..04 and formal closure (D-502-05).
+**Status: FORMALLY CLOSED** (owner decision D-502-05). Qualified implementation `99fa7ce` (`qualify.sh`: all steps passed).
+- **O-2 saved-data upgrade:** authorized by the owner (D-502-01, 2026-12-01 ET / 2026-12-02 UTC) and enabled in normal builds. Each device upgrades on its first change in an authorized build.
+- **All five owner decisions:** approved (D-502-01..05).
 - Start with the [closure report](PHASE-5.0.2-CLOSURE-REPORT.md).
 
 ## Scope
@@ -32,7 +32,7 @@ All of it is built on the 5.0.1 canonical data and provider architecture. Inheri
 |---|---|---|
 | 1 | this file; [PHASE-5.0.2-ENTRY-ASSESSMENT.md](PHASE-5.0.2-ENTRY-ASSESSMENT.md) | Scope, entry state, work plan |
 | 2 | [REQUIREMENTS-COMPLETION-REGISTER-5.0.2.md](REQUIREMENTS-COMPLETION-REGISTER-5.0.2.md); [REQUIREMENTS-TRACEABILITY-5.0.2.md](REQUIREMENTS-TRACEABILITY-5.0.2.md) | Every requirement: source, status, code, tests, qualification, risks; traceability from 5.0.0/5.0.1 IDs |
-| 3 | [OWNER-DECISION-REGISTER-5.0.2.md](OWNER-DECISION-REGISTER-5.0.2.md) | D-502-01 approved; D-502-02..05 pending; inherited and engineering decisions |
+| 3 | [OWNER-DECISION-REGISTER-5.0.2.md](OWNER-DECISION-REGISTER-5.0.2.md) | D-502-01..05 approved; date and timezone record; inherited and engineering decisions |
 | 4 | [MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md](MIGRATION-EXECUTION-AND-ROLLBACK-RECORD.md) | O-2: exact execution plan, safety evidence, rollback, authorization record (D-502-01) |
 | 5 | [ATTACHMENT-ARCHIVE-AND-RESTORE-DESIGN.md](ATTACHMENT-ARCHIVE-AND-RESTORE-DESIGN.md) | NSX-029 archive format, restore protocol, cross-store analysis |
 | 6 | [DATA-MODEL-AND-LIFECYCLE-CHANGES.md](DATA-MODEL-AND-LIFECYCLE-CHANGES.md); [FIELD-AUTHORITY-MATRIX-5.0.2.md](FIELD-AUTHORITY-MATRIX-5.0.2.md) | v2 model, NS-DATA-004, field authority (generated) |

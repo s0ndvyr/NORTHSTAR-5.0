@@ -1,8 +1,8 @@
 # Phase 5.0.2 — Saved-Data Upgrade (O-2): Execution Plan, Authorization Record and Rollback Record
 
 **Specification followed:** `docs/5.0.0/V1-TO-V2-MIGRATION-SPECIFICATION.md`. Deviations are listed in §6.
-**Status (2026-12-02):**
-- **AUTHORIZED by the owner** (D-502-01, 2026-12-02: "I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2").
+**Status (final, Phase 5.0.2 CLOSED):**
+- **AUTHORIZED by the owner** (D-502-01, given **2026-12-01 Eastern Time**, which is 2026-12-02 in UTC: "I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2").
 - **Enabled in normal builds** from commit `99fa7ce` (`OWNER_AUTHORIZATION` in `apps/web/src/domain/data-upgrade-gate.ts`). Qualified: `qualify.sh` passed all steps on `99fa7ce`.
 - **Not yet executed on any real data.** Authorization is not migration: a device's saved data is migrated only when an authorized build runs on that device and the user makes a change there. Opening the app never writes.
 
@@ -94,12 +94,12 @@ The negative controls (NC-1..NC-12) are in `evidence/negative-controls-5.0.2.log
 | | |
 |---|---|
 | Decision | D-502-01: APPROVED AND AUTHORIZED |
-| Date | 2026-12-02 |
+| Date | **2026-12-01, Eastern Time (owner's local time).** Same event in UTC: 2026-12-02, between 00:00 and 03:09:16 UTC (= 19:00–22:09 EST on 2026-12-01). The exact minute was not recorded and is not invented. The earlier "2026-12-02" in this record was the unconverted UTC date (corrected; OWNER-DECISION-REGISTER-5.0.2.md §2) |
 | Owner's words | "D-502-01 — SAVED-DATA MIGRATION: APPROVED AND AUTHORIZED. I authorize the v1-to-v2 persisted academic data migration described in the approved Phase 5.0.0 migration specification and carried into Phase 5.0.2." |
-| Recorded in code | `OWNER_AUTHORIZATION = { reference: "Owner decision D-502-01, 2026-12-02 (docs/5.0.2/OWNER-DECISION-REGISTER-5.0.2.md)", authorizedAt: "2026-12-02" }`, commit `99fa7ce` |
+| Recorded in code | `OWNER_AUTHORIZATION = { reference: "Owner decision D-502-01, 2026-12-02 (docs/5.0.2/OWNER-DECISION-REGISTER-5.0.2.md)", authorizedAt: "2026-12-02" }`, commit `99fa7ce` (2026-12-02T03:09:16Z). **Both dates in the code are UTC calendar dates** of the same authorization event (2026-12-01 ET). They are left unchanged to keep the qualified code intact (KI-502-01) |
 | Qualification of the authorized code | `qualify.sh` on `99fa7ce5600d0c0430b29ca28ce66d3a0b184ad8`, tree `71c9d6bebf07d8c9372eb813cfeb633b4309916c`: **ALL STEPS PASSED** (`evidence/qualification-99fa7ce.log`) |
 | Executed on real data? | **No.** It runs on a device the first time an authorized build is used there and a change is made |
-| Still open | D-502-02 (dismissible vs blocking offer) and D-502-03 (Settings exposure). The recommended options are built as defaults awaiting decision (OWNER-DECISION-REGISTER-5.0.2.md §2) |
+| Related decisions | D-502-02 (dismissible offer) and D-502-03 (Download / Restore / Remove listing; never deleted automatically): **approved**, and they match the implementation in `99fa7ce` |
 
 ## 8. Failure guarantee (why a failure cannot silently destroy recoverable v1 data)
 
