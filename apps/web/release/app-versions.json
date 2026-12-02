@@ -1,0 +1,26 @@
+{
+  "policy": "docs/VERSIONING-POLICY.md",
+  "about": "Application versions and the application-code fingerprint each one was recorded with (scripts/app-version.mjs). A frozen version was delivered or qualified; different code must take the next version. Git commits are recorded only as references; they are not versions.",
+  "incidents": [
+    "2026-12-02: Phase 5.0.3 builds up to and including 83f8a80 (application fingerprint sha256:2cb9cd545dab1ff73de89b6fddd959b36101f492b17a20fc45f861e0c46de996) still displayed 5.0.2 because apps/web/package.json had not been updated. Corrected to 5.0.3; these safeguards were added so it cannot recur silently."
+  ],
+  "versions": [
+    {
+      "version": "5.0.2",
+      "fingerprint": "sha256:77f9063dd6486f8f786e90b2aa7e7a888955adfe86a3e24526986accb76d99bf",
+      "frozen": true,
+      "recorded": "2026-12-02",
+      "frozenOn": "2026-12-02",
+      "commit": "99fa7ce5600d0c0430b29ca28ce66d3a0b184ad8",
+      "note": "Phase 5.0.2 qualified implementation (formally closed). Fingerprint computed retroactively from that commit."
+    },
+    {
+      "version": "5.0.3",
+      "fingerprint": "sha256:a2851adc6d6186af5cea62b45b62956c5033bbc219ff0242bdfa62af4c489df6",
+      "frozen": true,
+      "recorded": "2026-12-02",
+      "note": "Phase 5.0.3 build: the reviewed 5.0.3 implementation (83f8a80) with the corrected version identity and the version safeguards. Frozen for qualification and owner verification.",
+      "frozenOn": "2026-12-02"
+    }
+  ]
+}

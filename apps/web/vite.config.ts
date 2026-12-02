@@ -6,6 +6,7 @@ import { injectCspMeta, northstarCspDirectives, serializeCsp } from "./src/domai
 import { resolveBuildIdentity } from "./src/domain/build-info";
 import { northstarBffPlugin } from "./server/vite-plugin";
 import { VITE_CHUNK_WARNING_KB } from "./scripts/bundle-budget.mjs";
+import { assertAppVersion } from "./scripts/app-version.mjs";
 
 /**
  * Preview identity (src/domain/build-info.ts). Read once when the build or the dev server starts: Cloudflare Pages and
@@ -14,8 +15,10 @@ import { VITE_CHUNK_WARNING_KB } from "./scripts/bundle-budget.mjs";
 function git(args: string[]): string | undefined {
   try { return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return undefined; }
 }
+// The application version has ONE source: package.json "version" (docs/VERSIONING-POLICY.md). A malformed version stops
+// the build; scripts/app-version.test.mjs stops qualification when it falls behind the phase or the code changed under it.
 const northstarBuild = resolveBuildIdentity(
-  JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version,
+  assertAppVersion(JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version),
   process.env,
   { commit: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), dirty: (git(["status", "--porcelain"]) ?? "") !== "" },
   new Date().toISOString(),

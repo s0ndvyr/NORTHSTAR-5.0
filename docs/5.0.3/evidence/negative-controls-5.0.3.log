@@ -34,3 +34,15 @@ NC-10 a study item may store a score => exit 1 failing: 1 (restored: yes)
     × a study item never stores a score or attempts (self-guided only)
 NC-11 the sync history stops recording a file's previous name => exit 1 failing: 1 (restored: yes)
     × a Canvas file rename is recorded with its previous name, size and Canvas time; a page body change records no value
+
+# Version safeguards (2026-12-02 UTC, against the real repository files; owner version-correction assignment).
+NC-12 the application version goes back to the stale 5.0.2 (package.json and lockfile) => exit 1 failing: 2 (restored: yes)
+    × package.json, package-lock.json, the newest phase and the ledger agree, and the code is what the ledger recorded
+    × the current version is the Phase 5.0.3 build (not the stale 5.0.2 label)
+NC-13 a CSS change after 5.0.3 was frozen, without a new version => exit 1 failing: 1 (restored: yes)
+    × package.json, package-lock.json, the newest phase and the ledger agree, and the code is what the ledger recorded
+NC-14 a second, hard-coded version in the application => exit 1 failing: 2 (restored: yes)
+    × package.json, package-lock.json, the newest phase and the ledger agree, and the code is what the ledger recorded
+    × the build reads its version from package.json only (no second hard-coded version in the application)
+NC-15 a malformed version (5.0.3.0) stops the production build => exit 1 failing: 1 (restored: yes)
+    × Error: apps/web/package.json: "5.0.3.0" is not a NORTHSTAR application version (5.0.3 or 5.0.3.1; see docs/VERSIONING-POLICY.md).

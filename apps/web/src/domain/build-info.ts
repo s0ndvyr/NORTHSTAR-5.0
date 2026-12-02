@@ -72,7 +72,10 @@ export function serviceWorkerBuildId(info: BuildInfo): string {
 
 declare const __NORTHSTAR_BUILD__: BuildInfo | undefined;
 
-/** The identity of the running build. Falls back to "unknown" when no build-time value was injected (domain tests). */
+/**
+ * The identity of the running build. Without a build-time value (domain tests only) the version is "unknown" rather than
+ * a number that could be mistaken for a real version (docs/VERSIONING-POLICY.md: no stale version literal anywhere).
+ */
 export const BUILD_INFO: BuildInfo = typeof __NORTHSTAR_BUILD__ !== "undefined" && __NORTHSTAR_BUILD__
   ? __NORTHSTAR_BUILD__
-  : resolveBuildIdentity("5.0.0", {}, {}, "unknown");
+  : resolveBuildIdentity("unknown", {}, {}, "unknown");

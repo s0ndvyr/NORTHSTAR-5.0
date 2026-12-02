@@ -49,6 +49,8 @@ exec > >(tee "$LOG") 2>&1
 echo "NORTHSTAR qualification"
 echo "commit:  $SHA"
 echo "tree:    $TREE"
+# The application version (single source apps/web/package.json; docs/VERSIONING-POLICY.md), separate from the commit.
+echo "app version: $(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
 echo "branch:  $(git rev-parse --abbrev-ref HEAD)"
 echo "node:    $(node --version)${QUALIFY_NODE_SWITCHED:+ (switched $QUALIFY_NODE_SWITCHED)}   npm (before the npm step): $(npm --version)   os: $(uname -sm)"
 echo "codespace: ${CODESPACES:-no}"
@@ -83,6 +85,7 @@ step "Update npm installer (CI: npm install --global npm@11.6.2)" npm_as_ci
 step "Install dependencies from lockfile" npm ci --no-audit --no-fund
 step "Typecheck (tsc -b)" npm run typecheck
 step "Architecture, persistence-boundary and scope guard" npm run check:architecture
+step "Application version consistency (docs/VERSIONING-POLICY.md)" npm run version:status
 step "Qualification tooling self-test (Node gate, clean-tree check)" bash scripts/test-qualify-lib.sh
 step "Production dependency audit" npm audit --omit=dev --audit-level=high
 echo; echo "=== Development dependency advisories (report only, as in CI)"; npm audit 2>&1 | tail -n 30 || true
@@ -104,5 +107,6 @@ step "Working tree is still clean after qualification" clean_tree
 echo; echo "finished: $(date -u +%FT%TZ)"
 echo "commit:  $SHA"
 echo "tree:    $TREE"
+echo "app version: $(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
 if [ "$FAILED" -eq 0 ]; then echo "RESULT: ALL STEPS PASSED for commit $SHA tree $TREE"; else echo "RESULT: ONE OR MORE STEPS FAILED for commit $SHA tree $TREE"; fi
 exit "$FAILED"

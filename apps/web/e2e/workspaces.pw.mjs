@@ -58,8 +58,11 @@ test("creates an assignment and updates its local workflow status", async ({ pag
 
 test("creates and edits the connected calendar agenda", async ({ page }) => {
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Calendar/ }).click();
-  // 5.0.3: the calendar opens on Week; the agenda list is one of its five views.
-  await page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name: "Agenda" }).click();
+  // 5.0.3 (owner decision D-503-03): the calendar opens on Week; Day, Month, Semester and Agenda stay available.
+  const views = page.getByRole("group", { name: "Calendar view" });
+  await expect(views.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["Day", "Month", "Semester", "Agenda"]) await expect(views.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+  await views.getByRole("button", { name: "Agenda" }).click();
   await page.getByRole("button", { name: "Add event" }).click();
   const title = "Browser qualification study block";
   await page.getByLabel("Event title").fill(title);

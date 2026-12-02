@@ -6,6 +6,8 @@ NORTHSTAR 5.0 is a personal, iPad-first academic organizer and intelligence laye
 
 ## Current NORTHSTAR 5.0 application
 
+> **Versioning (mandatory for every phase and update):** [docs/VERSIONING-POLICY.md](docs/VERSIONING-POLICY.md). The application version lives only in `apps/web/package.json` (currently **5.0.3**); a phase's first build is the phase number (5.0.3), each later application update the next patch (5.0.3.1, 5.0.3.2, …). Check with `npm run version:status` in `apps/web`. The root `VERSION` file is the historical 5.0.0 baseline marker, not the application version.
+
 - Application source: `apps/web/` (React 19, TypeScript, Vite 6, iPad-first PWA).
 - Development branch: `northstar-5.0.0-development`.
 - Data mode: synthetic/local demo data; no live Canvas, StudentVUE or AI provider connection.

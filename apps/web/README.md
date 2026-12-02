@@ -2,6 +2,8 @@
 - Academic notification center derived from the shared snapshot: missing/overdue work, due-today assignments, upcoming seven-day events, due flashcards and pending grades. The bell count and displayed list use the same selector.
 # NORTHSTAR Web Application
 
+> **Application version and versioning rules:** [docs/VERSIONING-POLICY.md](../../docs/VERSIONING-POLICY.md). Single source: `package.json` `"version"`. After any application-code change to a delivered version: `npm run version:bump`, then `npm run version:record`; `npm run version:status` checks everything.
+
 > Implementation progress: [NORTHSTAR 5.0.0 status board](../../docs/5.0.0/IMPLEMENTATION-STATUS.md) · [Phase 5.0.1 Academic Data & Canvas Intelligence](../../docs/5.0.1/README.md).
 
 ## Phase 5.0.1 — Academic Data & Canvas Intelligence

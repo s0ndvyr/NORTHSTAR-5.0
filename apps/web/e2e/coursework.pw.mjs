@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+// The application version (single source: apps/web/package.json; docs/VERSIONING-POLICY.md). Backups and archives must
+// name exactly this version, never an older one.
+const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 // Phase 5.0.2 journeys (J59–J69): assignment states, the O-2 saved-data upgrade, and the workspace archive.
 // The owner authorized the upgrade (D-502-01, 2026-12-02): a normal build has the gate open, so the @o2 journeys run on
@@ -120,6 +125,9 @@ test("J61 workspace archive: attachment bytes survive a reset and come back byte
   expect(download.suggestedFilename()).toMatch(/^northstar-workspace-.*\.zip$/);
   const archive = await readFile(await download.path());
   expect(archive.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  // The archive manifest and README name the application version (entries are stored uncompressed).
+  expect(archive.includes('"appVersion": "' + APP_VERSION + '"')).toBe(true);
+  expect(archive.includes("by NORTHSTAR " + APP_VERSION + ".")).toBe(true);
   await expect(page.locator(".workspace-archive-panel [role=status]")).toContainText("1 attachment file");
   // Reset replaces the workspace; the attachment's bytes are released (nothing else uses them).
   page.once("dialog", dialog => dialog.accept());
@@ -186,6 +194,7 @@ test("J64 regression D-502-D1: the JSON backup exports while Canvas is connected
   const [download] = await Promise.all([page.waitForEvent("download"), page.locator(".settings-panel", { hasText: "Export your academic workspace" }).getByRole("button", { name: "Export backup" }).click()]);
   const backup = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(backup.format).toBe("northstar-academic-backup");
+  expect(backup.appVersion).toBe(APP_VERSION);
   // The backup holds the local workspace only: official Canvas records stay in the provider store.
   expect(backup.snapshot.assignments.some(item => item.source === "canvas")).toBe(false);
 });

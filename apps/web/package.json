@@ -1,7 +1,7 @@
 {
   "name": "@northstar/web",
   "private": true,
-  "version": "5.0.2",
+  "version": "5.0.3",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
@@ -15,7 +15,11 @@
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
     "dev:simulated": "NORTHSTAR_BFF=simulated vite",
-    "preview:simulated": "NORTHSTAR_BFF=simulated vite preview"
+    "preview:simulated": "NORTHSTAR_BFF=simulated vite preview",
+    "version:status": "node scripts/app-version.mjs status",
+    "version:record": "node scripts/app-version.mjs record",
+    "version:freeze": "node scripts/app-version.mjs freeze",
+    "version:bump": "node scripts/app-version.mjs bump"
   },
   "dependencies": {
     "framer-motion": "^12.23.12",

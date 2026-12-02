@@ -6,6 +6,7 @@ import { runMigration, type MigrationOutcome, type TextStore } from "./migration
 import { isCourseVisibility, validCourseExtensions, validEventExtensions, validResourceExtensions, validStudyExtensions } from "./academic-extensions";
 import { isCanonicalProviderReference } from "./provider-model";
 import { demoAssignments, demoCourses, demoEvents, demoGradeItems, demoResources, demoStudyCards, demoTerm } from "./demo-data";
+import { BUILD_INFO } from "./build-info";
 
 export const ACADEMIC_STORAGE_KEY = "northstar-5-academic-demo-v1";
 export const ACADEMIC_CONFLICTS_KEY = "northstar-5-academic-conflicts-v1";
@@ -1229,12 +1230,14 @@ export function createAcademicBackup(snapshot: AcademicSnapshot, version: Stored
   if (version === 1) {
     const downgrade = downgradeSnapshot(withoutFiles);
     if (downgrade.lossyPersonalData) throw new Error("This workspace holds information a version-1 backup cannot represent; use the explicit older-version export.");
-    return JSON.stringify({ format: ACADEMIC_BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), snapshot: downgrade.snapshot }, null, 2);
+    return JSON.stringify({ format: ACADEMIC_BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), appVersion: BUILD_INFO.version, snapshot: downgrade.snapshot }, null, 2);
   }
   return JSON.stringify({
     format: ACADEMIC_BACKUP_FORMAT,
     version: 2,
     exportedAt: new Date().toISOString(),
+    // The NORTHSTAR application version that wrote the backup (informational; import never depends on it).
+    appVersion: BUILD_INFO.version,
     attachments: "Binary file attachments are not included in a JSON backup. Use the workspace archive to keep them.",
     snapshot: withoutFiles,
   }, null, 2);

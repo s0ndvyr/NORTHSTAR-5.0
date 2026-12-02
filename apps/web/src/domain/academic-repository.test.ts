@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BUILD_INFO } from "./build-info";
 import type { AcademicSnapshot } from "./academic";
 import { buildCourseStudyGuide, searchWorkspaceResults, selectAcademicNotifications, selectCourseProgress, sortAssignments } from "./workspace-intelligence";
 import {
@@ -446,6 +447,11 @@ describe("academic backup and restore", () => {
     expect(restored?.events).toEqual(snapshot.events);
     expect(restored?.gradeItems).toEqual(snapshot.gradeItems);
     expect(restored?.artifacts).toEqual(snapshot.artifacts);
+    // The backup names the application version that wrote it (BUILD_INFO; "unknown" outside a build).
+    expect(JSON.parse(raw).appVersion).toBe(BUILD_INFO.version);
+    // Negative control: a backup without the field (from an earlier build) still restores.
+    const { appVersion: _omitted, ...older } = JSON.parse(raw);
+    expect(parseAcademicBackup(JSON.stringify(older))?.courses).toEqual(snapshot.courses);
   });
 
   it("excludes IndexedDB binary attachment metadata from portable JSON backups", () => {
