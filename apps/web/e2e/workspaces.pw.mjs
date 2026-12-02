@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-// 5.0.2: the stored workspace is schema v1 on a normal build (O-2 not authorized) and v2 on a build whose O-2 gate is
-// open (NORTHSTAR_O2_GATE=qualification). Journeys that inspect stored text accept the version the build must write.
-const gateOpenBuild = async page => (await page.locator(".qualification-banner").count()) > 0;
+// 5.0.2: the stored workspace is schema v2 on a build whose O-2 gate is open (normal builds since the owner's authorization
+// D-502-01) and v1 on the NORTHSTAR_O2_GATE=closed verification build. Journeys that inspect stored text accept the
+// version the build must write.
+const gateOpenBuild = async page => { await page.waitForFunction(() => Boolean(document.documentElement.dataset.o2Gate)); return ["owner-authorized", "qualification-build"].includes(await page.evaluate(() => document.documentElement.dataset.o2Gate)); };
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {

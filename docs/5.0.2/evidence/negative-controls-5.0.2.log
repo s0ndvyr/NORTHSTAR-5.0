@@ -31,3 +31,19 @@ NC-8 key-order-sensitive unchanged check (the defect found by the browser journe
 NC-8b key-order-sensitive unchanged check, with the reordered-text test => exit 1 failing: 1
     × the same workspace stored with a different key order saves as unchanged, not as a conflict 7ms
 NC-9 (browser) D-502-D1 reintroduced (Settings given the merged view) => J64 failed: page.waitForEvent download timeout (no export). Restored code => J64 passed.
+
+# Phase 5.0.2 closure pass (2026-12-02, after the owner's O-2 authorization)
+NC-10 without-copy upgrade accepts any text (no exact-download check) => exit 1 failing: 1
+    × spec 5.2.2: with no room for the copy, the upgrade runs only for the exact text the user downloaded and confirmed 8ms
+NC-11 without-copy exception not reset after the call => exit 0 failing: 0
+NC-12 any archive write treated as done (copy skipped always) => exit 1 failing: 9
+    × T-M6: archives the exact v1 text, then writes v2, then the change; nothing else is written 10ms
+    × T-M7: an archive failure (quota) blocks the v2 write; v1 is untouched and a lossless change still saves as v1 5ms
+    × spec 5.2.2: with no room for the copy, the upgrade runs only for the exact text the user downloaded and confirmed 6ms
+    × spec 5.2.2: the without-copy upgrade still verifies the write and restores the exact original on failure, then archives normally again 2ms
+    × T-M8: a write interrupted between the archive and the v2 write leaves v1 readable, and a retry upgrades cleanly 4ms
+    × T-M9: a failed read-back of the v2 write restores the exact v1 text 1ms
+    × T-M13: restoring the pre-upgrade copy returns the exact original text and keeps the replaced data 2ms
+    × BR-2: the pre-upgrade copy survives a forced restore (import) and a reset 3ms
+    × T-M15 (text part) / BR-6: the upgrade writes only the workspace and the pre-upgrade copy; attachment metadata is unchanged 2ms
+# NC-11 is a redundant layer: the exception variable is also reassigned at the start of every call, so removing the reset alone changes nothing (NC-10 and NC-12 remove the real protections and are caught).

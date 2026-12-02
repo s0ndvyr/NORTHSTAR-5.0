@@ -123,7 +123,8 @@ describe("unreadable stored data (WC-09)", () => {
     const storage = stubStorage({ [ACADEMIC_STORAGE_KEY]: original });
     const restored = initialSnapshot();
     expect(saveAcademicSnapshot(restored, true)).toBe(true);
-    expect(JSON.parse(storage.values.get(ACADEMIC_STORAGE_KEY)!).schemaVersion).toBe(1);
+    // The replacement is written in the version a normal build writes: 2 since the owner's O-2 authorization (D-502-01).
+    expect(JSON.parse(storage.values.get(ACADEMIC_STORAGE_KEY)!).schemaVersion).toBe(2);
     const entries = loadAcademicRecoveryEntries();
     expect(entries).toHaveLength(1);
     expect(entries[0].raw).toBe(original);

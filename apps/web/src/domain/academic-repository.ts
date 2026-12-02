@@ -786,11 +786,14 @@ const premigrationStore: TextStore = {
   getItem: key => key === PREMIGRATION_SLOT ? lastArchivedText : localStorageText.getItem(key),
   setItem: (key, value) => {
     if (key !== PREMIGRATION_SLOT) { localStorageText.setItem(key, value); return; }
+    // Spec 5.2.2 exception: the user downloaded exactly this text and confirmed upgrading without an in-browser copy.
+    if (exportedInsteadOfArchive === value) { lastArchivedText = value; return; }
     if (!archivePremigrationText(value)) throw new Error("The pre-upgrade copy could not be stored.");
     lastArchivedText = value;
   },
 };
 let lastArchivedText: string | null = null;
+let exportedInsteadOfArchive: string | null = null;
 
 /** The reversibility check of spec section 5.2.1: v2 text is valid and downgrades back to exactly the v1 source. */
 export function verifyUpgradeText(convertedText: string, sourceText: string): boolean {
@@ -822,16 +825,32 @@ export function convertStoredV1Text(sourceText: string): string | null {
  * write is never seen by the conflict rule (T-M10): it replaces the stored text only while it is exactly the v1 text
  * that was archived.
  */
-export function upgradeStoredWorkspace(): MigrationOutcome | "gate-closed" | "already-v2" {
+export function upgradeStoredWorkspace(options: { exportedOriginal?: string } = {}): MigrationOutcome | "gate-closed" | "already-v2" | "original-changed" {
   if (typeof window === "undefined") return "nothing-to-migrate";
   if (!isUpgradeGateOpen()) return "gate-closed";
   try {
     const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
     if (raw !== null && parseStoredSnapshot(raw)?.version === 2) return "already-v2";
+    // The without-archive path is allowed only for the exact text the user downloaded (spec 5.2.2, allowWithoutArchive).
+    if (options.exportedOriginal !== undefined && options.exportedOriginal !== raw) return "original-changed";
     lastArchivedText = null;
+    exportedInsteadOfArchive = options.exportedOriginal ?? null;
     return runMigration(premigrationStore, { storageKey: ACADEMIC_STORAGE_KEY, premigrationKey: PREMIGRATION_SLOT, convert: convertStoredV1Text, verify: verifyUpgradeText });
   } catch {
     return "write-failed";
+  } finally {
+    exportedInsteadOfArchive = null;
+  }
+}
+
+/** The exact stored v1 text, for the download that must precede an upgrade without an in-browser copy; null otherwise. */
+export function storedV1TextForExport(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
+    return raw !== null && parseStoredSnapshot(raw)?.version === 1 ? raw : null;
+  } catch {
+    return null;
   }
 }
 
@@ -864,7 +883,7 @@ export function saveAcademicSnapshotResult(snapshot: AcademicSnapshot, force = f
         version = 2;
         raw = window.localStorage.getItem(ACADEMIC_STORAGE_KEY);
         stored = raw === null ? null : parseStoredSnapshot(raw);
-      } else if (outcome !== "gate-closed" && outcome !== "already-v2") {
+      } else if (outcome !== "gate-closed" && outcome !== "already-v2" && outcome !== "original-changed") {
         upgrade = outcome;
       }
     }

@@ -5,10 +5,10 @@ import {
   clearAllAcademicConflicts, createAcademicBackup, createAssignment, createLossyV1Backup, initialSnapshot, isAcademicSnapshot,
   isAcademicSnapshotV1, loadAcademicConflicts, loadAcademicRecoveryEntries, loadAcademicSnapshotResult, loadPremigrationEntries,
   parseAcademicBackupDetailed, removePremigrationEntry, restorePremigrationEntry, saveAcademicSnapshot, saveAcademicSnapshotResult,
-  saveWritingDraft, updateAssignment, updateAssignmentStatus, upgradeStoredWorkspace, type AssignmentInput,
+  saveWritingDraft, storedV1TextForExport, updateAssignment, updateAssignmentStatus, upgradeStoredWorkspace, type AssignmentInput,
 } from "./academic-repository";
 import { downgradeSnapshot, upgradeSnapshot, type AcademicSnapshotV1 } from "./academic-schema";
-import { setUpgradeGateForTests, upgradeGate } from "./data-upgrade-gate";
+import { OWNER_AUTHORIZATION, setUpgradeGateForTests, upgradeGate } from "./data-upgrade-gate";
 
 /**
  * Phase 5.0.2 — the wired v1 -> v2 upgrade (V1-TO-V2-MIGRATION-SPECIFICATION.md; T-M5..T-M13, T-M15 text part) and the
@@ -56,8 +56,9 @@ beforeEach(() => setUpgradeGateForTests(null));
 afterEach(() => { vi.unstubAllGlobals(); setUpgradeGateForTests(null); });
 
 describe("O-2 gate", () => {
-  it("is closed in a normal build: no owner authorization is recorded and no qualification flag is set", () => {
-    expect(upgradeGate()).toEqual({ open: false, mode: "not-authorized" });
+  it("is open in a normal build only by the owner's recorded written authorization (D-502-01, 2026-12-02)", () => {
+    expect(upgradeGate()).toMatchObject({ open: true, mode: "owner-authorized", authorization: { authorizedAt: "2026-12-02", reference: expect.stringContaining("D-502-01") } });
+    expect(OWNER_AUTHORIZATION?.reference).toContain("OWNER-DECISION-REGISTER-5.0.2.md");
   });
 });
 
@@ -105,7 +106,8 @@ describe("key order is never a change (stored text from another build)", () => {
   });
 });
 
-describe("gate closed (no owner authorization): the stored workspace stays version 1", () => {
+describe("gate closed (a build that may not upgrade): the stored workspace stays version 1", () => {
+  beforeEach(() => setUpgradeGateForTests(false));
   it("seeds a new browser with v1 text identical to what 5.0.1 stored", () => {
     const storage = stubStorage();
     expect(loadAcademicSnapshotResult()).toMatchObject({ status: "seeded", storedVersion: 1 });
@@ -184,6 +186,34 @@ describe("gate open: the archive-first upgrade on the first changing save (spec 
     expect(saveAcademicSnapshotResult(lossless)).toMatchObject({ ok: true, version: 1, upgrade: "archive-failed" });
     expect(isAcademicSnapshotV1(JSON.parse(storage.values.get(ACADEMIC_STORAGE_KEY)!))).toBe(true);
     expect(storage.values.has(ACADEMIC_PREMIGRATION_KEY)).toBe(false);
+  });
+
+  it("spec 5.2.2: with no room for the copy, the upgrade runs only for the exact text the user downloaded and confirmed", () => {
+    const original = v1Text();
+    const storage = stubStorage({ [ACADEMIC_STORAGE_KEY]: original });
+    storage.failKeys.add(ACADEMIC_PREMIGRATION_KEY);
+    expect(upgradeStoredWorkspace()).toBe("archive-failed");
+    expect(storage.values.get(ACADEMIC_STORAGE_KEY)).toBe(original);
+    // The download offered to the user is exactly the stored text; anything else is refused.
+    expect(storedV1TextForExport()).toBe(original);
+    expect(upgradeStoredWorkspace({ exportedOriginal: original + " " })).toBe("original-changed");
+    expect(storage.values.get(ACADEMIC_STORAGE_KEY)).toBe(original);
+    storage.failKeys.add(ACADEMIC_PREMIGRATION_KEY); // storage is still full for a copy
+    expect(upgradeStoredWorkspace({ exportedOriginal: original })).toBe("migrated");
+    expect(JSON.parse(storage.values.get(ACADEMIC_STORAGE_KEY)!).schemaVersion).toBe(2);
+    expect(storage.values.has(ACADEMIC_PREMIGRATION_KEY)).toBe(false);
+    expect(storedV1TextForExport()).toBeNull();
+  });
+
+  it("spec 5.2.2: the without-copy upgrade still verifies the write and restores the exact original on failure, then archives normally again", () => {
+    const original = v1Text();
+    const storage = stubStorage({ [ACADEMIC_STORAGE_KEY]: original });
+    storage.corruptKey = ACADEMIC_STORAGE_KEY;
+    expect(upgradeStoredWorkspace({ exportedOriginal: original })).toBe("restored-after-failed-readback");
+    expect(storage.values.get(ACADEMIC_STORAGE_KEY)).toBe(original);
+    // The exception applies to that one call only: the next upgrade archives first as usual.
+    expect(upgradeStoredWorkspace()).toBe("migrated");
+    expect(loadPremigrationEntries()[0].raw).toBe(original);
   });
 
   it("T-M8: a write interrupted between the archive and the v2 write leaves v1 readable, and a retry upgrades cleanly", () => {

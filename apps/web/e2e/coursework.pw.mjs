@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 
-// Phase 5.0.2 journeys (J59–J66): assignment states, the O-2-gated saved-data upgrade, and the workspace archive.
-// Journeys tagged @o2 need a build made with NORTHSTAR_O2_GATE=qualification (the gate opened for automated tests only);
-// on a normal build they skip, because no owner authorization is recorded and the upgrade must not run.
+// Phase 5.0.2 journeys (J59–J69): assignment states, the O-2 saved-data upgrade, and the workspace archive.
+// The owner authorized the upgrade (D-502-01, 2026-12-02): a normal build has the gate open, so the @o2 journeys run on
+// the default and CSP builds. J59 runs on the verification build made with NORTHSTAR_O2_GATE=closed, which proves the
+// protections of a build that may not upgrade. Every journey uses a disposable browser profile.
 const KEY = "northstar-5-academic-demo-v1";
 const PREMIGRATION = "northstar-5-academic-premigration-v1";
 const JOURNAL = "northstar-5-archive-restore-journal-v1";
@@ -23,7 +24,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 const stored = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "null"), KEY);
-const gateOpen = async page => (await page.locator(".qualification-banner").count()) > 0;
+/** The build's O-2 gate mode, exposed by App.tsx on <html data-o2-gate>. */
+const gateMode = async page => { await page.waitForFunction(() => Boolean(document.documentElement.dataset.o2Gate)); return page.evaluate(() => document.documentElement.dataset.o2Gate); };
+const gateOpen = async page => ["owner-authorized", "qualification-build"].includes(await gateMode(page));
 
 async function storedFiles(page) {
   return page.evaluate(async dbName => {
@@ -50,7 +53,7 @@ async function openSettings(page) {
 }
 
 test("J59 gate closed: the saved workspace stays version 1; v2-only choices are unavailable and say why", async ({ page }) => {
-  test.skip(await gateOpen(page), "Qualification build: the gate is open here (covered by the @o2 journeys).");
+  test.skip(await gateOpen(page), "The gate is open in this build (owner-authorized); J59 runs on the NORTHSTAR_O2_GATE=closed verification build.");
   const before = await stored(page);
   expect(before.schemaVersion).toBe(1);
   const local = before.assignments.find(item => item.status === "not_started");
@@ -70,7 +73,7 @@ test("J59 gate closed: the saved workspace stays version 1; v2-only choices are 
   await openSettings(page);
   const panel = page.locator(".data-upgrade-panel");
   await expect(panel).toContainText("Version 1 (readable by NORTHSTAR 5.0.1 and earlier)");
-  await expect(panel).toContainText("Not enabled: waiting for the owner's written authorization (O-2)");
+  await expect(panel).toContainText(await gateMode(page) === "verification-closed" ? "Switched off in this verification build" : "Not enabled: waiting for the owner's written authorization (O-2)");
 });
 
 test("J60 personal Completed on a Canvas assignment never reads as submitted and survives a refresh", async ({ page }) => {
@@ -201,8 +204,9 @@ test("J65 planning groups and the calendar keep finished work visible but apart"
 });
 
 // ------------------------------------------------------------------------------------------------------------------
-// @o2 journeys: qualification build only (T-M14, T-M15 IndexedDB part, rollback). They prove the upgrade in a real
-// browser in a disposable profile; they never run against an owner's data.
+// @o2 journeys: any build whose gate is open (since D-502-01 the default and CSP builds). T-M14, T-M15 IndexedDB part,
+// rollback, and the no-room-for-a-copy path. They prove the upgrade in a real browser in a disposable profile; they never
+// run against an owner's data.
 // ------------------------------------------------------------------------------------------------------------------
 
 async function seedV1WithFile(page) {
@@ -231,7 +235,7 @@ async function seedV1WithFile(page) {
 }
 
 test("J66 @o2 T-M14/T-M15: v1 data opens unchanged, the first change upgrades archive-first, attachments untouched, rollback restores the exact original", async ({ page }) => {
-  test.skip(!(await gateOpen(page)), "Needs a build made with NORTHSTAR_O2_GATE=qualification (no owner authorization is recorded).");
+  test.skip(!(await gateOpen(page)), "Needs a build whose O-2 gate is open (this is the closed verification build).");
   const original = await seedV1WithFile(page);
   const filesBefore = await storedFiles(page);
   await page.goto("/assignments");
@@ -264,7 +268,7 @@ test("J66 @o2 T-M14/T-M15: v1 data opens unchanged, the first change upgrades ar
   await openSettings(page);
   const panel = page.locator(".data-upgrade-panel");
   await expect(panel).toContainText("Version 2");
-  await expect(panel).toContainText("Enabled in this qualification build only");
+  await expect(panel).toContainText(await gateMode(page) === "owner-authorized" ? "Authorized by the owner (Owner decision D-502-01, 2026-12-02" : "Enabled in this qualification build only");
   const [v1Export] = await Promise.all([page.waitForEvent("download"), panel.getByRole("button", { name: "Export for an older NORTHSTAR" }).click()]);
   const v1Backup = JSON.parse(await readFile(await v1Export.path(), "utf8"));
   expect(v1Backup.version).toBe(1);
@@ -278,7 +282,7 @@ test("J66 @o2 T-M14/T-M15: v1 data opens unchanged, the first change upgrades ar
 });
 
 test("J67 @o2 a stored workspace from a newer, unknown schema version shows the recovery banner and is never overwritten", async ({ page }) => {
-  test.skip(!(await gateOpen(page)), "Needs a build made with NORTHSTAR_O2_GATE=qualification.");
+  test.skip(!(await gateOpen(page)), "Needs a build whose O-2 gate is open (this is the closed verification build).");
   const future = JSON.stringify({ schemaVersion: 3, revision: 1, note: "from a newer build" });
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [KEY, future]);
   await page.reload();
@@ -308,4 +312,39 @@ test("J68 work destinations: Google document from the instructions, external too
   await expect(writing.getByRole("link", { name: "Open in Simulated provider to complete and turn in" })).toHaveAttribute("href", /\/assignments\/1000000000000000203$/);
   const quiz = await destination("Quiz 4: Membranes");
   await expect(quiz.getByRole("link", { name: "Open the quiz in Simulated provider" })).toBeVisible();
+});
+
+test("J69 @o2 spec 5.2.2: no room for the in-browser copy — nothing is upgraded until the user downloads the exact original and confirms", async ({ page }) => {
+  test.skip(!(await gateOpen(page)), "Needs a build whose O-2 gate is open (this is the closed verification build).");
+  const original = await seedV1WithFile(page);
+  await page.goto("/assignments");
+  await expect(page.getByRole("link", { name: "Upgrade essay" })).toBeVisible();
+  // Fill browser storage so the copy cannot be stored, leaving room only for the slightly larger v2 text.
+  await page.evaluate(size => {
+    const chunk = "x".repeat(256 * 1024);
+    let index = 0;
+    try { for (;;) { localStorage.setItem("e2e-filler-" + index, chunk); index += 1; } } catch { /* full */ }
+    let small = 0;
+    try { for (;;) { localStorage.setItem("e2e-small-" + small, "y".repeat(1024)); small += 1; } } catch { /* full */ }
+    for (let k = 0; k < Math.ceil(size / 1024 / 2); k += 1) localStorage.removeItem("e2e-small-" + k);
+  }, original.length);
+  await page.getByLabel("Update personal status for Upgrade essay").selectOption("completed");
+  const alert = page.getByRole("alert").filter({ hasText: "The saved-data upgrade could not finish (archive-failed)" });
+  await expect(alert).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBe(original);
+  expect(await page.evaluate(key => localStorage.getItem(key), PREMIGRATION)).toBeNull();
+  // Declining the confirmation changes nothing (the original is still downloaded for the user).
+  page.once("dialog", dialog => dialog.dismiss());
+  const [first] = await Promise.all([page.waitForEvent("download"), alert.getByRole("button", { name: "Download original and upgrade" }).click()]);
+  expect(await readFile(await first.path(), "utf8")).toBe(original);
+  expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBe(original);
+  // Confirming after the download upgrades; the change that needed v2 is then saved.
+  page.once("dialog", dialog => dialog.accept());
+  await Promise.all([page.waitForEvent("download"), alert.getByRole("button", { name: "Download original and upgrade" }).click()]);
+  await expect(page.getByRole("status").filter({ hasText: "The original was saved as the download you confirmed" })).toBeVisible();
+  const upgraded = await stored(page);
+  expect(upgraded.schemaVersion).toBe(2);
+  expect(upgraded.assignments.find(item => item.id === "a-1").personalStatus).toBe("completed");
+  expect(await page.evaluate(key => localStorage.getItem(key), PREMIGRATION)).toBeNull();
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("e2e-")) localStorage.removeItem(key); });
 });

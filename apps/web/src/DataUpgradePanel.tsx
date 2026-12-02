@@ -26,6 +26,7 @@ export function DataUpgradePanel({ snapshot, storedVersion, onRestored }: { snap
   const gate = upgradeGate();
   const gateText = gate.mode === "owner-authorized" ? "Authorized by the owner (" + gate.authorization.reference + ")"
     : gate.mode === "qualification-build" ? "Enabled in this qualification build only (not an owner authorization)"
+      : gate.mode === "verification-closed" ? "Switched off in this verification build"
       : "Not enabled: waiting for the owner's written authorization (O-2)";
   const formatText = storedVersion === 2 ? "Version 2 (personal and official assignment states stored separately)"
     : storedVersion === 1 ? "Version 1 (readable by NORTHSTAR 5.0.1 and earlier)" : "Not saved in this browser";

@@ -1,31 +1,35 @@
 /**
  * O-2 authorization gate for the persisted v1 -> v2 workspace upgrade (Phase 5.0.2; V1-TO-V2-MIGRATION-SPECIFICATION.md).
  *
- * The upgrade code is implemented and qualified, but the FIRST persisted v2 write needs the owner's written
- * authorization (O-2). Until OWNER_AUTHORIZATION names that authorization, a normal build never writes schema version 2
- * over stored version-1 data: it reads v1, works on an in-memory v2 copy, and saves v1 whenever that is lossless.
+ * The owner AUTHORIZED the upgrade in writing on 2026-12-02 (decision D-502-01, recorded in
+ * docs/5.0.2/OWNER-DECISION-REGISTER-5.0.2.md). An authorized build upgrades a device's stored v1 workspace on the first
+ * change made there, archive-first; opening the app never writes. Authorization is not migration: a device's data stays
+ * v1 until an authorized build runs there and the user changes something.
  *
- * Exactly two things can open the gate:
- * 1. OWNER_AUTHORIZATION below, set in a reviewed commit after the owner's written authorization is received.
- * 2. A qualification build made with NORTHSTAR_O2_GATE=qualification (vite.config.ts), used only by the automated browser
- *    suite in a disposable profile. Such a build shows a permanent banner and says it must not be used with real data.
- *
+ * Build-time overrides (vite.config.ts, NORTHSTAR_O2_GATE), for automated qualification in disposable profiles only:
+ * - "closed": a verification build that behaves as if no authorization existed (proves the protections of a build that
+ *   may not upgrade). Shows a permanent banner.
+ * - "qualification": opens the gate without an owner authorization (kept for completeness). Shows a permanent banner.
  * There is no runtime switch reachable from the user interface, storage, a URL or the network.
  */
 export interface OwnerAuthorization {
-  /** Where the written authorization is recorded (e.g. "owner message 2026-12-02, recorded in OWNER-DECISION-REGISTER D-502-01"). */
+  /** Where the written authorization is recorded. */
   reference: string;
   authorizedAt: string;
 }
 
-/** null = not authorized. Changing this value is the single, reviewable act that enables the upgrade for real data. */
-export const OWNER_AUTHORIZATION: OwnerAuthorization | null = null;
+/** The single, reviewable record that enables the upgrade for real data (null would mean "not authorized"). */
+export const OWNER_AUTHORIZATION: OwnerAuthorization | null = {
+  reference: "Owner decision D-502-01, 2026-12-02 (docs/5.0.2/OWNER-DECISION-REGISTER-5.0.2.md)",
+  authorizedAt: "2026-12-02",
+};
 
-declare const __NORTHSTAR_O2_QUALIFICATION__: boolean | undefined;
-const QUALIFICATION_BUILD = typeof __NORTHSTAR_O2_QUALIFICATION__ !== "undefined" && __NORTHSTAR_O2_QUALIFICATION__ === true;
+declare const __NORTHSTAR_O2_GATE__: string | undefined;
+const BUILD_OVERRIDE = typeof __NORTHSTAR_O2_GATE__ === "string" ? __NORTHSTAR_O2_GATE__ : "";
 
 export type UpgradeGateState =
   | { open: false; mode: "not-authorized" }
+  | { open: false; mode: "verification-closed" }
   | { open: true; mode: "owner-authorized"; authorization: OwnerAuthorization }
   | { open: true; mode: "qualification-build" };
 
@@ -33,8 +37,10 @@ let testOverride: boolean | null = null;
 
 export function upgradeGate(): UpgradeGateState {
   if (testOverride !== null) return testOverride ? { open: true, mode: "qualification-build" } : { open: false, mode: "not-authorized" };
+  // Closing always wins: a verification build can never upgrade, whatever is authorized.
+  if (BUILD_OVERRIDE === "closed") return { open: false, mode: "verification-closed" };
   if (OWNER_AUTHORIZATION) return { open: true, mode: "owner-authorized", authorization: OWNER_AUTHORIZATION };
-  if (QUALIFICATION_BUILD) return { open: true, mode: "qualification-build" };
+  if (BUILD_OVERRIDE === "qualification") return { open: true, mode: "qualification-build" };
   return { open: false, mode: "not-authorized" };
 }
 
