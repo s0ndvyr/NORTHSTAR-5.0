@@ -10,8 +10,8 @@ export default defineConfig({
   // (2026-12-01: J52 and J58 failed in the 5.0.2 qualification run for exactly this reason after coursework.pw.mjs was
   // added). They run in one project, one at a time; every other journey still runs in parallel.
   projects: [
-    { name: "workspace", testIgnore: ["**/provider.pw.mjs", "**/recovery-acceptance.pw.mjs", "**/coursework.pw.mjs"] },
-    { name: "simulated-provider", testMatch: ["**/provider.pw.mjs", "**/recovery-acceptance.pw.mjs", "**/coursework.pw.mjs"], workers: 1 },
+    { name: "workspace", testIgnore: ["**/provider.pw.mjs", "**/recovery-acceptance.pw.mjs", "**/coursework.pw.mjs", "**/library.pw.mjs"] },
+    { name: "simulated-provider", testMatch: ["**/provider.pw.mjs", "**/recovery-acceptance.pw.mjs", "**/coursework.pw.mjs", "**/library.pw.mjs"], workers: 1 },
   ],
   use: {
     baseURL: "http://127.0.0.1:4173",

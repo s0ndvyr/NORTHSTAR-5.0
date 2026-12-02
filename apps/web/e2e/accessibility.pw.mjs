@@ -14,7 +14,9 @@ test.beforeEach(async ({ page }) => {
 
 async function allRoutes(page) {
   const ids = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("northstar-5-academic-demo-v1")); return { assignments: s.assignments.map(item => item.id), course: s.courses[0].id }; });
-  return [...ROUTES, ...ids.assignments.map(id => "/assignments/" + id), "/courses/" + ids.course];
+  // 5.0.3: every calendar view, not only the default (Week).
+  const views = ["day", "month", "semester", "agenda"].map(view => "/calendar?view=" + view);
+  return [...ROUTES, ...views, ...ids.assignments.map(id => "/assignments/" + id), "/courses/" + ids.course];
 }
 
 for (const theme of ["midnight", "light"]) {

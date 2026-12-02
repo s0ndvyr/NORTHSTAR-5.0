@@ -66,7 +66,7 @@ export function ResourceLibraryWorkspace({ view, workspace }: { view: AcademicSn
   const [open, setOpen] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const course = params.get("course") ?? "";
-  const includeArchived = params.get("archived") === "1";
+  const [includeArchived, setIncludeArchived] = useState(params.get("archived") === "1");
   const setParam = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   const library = useMemo(() => buildResourceLibrary({ view, index, overlays: provider.state.overlays, history: provider.state.history, records: provider.state.records, includeArchived }),
     [view, index, provider.state.overlays, provider.state.history, provider.state.records, includeArchived]);
@@ -95,7 +95,7 @@ export function ResourceLibraryWorkspace({ view, workspace }: { view: AcademicSn
         <label className="filter-control"><select aria-label="Filter resources by type" value={type} onChange={e => setType(e.target.value as ResourceType | "")}><option value="">All types</option>{RESOURCE_TYPES.map(item => <option key={item} value={item}>{RESOURCE_TYPE_LABELS[item]}</option>)}</select></label>
         <label className="filter-control"><select aria-label="Filter resources by status" value={status} onChange={e => setStatus(e.target.value as typeof status)}><option value="">Any status</option><option value="updated">Updated recently</option><option value="attention">Locked, hidden or removed</option></select></label>
         <label className="cal-check"><input type="checkbox" checked={studyLinked} onChange={e => setStudyLinked(e.target.checked)}/>Used in study</label>
-        {archivedCount > 0 && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={e => setParam("archived", e.target.checked ? "1" : "")}/>Include archived and concluded courses</label>}
+        {archivedCount > 0 && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={e => { setIncludeArchived(e.target.checked); setParam("archived", e.target.checked ? "1" : ""); }}/>Include archived and concluded courses</label>}
       </div>
       <div className="library">{courses.map(group => {
         const moduleBlocks = group.modules.map(module => ({ module, items: module.items.filter(item => !filtering || matches(item.entryId)) })).filter(block => !filtering || block.items.length);

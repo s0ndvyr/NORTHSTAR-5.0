@@ -69,7 +69,8 @@ export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot;
   const calendarView: CalendarView = isView(params.get("view")) ? params.get("view") as CalendarView : "week";
   const anchor = DATE_KEY.test(params.get("date") ?? "") ? params.get("date")! : today;
   const courseFilter = params.get("course") ?? "";
-  const includeArchived = params.get("archived") === "1";
+  // Local state mirrors the URL so the control responds at once (the URL update is applied in a router transition).
+  const [includeArchived, setIncludeArchived] = useState(params.get("archived") === "1");
   const [sources, setSources] = useState<Set<"personal" | "provider" | "deadline">>(new Set(["personal", "provider", "deadline"]));
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [inspect, setInspect] = useState<{ date: string } | { itemKey: string } | null>(null);
@@ -149,7 +150,7 @@ export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot;
       <div className="cal-filters">
         <label className="filter-control"><select aria-label="Filter calendar by course" value={courseFilter} onChange={event => update({ course: event.target.value })}><option value="">All courses</option>{view.courses.filter(course => includeArchived || courseState(course).inActivePlanning).map(course => <option key={course.id} value={course.id}>{course.code}</option>)}</select></label>
         {(["deadline", "provider", "personal"] as const).map(source => <label className="cal-check" key={source}><input type="checkbox" checked={sources.has(source)} onChange={event => setSources(current => { const next = new Set(current); if (event.target.checked) next.add(source); else next.delete(source); return next; })}/>{source === "deadline" ? "Deadlines" : source === "provider" ? "Canvas events" : "Your events"}</label>)}
-        {archivedCount > 0 && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={event => update({ archived: event.target.checked ? "1" : null })}/>Include archived and concluded courses ({archivedCount})</label>}
+        {archivedCount > 0 && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={event => { setIncludeArchived(event.target.checked); update({ archived: event.target.checked ? "1" : null }); }}/>Include archived and concluded courses ({archivedCount})</label>}
       </div>
     </div>
     {message && <p className="editor-hint" role="status">{message}</p>}
