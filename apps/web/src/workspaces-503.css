@@ -57,11 +57,11 @@
 .cal-surface{padding:10px;min-width:0;overflow:hidden;touch-action:pan-y}
 .cal-agenda{padding:4px 18px}
 .calendar-day.is-today .calendar-date{color:rgb(var(--ns-role-text-primary));font-weight:600}
-.calendar-item .link-button{display:inline-flex;align-items:center;min-height:24px;text-align:left}
+.calendar-item .link-button{display:inline-flex;align-items:center;min-height:28px;text-align:left}
 .calendar-item>i.target-dot{background:rgb(var(--ns-role-chart-4))}
 
 /* Chips (compact items) */
-.cal-chip{display:flex;align-items:center;gap:5px;width:100%;min-width:24px;min-height:26px;padding:3px 6px;margin:0 0 3px;border:0;border-left:3px solid rgb(var(--kind));border-radius:5px;background:rgb(var(--kind) / .13);color:rgb(var(--ns-role-text-primary));font-size:10px;text-align:left;cursor:pointer;overflow:hidden}
+.cal-chip{display:flex;align-items:center;gap:5px;width:100%;min-width:28px;min-height:28px;padding:3px 6px;margin:0 0 3px;border:0;border-left:3px solid rgb(var(--kind));border-radius:5px;background:rgb(var(--kind) / .13);color:rgb(var(--ns-role-text-primary));font-size:10px;text-align:left;cursor:pointer;overflow:hidden}
 .cal-chip>i{display:none}
 .cal-chip b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .cal-chip-time{font:9px var(--mono);color:rgb(var(--ns-role-text-secondary));white-space:nowrap}
@@ -69,7 +69,7 @@
 .cal-chip.is-finished b{text-decoration:line-through}
 .cal-chip.is-attention{box-shadow:inset 0 0 0 1px rgb(var(--ns-role-state-danger) / .6)}
 .cal-chip svg{flex:0 0 auto;color:rgb(var(--ns-role-text-muted))}
-.cal-more{width:100%;min-height:24px;padding:3px 6px;border:1px dashed rgb(var(--ns-role-border-subtle) / .6);border-radius:5px;background:transparent;color:rgb(var(--ns-role-accent));font:600 10px 'DM Sans',sans-serif;cursor:pointer}
+.cal-more{width:100%;min-height:28px;padding:3px 6px;border:1px dashed rgb(var(--ns-role-border-subtle) / .6);border-radius:5px;background:transparent;color:rgb(var(--ns-role-accent));font:600 10px 'DM Sans',sans-serif;cursor:pointer}
 
 /* Day / week time grid */
 .cal-grid{display:grid;align-items:start}
