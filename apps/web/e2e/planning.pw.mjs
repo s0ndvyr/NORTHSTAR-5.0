@@ -81,6 +81,7 @@ test("J70 WC-04 hide and archive keep every linked record, leave active planning
   await expect(page.locator(".calendar-item", { hasText: "Biology lecture" })).toHaveCount(1);
   await page.goto("/gradebook");
   await expect(page.locator(".grade-record", { hasText: "Cell structure quiz" })).toHaveCount(1); // WC-05 history kept
+  await expect(page.locator(".grade-card", { hasText: "General Biology" }).locator(".eyebrow")).toHaveText("BIO 112 · ARCHIVED BY YOU");
   await page.getByRole("button", { name: "Open command palette" }).click();
   await page.getByRole("combobox", { name: "Search NORTHSTAR" }).fill("General Biology");
   await expect(page.getByRole("dialog", { name: "NORTHSTAR command palette" })).toContainText("Archived by you");
