@@ -1,0 +1,204 @@
+/* Phase 5.0.3 workspaces: Courses lifecycle, Calendar views, Resource library, sheets. Colours come only from
+   src/tokens.css (semantic role tokens, so the Light theme follows automatically). */
+
+/* ---- Shared ---------------------------------------------------------------------------------------------------- */
+.link-button{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:rgb(var(--ns-role-border-subtle) / .5);text-underline-offset:2px}
+.link-button:hover{text-decoration-color:rgb(var(--ns-role-accent))}
+.segmented{display:flex;gap:6px;padding:4px;margin-bottom:13px;border:1px solid var(--line);border-radius:8px;width:max-content;max-width:100%;overflow-x:auto}
+.segmented button{display:flex;align-items:center;gap:8px;min-height:34px;padding:8px 12px;border:0;border-radius:6px;background:transparent;color:rgb(var(--ns-role-text-secondary));font-size:10px;cursor:pointer;white-space:nowrap}
+.segmented button span{font:9px var(--mono);color:rgb(var(--ns-role-text-secondary))}
+.segmented button.active{background:rgb(var(--ns-role-accent) / .14);color:rgb(var(--ns-role-text-primary))}
+.cal-check{display:inline-flex;align-items:center;gap:7px;min-height:34px;font-size:10px;color:rgb(var(--ns-role-text-secondary));cursor:pointer}
+.cal-check input{width:16px;height:16px;accent-color:rgb(var(--ns-role-accent))}
+:focus-visible{outline:2px solid rgb(var(--ns-role-focus-ring));outline-offset:2px}
+
+/* Sheet dialog: side sheet on wide screens, bottom sheet on narrow screens. */
+.sheet-layer{position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end}
+.sheet-backdrop{position:absolute;inset:0;background:rgb(var(--ns-black-00) / .5)}
+.sheet{position:relative;width:min(460px,100%);height:100%;overflow:auto;border-radius:0;background:rgb(var(--ns-role-surface-panel));padding:20px;animation:sheet-in .22s ease-out}
+.sheet h2{font:600 18px var(--display);margin:6px 0 0;color:rgb(var(--ns-role-text-primary))}
+.sheet h2:focus{outline:none}
+@keyframes sheet-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@media(max-width:740px){.sheet-layer{align-items:flex-end}.sheet{height:auto;max-height:86vh;border-radius:14px 14px 0 0;animation-name:sheet-up}}
+@keyframes sheet-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+
+/* ---- Courses ----------------------------------------------------------------------------------------------------- */
+.course-card-actions{position:absolute;top:12px;right:44px;display:flex;gap:4px}
+.course-card.is-inactive{border-style:dashed}
+.course-card .course-label{font:500 12px 'DM Sans',sans-serif;color:rgb(var(--ns-role-text-muted))}
+.course-state-badge{display:inline-block;margin-top:8px;font:8px var(--mono);letter-spacing:.06em;padding:4px 7px;border-radius:5px;color:rgb(var(--ns-role-state-warning));background:rgb(var(--ns-role-state-warning) / .12)}
+.course-state-banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;margin-bottom:12px;border:1px solid rgb(var(--ns-role-state-warning) / .35);border-radius:9px;background:rgb(var(--ns-role-state-warning) / .08);font-size:11px;color:rgb(var(--ns-role-text-secondary))}
+.course-state-banner b{color:rgb(var(--ns-role-text-primary))}
+.course-state-banner button{margin-left:auto}
+.course-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.course-plan{margin-top:12px}
+.course-lifecycle-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.visibility-dialog p{font-size:12px;line-height:1.6;color:rgb(var(--ns-role-text-secondary))}
+.linked-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0;margin:0 0 14px;list-style:none;font-size:11px;color:rgb(var(--ns-role-text-secondary))}
+.linked-counts b{font:600 14px var(--display);color:rgb(var(--ns-role-text-primary));margin-right:4px}
+
+/* ---- Calendar ---------------------------------------------------------------------------------------------------- */
+.kind-deadline{--kind:var(--ns-role-state-danger)}
+.kind-target{--kind:var(--ns-role-chart-4)}
+.kind-class{--kind:var(--ns-role-state-info)}
+.kind-exam{--kind:var(--ns-role-state-warning)}
+.kind-office-hours{--kind:var(--ns-role-chart-2)}
+.kind-study{--kind:var(--ns-role-state-success)}
+.kind-personal{--kind:var(--ns-role-state-neutral)}
+.kind-reminder{--kind:var(--ns-role-text-muted)}
+.kind-institution{--kind:var(--ns-role-accent)}
+.cal-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px;padding:10px 12px}
+.cal-views{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px}
+.cal-views button{min-height:34px;padding:6px 12px;border:0;border-radius:6px;background:transparent;color:rgb(var(--ns-role-text-secondary));font-size:10px;cursor:pointer}
+.cal-views button.active{background:rgb(var(--ns-role-accent) / .16);color:rgb(var(--ns-role-text-primary))}
+.cal-nav{display:flex;align-items:center;gap:6px}
+.cal-title{font:600 15px var(--display);margin:0;color:rgb(var(--ns-role-text-primary));flex:1;min-width:160px}
+.cal-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex-basis:100%}
+.cal-surface{padding:10px;min-width:0;overflow:hidden;touch-action:pan-y}
+.cal-agenda{padding:4px 18px}
+.calendar-day.is-today .calendar-date{color:rgb(var(--ns-role-accent))}
+.calendar-item>i.target-dot{background:rgb(var(--ns-role-chart-4))}
+
+/* Chips (compact items) */
+.cal-chip{display:flex;align-items:center;gap:5px;width:100%;min-width:24px;min-height:26px;padding:3px 6px;margin:0 0 3px;border:0;border-left:3px solid rgb(var(--kind));border-radius:5px;background:rgb(var(--kind) / .13);color:rgb(var(--ns-role-text-primary));font-size:10px;text-align:left;cursor:pointer;overflow:hidden}
+.cal-chip>i{display:none}
+.cal-chip b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.cal-chip-time{font:9px var(--mono);color:rgb(var(--ns-role-text-secondary));white-space:nowrap}
+.cal-chip.is-finished{background:rgb(var(--ns-role-border-subtle) / .1);border-left-style:dashed}
+.cal-chip.is-finished b{text-decoration:line-through}
+.cal-chip.is-attention{box-shadow:inset 0 0 0 1px rgb(var(--ns-role-state-danger) / .6)}
+.cal-chip svg{flex:0 0 auto;color:rgb(var(--ns-role-text-muted))}
+.cal-more{width:100%;min-height:24px;padding:3px 6px;border:1px dashed rgb(var(--ns-role-border-subtle) / .6);border-radius:5px;background:transparent;color:rgb(var(--ns-role-accent));font:600 10px 'DM Sans',sans-serif;cursor:pointer}
+
+/* Day / week time grid */
+.cal-grid{display:grid;align-items:start}
+.cal-week .cal-grid{min-width:520px}
+.cal-week{overflow-x:auto}
+.cal-corner{min-height:1px}
+.cal-day-head{display:grid;justify-items:center;gap:2px;padding:6px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:rgb(var(--ns-role-text-secondary));cursor:pointer;min-height:44px}
+.cal-day-head span{font:9px var(--mono);letter-spacing:.08em}
+.cal-day-head b{font:600 16px var(--display);color:rgb(var(--ns-role-text-primary))}
+.cal-day-head.is-today b{padding:0 7px;border-radius:12px;background:rgb(var(--ns-role-accent) / .18);box-shadow:inset 0 -2px rgb(var(--ns-role-accent))}
+.cal-allday-label{font:8px var(--mono);color:rgb(var(--ns-role-text-muted));padding:6px 4px;line-height:1.4}
+.cal-allday{padding:4px 3px;border-bottom:1px solid var(--line);border-left:1px solid rgb(var(--ns-role-border-subtle) / .2);min-height:34px}
+.cal-hours{display:grid;grid-auto-rows:48px}
+.cal-hours span{font:8px var(--mono);color:rgb(var(--ns-role-text-muted));padding:2px 6px 0 0;text-align:right}
+.cal-column{position:relative;display:grid;grid-auto-rows:48px;border-left:1px solid rgb(var(--ns-role-border-subtle) / .2)}
+.cal-column.is-today{background:rgb(var(--ns-role-accent) / .04)}
+.cal-hour-line{border-top:1px solid rgb(var(--ns-role-border-subtle) / .14)}
+.cal-now{position:absolute;left:0;right:0;height:2px;background:rgb(var(--ns-role-state-danger));z-index:2}
+.cal-block-slot{position:absolute;padding:1px;box-sizing:border-box;z-index:1;min-width:28px}
+.cal-block-slot>.cal-chip{height:100%;align-items:flex-start;flex-direction:column;gap:1px;margin:0}
+.cal-block-slot>.cal-chip b{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.cal-overflow{z-index:2}
+.cal-overflow>.cal-more{height:100%;background:rgb(var(--ns-role-surface-panel) / .92)}
+
+/* Month */
+.cal-month-head{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));font:9px var(--mono);letter-spacing:.08em;color:rgb(var(--ns-role-text-muted));padding:4px 0 6px;text-align:center}
+.cal-month-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-month-cell{min-height:112px;padding:4px;border-top:1px solid var(--line);border-left:1px solid rgb(var(--ns-role-border-subtle) / .15);min-width:0}
+.cal-month-cell.is-outside{background:rgb(var(--ns-role-border-subtle) / .06)}
+.cal-month-cell.is-outside .cal-date-button{font-weight:400}
+.cal-month-cell.is-today{background:rgb(var(--ns-role-accent) / .06)}
+.cal-date-button{display:block;min-width:30px;min-height:30px;margin:0 0 3px auto;border:0;border-radius:50%;background:none;color:rgb(var(--ns-role-text-secondary));font:600 11px var(--display);cursor:pointer}
+.cal-month-cell.is-today .cal-date-button{background:rgb(var(--ns-role-accent));color:rgb(var(--ns-role-surface-panel))}
+
+/* Semester */
+.cal-semester .cal-month-head,.cal-semester-row{display:grid;grid-template-columns:72px repeat(7,minmax(0,1fr))}
+.cal-week-label{font:9px var(--mono);color:rgb(var(--ns-role-text-muted));align-self:center}
+.cal-semester-cell{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:3px;min-height:46px;padding:4px;border:0;border-top:1px solid var(--line);border-left:1px solid rgb(var(--ns-role-border-subtle) / .15);background:none;color:rgb(var(--ns-role-text-secondary));cursor:pointer;text-align:left}
+.cal-semester-cell>span{font:10px var(--mono);width:100%}
+.cal-semester-cell.is-today{background:rgb(var(--ns-role-accent) / .08)}
+.cal-semester-cell.is-heavy{box-shadow:inset 0 0 0 2px rgb(var(--ns-role-state-danger) / .55)}
+.sem-deadlines,.sem-exams,.sem-other{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border-radius:8px;font:600 9px var(--mono);font-style:normal}
+.sem-deadlines{background:rgb(var(--ns-role-state-danger) / .18);color:rgb(var(--ns-role-text-primary))}
+.sem-exams{background:rgb(var(--ns-role-state-warning) / .2);color:rgb(var(--ns-role-text-primary))}
+.sem-other{background:rgb(var(--ns-role-state-info) / .16);color:rgb(var(--ns-role-text-primary))}
+.cal-legend{margin-top:10px}
+
+/* Item details, conflicts */
+.cal-day-list{display:grid;gap:8px;margin-bottom:12px}
+.cal-detail{padding:10px 12px;border:1px solid var(--line);border-left:3px solid rgb(var(--kind));border-radius:8px}
+.cal-detail.is-finished{border-left-style:dashed}
+.cal-detail-head{display:flex;gap:8px}
+.cal-detail-head>i{display:none}
+.cal-detail-head b{display:block;font-size:12px;color:rgb(var(--ns-role-text-primary))}
+.cal-detail-head small{font-size:9px;color:rgb(var(--ns-role-text-muted))}
+.cal-detail-time{font:10px var(--mono);color:rgb(var(--ns-role-text-secondary));margin:6px 0}
+.cal-detail-notes{font-size:11px;line-height:1.6;color:rgb(var(--ns-role-text-secondary));white-space:pre-wrap}
+.cal-conflicts{display:grid;gap:8px;margin:12px 0}
+.cal-conflict{display:flex;gap:8px;padding:9px 10px;border-radius:8px;background:rgb(var(--ns-role-state-warning) / .09);color:rgb(var(--ns-role-state-warning));font-size:10px}
+.cal-conflict>span{display:grid;gap:4px;color:rgb(var(--ns-role-text-secondary))}
+.cal-conflict b{color:rgb(var(--ns-role-text-primary));font-weight:600}
+.cal-conflict.is-pressure{background:rgb(var(--ns-role-state-danger) / .08);color:rgb(var(--ns-role-state-danger))}
+.cal-conflict-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.cal-proposal{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:rgb(var(--ns-role-text-primary))}
+.cal-clear{font-size:10px;color:rgb(var(--ns-role-state-success))}
+.event-editor .cal-weekdays{display:flex;flex-wrap:wrap;gap:4px 12px;border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+.event-editor .cal-weekdays legend{font-size:10px;color:rgb(var(--ns-role-text-secondary));padding:0 4px}
+.cal-skipped{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+/* ---- Resource library -------------------------------------------------------------------------------------------- */
+.library-toolbar{flex-wrap:wrap}
+.library{display:grid}
+.library-course{padding:14px 16px;border-bottom:1px solid var(--line)}
+.library-course-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:8px}
+.library-course-head h3{font:600 15px var(--display);margin:4px 0 0;color:rgb(var(--ns-role-text-primary))}
+.library-course-head h3 small{font:500 11px 'DM Sans',sans-serif;color:rgb(var(--ns-role-text-muted))}
+.library-access{padding:8px 10px;border-radius:7px;background:rgb(var(--ns-role-state-warning) / .08)}
+.library-module{margin:8px 0 4px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.library-module-head{display:flex;align-items:center;gap:8px;padding:9px 12px;background:rgb(var(--ns-role-surface-raised) / .35);font-size:11px;color:rgb(var(--ns-role-text-primary))}
+.library-module-head small{margin-left:auto}
+.library-subheader{padding:8px 12px 2px;font:9px var(--mono);letter-spacing:.08em;color:rgb(var(--ns-role-text-muted));text-transform:uppercase}
+.library-item{padding:8px 12px;border-top:1px solid rgb(var(--ns-role-border-subtle) / .14)}
+.library-item.resource-card{border-radius:0;background:none;border-left:0;border-right:0;border-bottom:0}
+.library-item.is-reference{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.library-item.is-reference span{display:grid;gap:3px}
+.library-item.is-reference b{font-size:11px;font-weight:500;color:rgb(var(--ns-role-text-secondary))}
+.library-item small{font-size:9px;color:rgb(var(--ns-role-text-muted))}
+.library-item-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.library-item-main{display:grid;gap:3px;flex:1;min-width:180px}
+.library-item-main b{font-size:12px;font-weight:500;color:rgb(var(--ns-role-text-primary))}
+.library-toggle{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:6px;background:none;color:rgb(var(--ns-role-text-secondary));cursor:pointer}
+.library-item.is-removed .library-item-main b,.library-item.is-unavailable .library-item-main b{text-decoration:line-through;text-decoration-color:rgb(var(--ns-role-text-muted))}
+.library-item.is-locked .type-badge,.library-item.is-hidden .type-badge{opacity:.6}
+.type-badge{font:8px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 6px;border-radius:5px;background:rgb(var(--ns-role-state-info) / .13);color:rgb(var(--ns-role-text-primary));white-space:nowrap}
+.type-lecture,.type-video{background:rgb(var(--ns-role-chart-4) / .16)}
+.type-reading,.type-document{background:rgb(var(--ns-role-state-info) / .13)}
+.type-slides{background:rgb(var(--ns-role-state-warning) / .15)}
+.type-dataset{background:rgb(var(--ns-role-state-success) / .15)}
+.type-link,.type-reference{background:rgb(var(--ns-role-state-neutral) / .15)}
+.library-detail{display:grid;gap:10px;padding:8px 0 6px 38px}
+.library-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:0}
+.library-facts dt{font:8px var(--mono);letter-spacing:.08em;color:rgb(var(--ns-role-text-muted));text-transform:uppercase}
+.library-facts dd{margin:3px 0 0;font-size:11px;color:rgb(var(--ns-role-text-secondary));display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.library-facts select,.library-relations select{height:30px;border:1px solid var(--line);border-radius:6px;background:rgb(var(--ns-role-surface-panel));color:rgb(var(--ns-role-text-secondary));font-size:10px;padding:0 6px}
+.library-versions,.library-relations{display:grid;gap:5px;font-size:11px;color:rgb(var(--ns-role-text-secondary))}
+.library-versions ul{margin:0;padding-left:16px}
+.library-relation{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.library-relation a{color:rgb(var(--ns-role-text-primary))}
+.library-personal{display:grid;gap:8px}
+.library-personal label{display:grid;gap:4px;font-size:10px;color:rgb(var(--ns-role-text-secondary))}
+.library-personal textarea,.library-personal input{border:1px solid var(--line);border-radius:7px;background:rgb(var(--ns-role-surface-panel));color:rgb(var(--ns-role-text-primary));padding:7px;font:11px 'DM Sans',sans-serif}
+.resource-links{display:flex;flex-wrap:wrap;gap:4px 14px;border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+.resource-links legend{font-size:10px;color:rgb(var(--ns-role-text-secondary));padding:0 4px}
+
+/* ---- Touch and small screens (iPad first) ------------------------------------------------------------------------ */
+@media(pointer:coarse){
+  .cal-views button,.segmented button,.cal-check,.cal-more,.cal-date-button,.library-toggle{min-height:44px}
+  .cal-chip{min-height:30px}
+  .library-toggle{width:44px}
+  .icon-action{min-width:40px;min-height:40px}
+}
+@media(max-width:1100px){.course-detail-grid{grid-template-columns:1fr}.calendar-workspace .calendar-layout{grid-template-columns:1fr}}
+@media(max-width:740px){
+  .cal-month-cell{min-height:76px}
+  .cal-month{overflow-x:auto}
+  .cal-month-head,.cal-month-row{min-width:420px}
+  .cal-month-cell{padding:2px}
+  .cal-semester .cal-month-head,.cal-semester-row{grid-template-columns:48px repeat(7,minmax(0,1fr))}
+  .library-detail{padding-left:0}
+  .linked-counts{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}}
+.library-item .resource-actions{display:flex;gap:6px;margin:0;padding:0;border:0}

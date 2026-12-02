@@ -1,4 +1,5 @@
 import { type PersonalAssignmentStatus, assignmentStateText, dueTime, isFinishedForPlanning, isPastDue, needsAttention, selectAssignmentLifecycle, type AcademicAssignment, type AcademicSnapshot } from "./academic";
+import { courseState } from "./course-lifecycle";
 
 export type WorkspaceResultKind = "WORKSPACE" | "COURSE" | "ASSIGNMENT" | "EVENT" | "RESOURCE" | "DRAFT";
 export interface WorkspaceSearchResult {
@@ -119,9 +120,14 @@ export function buildCourseStudyGuide(snapshot: AcademicSnapshot, courseId: stri
   const cards = (snapshot.studyCards ?? []).filter(item => item.courseId === courseId);
   const assignments = snapshot.assignments.filter(item => item.courseId === courseId && !isFinishedForPlanning(item))
     .slice().sort((a,b) => dueTime(a) - dueTime(b));
+  const sourceSuffix = (card: { sourceRefs?: Array<{ title: string }> }) => card.sourceRefs?.length ? " (source: " + card.sourceRefs.map(ref => ref.title).join(", ") + ")" : "";
   const sections: StudyGuideSection[] = [
     { title: "Concepts to understand", items: [...new Set(cards.map(item => item.prompt))] },
-    { title: "Flashcard recall", items: cards.map(item => item.prompt + " — " + item.answer) },
+    { title: "Flashcard recall", items: cards.filter(item => (item.kind ?? "flashcard") === "flashcard").map(item => item.prompt + " — " + item.answer + sourceSuffix(item)) },
+    { title: "Practice questions", items: cards.filter(item => item.kind === "practice-question").map(item => item.prompt + " — " + item.answer + sourceSuffix(item)) },
+    { title: "Summaries", items: cards.filter(item => item.kind === "summary").map(item => item.prompt + ": " + item.answer + sourceSuffix(item)) },
+    // 5.0.3: every study item keeps where it came from; the guide lists those sources once.
+    { title: "Sources referenced", items: [...new Set(cards.flatMap(item => (item.sourceRefs ?? []).map(ref => (ref.type === "resource" ? "Resource" : ref.type === "assignment" ? "Assignment" : ref.type === "module" ? "Module" : "Course") + ": " + ref.title)))] },
     { title: "Course materials", items: resources.map(item => item.title + (item.description ? " — " + item.description : "")) },
     { title: "Open coursework", items: assignments.map(item => item.title + " — " + assignmentStateText(item).toLowerCase() + (item.dueAt ? " — due " + new Date(item.dueAt).toLocaleString() : " — no due date")) },
   ].filter(section => section.items.length > 0);
@@ -133,26 +139,34 @@ export function buildCourseStudyGuide(snapshot: AcademicSnapshot, courseId: stri
 
 export function searchWorkspaceResults(snapshot: AcademicSnapshot, query: string, limit = 14): WorkspaceSearchResult[] {
   const normalized = query.trim().toLocaleLowerCase();
+  // 5.0.3: search covers archived, hidden and concluded courses too (history stays findable), labelled as such.
+  const courseTag = (courseId: string | undefined) => {
+    const course = snapshot.courses.find(item => item.id === courseId);
+    if (!course) return { code: undefined, note: "", inactive: false };
+    const state = courseState(course);
+    return { code: course.code, note: state.inActivePlanning ? "" : " · " + state.label, inactive: !state.inActivePlanning };
+  };
+  const archivedQuery = (courseId: string | undefined) => courseTag(courseId).inactive ? "&archived=1" : "";
   const rows: WorkspaceSearchResult[] = [
     ...workspaces,
     ...snapshot.courses.map(item => ({
-      id: "course-" + item.id, title: item.name, detail: item.code + " · " + item.instructor,
+      id: "course-" + item.id, title: item.name, detail: item.code + " · " + item.instructor + (item.personalLabel ? " · " + item.personalLabel : "") + courseTag(item.id).note,
       type: "COURSE" as const, to: "/courses/" + item.id,
     })),
     ...snapshot.assignments.map(item => ({
       id: "assignment-" + item.id, title: item.title,
-      detail: (snapshot.courses.find(course => course.id === item.courseId)?.code ?? "COURSE") + " · " + assignmentStateText(item),
+      detail: (courseTag(item.courseId).code ?? "COURSE") + " · " + assignmentStateText(item) + courseTag(item.courseId).note,
       type: "ASSIGNMENT" as const, to: "/assignments/" + item.id,
     })),
     ...(snapshot.events ?? []).map(item => ({
       id: "event-" + item.id, title: item.title,
-      detail: "Calendar · " + new Date(item.startsAt).toLocaleDateString(),
-      type: "EVENT" as const, to: "/calendar",
+      detail: "Calendar · " + new Date(item.startsAt).toLocaleDateString() + (item.recurrence ? " · repeats" : "") + courseTag(item.courseId).note,
+      type: "EVENT" as const, to: "/calendar?view=agenda" + archivedQuery(item.courseId),
     })),
     ...(snapshot.resources ?? []).map(item => ({
       id: "resource-" + item.id, title: item.title,
-      detail: "Resource · " + (snapshot.courses.find(course => course.id === item.courseId)?.code ?? "General"),
-      type: "RESOURCE" as const, to: "/resources",
+      detail: "Resource · " + (courseTag(item.courseId).code ?? "General") + (item.topic ? " · " + item.topic : "") + (item.tags?.length ? " · " + item.tags.join(", ") : "") + courseTag(item.courseId).note,
+      type: "RESOURCE" as const, to: "/resources?course=" + encodeURIComponent(item.courseId) + archivedQuery(item.courseId),
     })),
     ...(snapshot.writingDrafts ?? []).map(item => ({
       id: "draft-" + item.id, title: item.title,

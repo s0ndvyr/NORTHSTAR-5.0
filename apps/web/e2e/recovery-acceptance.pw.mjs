@@ -99,6 +99,10 @@ test("Test B (J58) remove all Canvas data: provider records are removed, the per
   await page.getByRole("button", { name: "Connect Simulated provider" }).click();
   await expect(page.locator(".sync-indicator")).toContainText("Synced", { timeout: 30_000 });
   await page.goto("/assignments");
+  // 5.0.3 (WC-04): the default queue is active planning; CHEM 101 is concluded in Canvas, so its one assignment is listed
+  // only with the archived/concluded filter. All 12 Canvas assignments are still present.
+  await expect(page.locator(".assignment-row .origin-label", { hasText: "CANVAS" })).toHaveCount(11);
+  await page.getByLabel(/Include archived and concluded courses/).check();
   await expect(page.locator(".assignment-row .origin-label", { hasText: "CANVAS" })).toHaveCount(12);
   const href = await page.getByRole("link", { name: "Map Exercise" }).getAttribute("href");
   // 3. Create a personal plan on a Canvas assignment.

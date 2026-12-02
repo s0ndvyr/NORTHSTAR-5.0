@@ -198,7 +198,7 @@ test("J65 planning groups and the calendar keep finished work visible but apart"
   await expect(page.getByRole("region", { name: "Needs attention" })).toBeVisible();
   await page.getByRole("button", { name: "List" }).click();
   await expect(page.locator(".assignment-group")).toHaveCount(0);
-  await page.goto("/calendar");
+  await page.goto("/calendar?view=agenda");
   await expect(page.locator(".calendar-item-finished").first()).toBeVisible();
   await expect(page.locator(".calendar-item-finished").first()).toContainText("(demo data) ✓");
 });

@@ -58,6 +58,8 @@ test("creates an assignment and updates its local workflow status", async ({ pag
 
 test("creates and edits the connected calendar agenda", async ({ page }) => {
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Calendar/ }).click();
+  // 5.0.3: the calendar opens on Week; the agenda list is one of its five views.
+  await page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name: "Agenda" }).click();
   await page.getByRole("button", { name: "Add event" }).click();
   const title = "Browser qualification study block";
   await page.getByLabel("Event title").fill(title);
