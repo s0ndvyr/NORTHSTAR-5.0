@@ -26,7 +26,7 @@ Status values: **Done** (implemented and verified by the cited tests in the qual
 | CAL-05 | Time-zone-safe; all-day; daylight saving; cross-midnight | Done | `timezone.ts`; all-day date keys | 5 calendar-model tests; J73; NC-6 |
 | CAL-06 | Recurrence with exceptions; edit one vs series | Done | `eventOccurrences`; occurrence commands; editor | recurrence tests; J72; NC-5 |
 | CAL-07 | Conflict detection; suggestions applied only by the user | Done | `detectConflicts`, `deadlinePressure`, `suggestSlot`; Move it / Keep as is | calendar-model; J74 |
-| CAL-08 | iPad-first interactions | Done — owner check | swipe (touch/pen), sheets, 44 px coarse-pointer targets, URL state | accessibility sweep (iPad viewports); **iPad checklist** |
+| CAL-08 | iPad-first interactions | Done — owner-accepted | swipe (touch/pen), sheets, 44 px coarse-pointer targets, URL state | accessibility sweep (iPad viewports); **iPad checklist** |
 | CAL-09 | No external calendar feeds | Done | none implemented; provider events only via the 5.0.1 read-only path | architecture/scope guard; code review (no feed code) |
 
 ## Resources
@@ -63,11 +63,11 @@ Status values: **Done** (implemented and verified by the cited tests in the qual
 | DATA-02 | No persisted migration without documentation and authorization | Done (none performed) | inventory §13; compatibility evidence |
 | DES-01 | Midnight theme, tokens only | Done | architecture check (no colour literal outside tokens.css) |
 | DES-02 | Motion with reduced-motion support | Done | reduced-motion journey |
-| DES-03 | Touch and Apple Pencil | Done — owner check | pointer events for touch/pen; iPad checklist |
-| DES-04 | Accessibility | Done — owner check | accessibility sweep (both themes, four viewports, every calendar view); VoiceOver on the checklist |
+| DES-03 | Touch and Apple Pencil | Done — owner-accepted | pointer events for touch/pen; iPad checklist |
+| DES-04 | Accessibility | Done — owner-accepted | accessibility sweep (both themes, four viewports, every calendar view); VoiceOver on the checklist |
 | TST-01 | Full test coverage with negative controls | Done | TEST-EVIDENCE-MAP-5.0.3.md |
 | TST-02 | `qualify.sh`: default and CSP builds (and gate-closed), re-run after the version correction | Done (all steps passed on `3172c0f`, version 5.0.3) | evidence/qualification-3172c0f.log (earlier: 83f8a80, passed, before the version correction) |
-| TST-03 | iPad manual checklist for the owner; no claim of physical verification | Done (checklist) / **Not performed** (device) | IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.3.md |
+| TST-03 | iPad manual checklist for the owner; no claim of physical verification | Done (checklist) / **Done — owner-reported** (device, 2026-12-03; performed by the owner, not by Claude) | IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.3.md; closure report §0 |
 | DOC-01 | `docs/5.0.3/` document set and evidence | Done | README.md |
 
 ## Owner completion assignment (2026-12-02): decisions and application version
@@ -85,3 +85,12 @@ Status values: **Done** (implemented and verified by the cited tests in the qual
 | VER-08 | Root `VERSION` investigated, not changed casually | Done | baseline marker (5.0.0, Phase 0); left unchanged; distinction documented | policy §2 |
 | VER-09 | Full re-qualification after the version correction; clean tree | Done (all steps passed on `3172c0f`, version 5.0.3) | `qualify.sh` on the corrected commit | evidence/qualification-3172c0f.log |
 
+## Formal closure (2026-12-03 UTC)
+
+| ID | Requirement | Status | Evidence |
+|---|---|---|---|
+| CLS-01 | Owner acceptance (physical iPad checklist and confirmation of the 5.0.3 experience) | Done — **owner-reported** | Owner's closure assignment; closure report §0 item 4 |
+| CLS-02 | Formal closure decision | Done — **D-503-04 approved** | OWNER-DECISION-REGISTER-5.0.3.md |
+| CLS-03 | Closure recorded without application, version, configuration or deployment change | Done | Closure commit is documentation-only; application version stays 5.0.3 (ledger fingerprint unchanged) |
+
+"Done — owner-accepted" marks requirements whose device-level check was performed by the owner, not by Claude.

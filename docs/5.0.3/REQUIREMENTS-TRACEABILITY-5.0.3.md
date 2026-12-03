@@ -25,4 +25,4 @@ Traces each 5.0.3 requirement (REQUIREMENTS-COMPLETION-REGISTER-5.0.3.md) to its
 | TST-01..03 | 5.0.2 qualification practice | `qualify.sh` (unchanged) | evidence/ |
 | DEC-01 | Owner completion assignment (2026-12-02): D-503-01 C, D-503-02 A, D-503-03 Week | documents; `CalendarWorkspace.tsx` default; `course-lifecycle.ts` | J58, J77, calendar journey |
 | VER-01..09 | Owner completion assignment (2026-12-02): version correction and permanent versioning policy; 5.0.0 preview-identity directive (2026-11-28) | `apps/web/package.json`, `vite.config.ts`, `build-info.ts`, `academic-repository.ts` (backup `appVersion`), `scripts/app-version.mjs`, `release/app-versions.json`, `qualify.sh`, CI workflow, docs/VERSIONING-POLICY.md | `app-version.test.mjs`; preview identity; J61; J64; NC-12..NC-15 |
-
+| CLS-01..03 | Owner closure assignment (2026-12-03): owner acceptance and formal closure (D-503-04) | documentation only | closure report §0; OWNER-DECISION-REGISTER-5.0.3.md |

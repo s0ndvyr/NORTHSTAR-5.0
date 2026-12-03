@@ -1,6 +1,6 @@
 # Phase 5.0.3 — Physical iPad Verification Checklist (owner)
 
-**Status: NOT YET PERFORMED.** The owner has looked at the Codespaces preview on an iPad in Safari, but the formal 17-item checklist below has not been completed, so physical verification is **not** claimed anywhere. Use a **disposable demo workspace**, never your real academic data.
+**Status: COMPLETED BY THE OWNER (owner-reported, 2026-12-03 UTC).** The owner reports that they completed this checklist on their iPad and that Phase 5.0.3 works to their standards. This is the owner's own verification; Claude did not perform it and no automated workflow did. The per-item results and the build identity line seen (Part A step 4) were not supplied, so they are not recorded. The text below is the checklist as handed over on 2026-12-02 (unchanged).
 
 ## Part A — Get the right build in front of you and confirm its version
 
