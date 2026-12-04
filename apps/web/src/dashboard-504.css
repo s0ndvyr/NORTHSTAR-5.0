@@ -1,0 +1,8 @@
+/* Phase 5.0.4: page transition (CSS, replaces framer-motion) and Dashboard Studio. Colours only from src/tokens.css. */
+
+/* ---- Page enter transition: values from src/domain/route-transition.ts (set as custom properties on <main>) ------- */
+.route-enter{animation:route-enter var(--route-duration,.18s) cubic-bezier(.2,.8,.25,1) both}
+.route-enter-reduced{animation-name:route-fade}
+@keyframes route-enter{from{opacity:0;transform:translateY(var(--route-from-y,7px))}to{opacity:1;transform:none}}
+@keyframes route-fade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.route-enter{animation-name:route-fade}}

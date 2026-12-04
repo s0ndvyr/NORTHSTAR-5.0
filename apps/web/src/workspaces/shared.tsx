@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { AcademicSnapshot, RecordSource } from "../domain/academic";
 
@@ -43,6 +43,20 @@ export function Sheet({ title, eyebrow, onClose, children, label }: { title: str
       {children}
     </section>
   </div>;
+}
+
+/** The user's reduced-motion preference, kept current when it changes (replaces framer-motion's useReducedMotion, 5.0.4). */
+export function usePrefersReducedMotion(): boolean {
+  const query = "(prefers-reduced-motion: reduce)";
+  const [reduce, setReduce] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const onChange = () => setReduce(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return reduce;
 }
 
 /** Horizontal swipe (touch or Apple Pencil) on a region: left = next, right = previous. Mouse drags are ignored. */

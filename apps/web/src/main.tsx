@@ -7,6 +7,7 @@ import "./tokens.css";
 import "./styles.css";
 import "./workspaces.css";
 import "./workspaces-503.css";
+import "./dashboard-504.css";
 
 // Preview identity in the browser tab (Safari tab bar on iPad): never mistaken for production.
 document.title = `NORTHSTAR ${BUILD_INFO.version} · Preview ${shortCommit(BUILD_INFO)}`;

@@ -6,7 +6,9 @@ import { buildAssistantContext } from "./academic-intelligence";
 
 // Phase 5.0.3 cross-workspace consistency (CROSS-WORKSPACE-INTEGRATION-RECORD.md): active planning excludes archived,
 // hidden and concluded courses; search keeps them findable and labelled; study guides list their sources.
-const NOW = new Date("2026-12-02T15:00:00Z");
+// The demo workspace is dated relative to the real clock (demo-data.ts), so "now" must be the real clock too. (5.0.4
+// finding: this test pinned 2026-12-02 and so passed only on that date; the assertions are unchanged.)
+const NOW = new Date();
 
 describe("active planning versus history", () => {
   it("notifications and the assistant context leave out an archived course; the full view still has every record", () => {
