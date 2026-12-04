@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-import { findSmallTargets, measureContrast } from "./contrast-shared.mjs";
+import { findSmallTargets, measureContrast, sampleGradientContrast } from "./contrast-shared.mjs";
 
 // The application version comes from package.json (one source; docs/VERSIONING-POLICY.md).
 const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -336,8 +336,25 @@ for (const viewport of [{ label: "iPad 11 portrait", width: 820, height: 1180, c
       if (unnamed.length) problems.push(`${step}: unnamed controls ${unnamed.join(" | ")}`);
       const duplicates = await page.evaluate(() => { const ids = {}; for (const element of document.querySelectorAll("[id]")) ids[element.id] = (ids[element.id] || 0) + 1; return Object.keys(ids).filter(id => ids[id] > 1); });
       if (duplicates.length) problems.push(`${step}: duplicate ids ${duplicates}`);
-      const { failing } = await page.evaluate(measureContrast);
+      const { failing, uncertain } = await page.evaluate(measureContrast);
       for (const item of failing) problems.push(`${step}: contrast ${item.ratio}:1 < ${item.need}:1 for "${item.text}"`);
+      // 5.0.4.1: text over a gradient (the Midnight cards) is sampled pixel by pixel, as in the full accessibility sweep;
+      // J86 had checked only solid backgrounds, which is how the 5.0.4 chip contrast reached qualification.
+      for (const item of uncertain) {
+        // Pixel sampling screenshots the element's box on screen. Text that an open dialog covers (the Customize panel
+        // behind the settings sheet) is not visible, and its screenshot would show the dialog, so it is not sampled;
+        // each such skip is recorded in the test output.
+        const coveredBy = await page.locator(`[data-contrast-sample="${item.id}"]`).evaluate(el => {
+          el.scrollIntoView({ block: "center" });
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          const dialog = top && !el.contains(top) ? top.closest("[role=dialog]") : null;
+          return dialog && !dialog.contains(el) ? dialog.getAttribute("aria-label") || "dialog" : null;
+        });
+        if (coveredBy) { test.info().annotations.push({ type: "not sampled (covered by an open dialog)", description: `${step}: "${item.text}" under ${coveredBy}` }); continue; }
+        const sampled = await sampleGradientContrast(page, item);
+        if (!sampled.pass) problems.push(`${step}: contrast over gradient ${sampled.worst}:1 < ${item.need}:1 for "${item.text}"`);
+      }
     }
     expect(problems).toEqual([]);
   });
