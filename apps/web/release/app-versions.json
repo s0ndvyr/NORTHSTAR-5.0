@@ -29,6 +29,13 @@
       "recorded": "2026-12-04",
       "note": "Phase 5.0.4 initial build (Dashboard Studio & Personalization)",
       "frozenOn": "2026-12-04"
+    },
+    {
+      "version": "5.0.4.1",
+      "fingerprint": "sha256:b2176b42ea196c8152a17b6e10d76de65dcf4bba0124c5c155edaf6741c95c27",
+      "frozen": false,
+      "recorded": "2026-12-04",
+      "note": ""
     }
   ]
 }

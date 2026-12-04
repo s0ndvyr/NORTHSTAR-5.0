@@ -1,5 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
 import { findSmallTargets, measureContrast } from "./contrast-shared.mjs";
+
+// The application version comes from package.json (one source; docs/VERSIONING-POLICY.md).
+const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 // Phase 5.0.4 Dashboard Studio journeys J78–J86. Local demo workspace only (no provider). They exercise the real build:
 // layout editing by pointer, keyboard and buttons, the widget library, saved layouts, modes, persistence and recovery,
@@ -30,9 +35,9 @@ async function removeWidget(page, title) {
   await expect(card(page, title)).toHaveCount(0);
 }
 
-test("J78 the dashboard shows live workspace data with its source, three modes, and the 5.0.4 preview identity", async ({ page }) => {
+test("J78 the dashboard shows live workspace data with its source, three modes, and the preview identity", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
-  await expect(page.locator(".brand small")).toHaveText("5.0.4 • Preview");
+  await expect(page.locator(".brand small")).toHaveText(APP_VERSION + " • Preview");
   const modes = page.getByRole("group", { name: "Dashboard mode" });
   await expect(modes.getByRole("button")).toHaveText(["Normal", "Study", "Exam Prep"]);
   await expect(modes.getByRole("button", { name: "Normal" })).toHaveAttribute("aria-pressed", "true");
