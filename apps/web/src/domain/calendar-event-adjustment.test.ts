@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { connectedEnvironment } from "../../server/test-support";
 import { runProviderSync } from "./provider-sync";
 import { applyOverlayOperation, commitScope, validateOverlayPatch, type ProviderState } from "./provider-store";
+import { applyProviderPersonalRestore, createProviderPersonalExport, previewProviderPersonalRestore, verifyProviderIntegrity } from "./provider-lifecycle";
 import { projectWorkspace } from "./academic-projection";
 import { initialSnapshot } from "./academic-repository";
 import { buildCalendarItems } from "./calendar-model";
@@ -78,5 +79,28 @@ describe("Canvas calendar events: personal adjustment (overlay)", () => {
     expect(validateOverlayPatch("calendar-event", { eventStartsAt: "not a time" }).ok).toBe(false);
     expect(validateOverlayPatch("calendar-event", { reminderMinutes: -5 }).ok).toBe(false);
     expect(validateOverlayPatch("calendar-event", { eventTitle: "   " }).ok).toBe(false);
+  });
+
+  it("adjustments are in the personal export, restore through the overlay service, and pass the integrity check", async () => {
+    const { state } = await synced();
+    const record = canvasEvent(state);
+    const adjusted = adjust(state, record.id, { eventTitle: "Mine", eventLocation: "Library 3F", reminderMinutes: 30 });
+    const cleared = adjust(adjusted, Object.values(adjusted.records).filter(item => item.entityType === "calendar-event" && item.lifecycle === "active")[1].id, { eventTitle: null });
+    expect(verifyProviderIntegrity(cleared)).toMatchObject({ ok: true, problems: [] });
+    const raw = JSON.stringify(createProviderPersonalExport(cleared, T1));
+    const exported = JSON.parse(raw).overlays.filter((item: { entityType: string }) => item.entityType === "calendar-event");
+    expect(exported).toHaveLength(2);
+    // Restored into a store without the adjustment (e.g. after "remove all Canvas data" and a fresh sync).
+    const preview = previewProviderPersonalRestore(state, raw);
+    if (!preview.ok) throw new Error(preview.reason);
+    expect(preview.matched).toBe(2);
+    const restored = applyProviderPersonalRestore(state, preview.data, T1);
+    expect(view(restored).events!.find(item => item.id === record.id)).toMatchObject({ title: "Mine", location: "Library 3F", reminderMinutes: 30 });
+    expect(restored.records).toEqual(state.records);
+    // An entry that tries to write an official Canvas field is skipped by the restore (validated again on apply).
+    const tampered = { ...preview.data, overlays: preview.data.overlays.map(item => item.entityType === "calendar-event" ? { ...item, fields: { title: "Renamed" } as never } : item) };
+    const refused = applyProviderPersonalRestore(state, tampered, T1);
+    expect(refused.overlays[record.id]).toBeUndefined();
+    expect(view(refused).events!.find(item => item.id === record.id)!.title).toBe((record.fields as { title: string }).title);
   });
 });

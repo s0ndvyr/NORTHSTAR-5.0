@@ -1,0 +1,38 @@
+# Phase 5.0.4 negative controls (development evidence, 2026-12-04 UTC). Each entry names a deliberate defect injected into
+# the working copy, the domain tests (Vitest, src/domain) that failed against it, and confirms the original file text was
+# written back byte for byte (the tree was clean before and after the run).
+
+NC-504-1 a duplicated layout keeps the original's widget instance ids (shallow duplicate) => exit 1 failing: 1 (restored: yes)
+    × duplicates deeply (new ids) and the original stays unchanged when the copy is edited
+NC-504-2 an unknown (future) widget is dropped instead of kept as unavailable => exit 1 failing: 1 (restored: yes)
+    × keeps an unknown widget (and its settings) as unavailable instead of dropping it
+NC-504-3 importing a layout file replaces the existing layouts => exit 1 failing: 1 (restored: yes)
+    × exports layouts only (no academic records) and imports them as new layouts
+NC-504-4 widget settings keep unknown keys from untrusted input => exit 1 failing: 1 (restored: yes)
+    × keeps only known, valid settings (untrusted input)
+NC-504-5 a widget can be resized to a size its definition does not support => exit 1 failing: 1 (restored: yes)
+    × moves, resizes (only to supported sizes) and removes by instance id
+NC-504-6 a save overwrites a newer revision written by another tab => exit 1 failing: 1 (restored: yes)
+    × refuses to overwrite a newer revision saved by another tab and returns it instead
+NC-504-7 a Canvas refresh erases personal overlays (including event adjustments) => exit 1 failing: 6 (restored: yes)
+    × a provider refresh never touches a personal overlay, and an overlay edit never touches official fields
+    × a refresh never erases the adjustment; a later Canvas change to an adjusted field is flagged, not applied over it
+    × an edit saved while unverified is pending until a validated read, then reconciled
+    × an official due date moving before a personal target becomes a review notice; both dates are kept
+    × an overlay whose record disappears is kept as orphaned personal data until the user decides
+    × remove all Canvas data (test B): every provider-sourced item goes, personal plans stay and re-attach on reconnect
+NC-504-8 a later Canvas change to an adjusted field is not flagged => exit 1 failing: 1 (restored: yes)
+    × a refresh never erases the adjustment; a later Canvas change to an adjusted field is flagged, not applied over it
+NC-504-9 the calendar-event overlay accepts Canvas's official title field => exit 1 failing: 2 (restored: yes)
+    × clearing the adjustment returns to Canvas's values; official fields can never be written
+    × every field the overlay validator accepts is a NORTHSTAR-owned matrix row (and no other field is accepted)
+NC-504-10 the adjusted title is ignored (Canvas's title shown over your adjustment) => exit 1 failing: 2 (restored: yes)
+    × a refresh never erases the adjustment; a later Canvas change to an adjusted field is flagged, not applied over it
+    × shows your values, keeps Canvas's official values beside them, and changes no provider record
+
+# Browser-level controls (2026-12-04 UTC): the defect is built into the production bundle and the named Playwright journey runs
+# against it; the original text is written back and the bundle rebuilt afterwards.
+NC-504-11 Canvas events can be deleted from the calendar (UI) => build exit 0, e2e/event-editing.pw.mjs -g J88 exit 1, failing: 1 (restored: yes)
+    × 1) [simulated-provider] › e2e/event-editing.pw.mjs:80:1 › J88 a Canvas event gets a personal adjustment: Canvas is unchanged, its values stay visible, a refresh keeps it, and it can be cleared
+NC-504-12 widget contents stay interactive while customizing (no inert) => build exit 0, e2e/dashboard.pw.mjs -g J81 exit 1, failing: 1 (restored: yes)
+    × 1) [workspace] › e2e/dashboard.pw.mjs:162:1 › J81 remove with confirmation, undo and redo; widget contents cannot be activated while customizing
