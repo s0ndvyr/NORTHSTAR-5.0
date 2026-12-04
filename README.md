@@ -6,9 +6,9 @@ NORTHSTAR 5.0 is a personal, iPad-first academic organizer and intelligence laye
 
 ## Current NORTHSTAR 5.0 application
 
-> **Versioning (mandatory for every phase and update):** [docs/VERSIONING-POLICY.md](docs/VERSIONING-POLICY.md). The application version lives only in `apps/web/package.json` (currently **5.0.3**); a phase's first build is the phase number (5.0.3), each later application update the next patch (5.0.3.1, 5.0.3.2, …). Check with `npm run version:status` in `apps/web`. The root `VERSION` file is the historical 5.0.0 baseline marker, not the application version.
+> **Versioning (mandatory for every phase and update):** [docs/VERSIONING-POLICY.md](docs/VERSIONING-POLICY.md). The application version lives only in `apps/web/package.json` (currently **5.0.4.1**); a phase's first build is the phase number (5.0.3), each later application update the next patch (5.0.3.1, 5.0.3.2, …). Check with `npm run version:status` in `apps/web`. The root `VERSION` file is the historical 5.0.0 baseline marker, not the application version.
 
-> **Phase status:** Phase 5.0.3 (Courses, Calendar & Resources, application version 5.0.3) is **formally closed** (2026-12-03; qualified build `3172c0f`; owner-reported physical iPad acceptance; no hosted deployment) — see [docs/5.0.3/PHASE-5.0.3-CLOSURE-REPORT.md](docs/5.0.3/PHASE-5.0.3-CLOSURE-REPORT.md). Phase 5.0.4 has not started.
+> **Phase status:** Phase 5.0.4 (Dashboard Studio & Personalization, application version 5.0.4.1) is **implemented and qualified, awaiting owner review — not closed** (qualified build `a15a922`; 5.0.4 itself failed qualification and was fixed in 5.0.4.1; physical iPad and real Canvas verification not yet done; no hosted preview, nothing pushed or deployed) — see [docs/5.0.4/PHASE-5.0.4-CLOSURE-REPORT.md](docs/5.0.4/PHASE-5.0.4-CLOSURE-REPORT.md). Phase 5.0.3 (Courses, Calendar & Resources) is **formally closed** (2026-12-03; qualified build `3172c0f`) — see [docs/5.0.3/PHASE-5.0.3-CLOSURE-REPORT.md](docs/5.0.3/PHASE-5.0.3-CLOSURE-REPORT.md).
 
 - Application source: `apps/web/` (React 19, TypeScript, Vite 6, iPad-first PWA).
 - Development branch: `northstar-5.0.0-development`.
