@@ -38,6 +38,15 @@ export interface CalendarItem {
   point: boolean;
   source: RecordSource;
   readOnly: boolean;
+  /**
+   * 5.0.4 universal event editing — every item has an editing pathway:
+   * "direct" (a NORTHSTAR or demo event: edited in place), "adjust" (a Canvas event: a personal adjustment, Canvas
+   * unchanged), "assignment" (a deadline or target: the assignment's own editor and your target date).
+   */
+  editPath: "direct" | "adjust" | "assignment";
+  /** A Canvas event shown with your adjustment (and whether Canvas changed an adjusted field since). */
+  adjusted: boolean;
+  adjustmentOutdated: boolean;
   /** Lower is more important (stacking order). */
   priority: number;
   stateText: string;
@@ -148,7 +157,7 @@ export function buildCalendarItems(view: AcademicSnapshot, options: CalendarOpti
     if (!courseAllowed(assignment.courseId)) continue;
     const finished = isFinishedForPlanning(assignment);
     const attention = needsAttention(assignment, now);
-    const base = { sourceId: assignment.id, series: false, overridden: false, courseId: assignment.courseId, assignmentId: assignment.id, allDay: false, point: true, source: assignment.source, readOnly: true, notes: assignment.personalNotes, invalidRange: false };
+    const base = { sourceId: assignment.id, series: false, overridden: false, courseId: assignment.courseId, assignmentId: assignment.id, allDay: false, point: true, source: assignment.source, readOnly: true, editPath: "assignment" as const, adjusted: false, adjustmentOutdated: false, notes: assignment.personalNotes, invalidRange: false };
     if (assignment.dueAt !== null) {
       const at = Date.parse(assignment.dueAt);
       items.push({ ...base, key: "deadline:" + assignment.id, kind: "deadline", title: assignment.title, start: at, end: at, priority: itemPriority("deadline", attention, finished), stateText: assignmentStateText(assignment), finished, attention });
@@ -170,7 +179,8 @@ export function buildCalendarItems(view: AcademicSnapshot, options: CalendarOpti
         key: event.id + (event.recurrence ? "@" + occurrence.key : ""), sourceId: event.id, ...(event.recurrence ? { occurrenceKey: occurrence.key } : {}),
         series: Boolean(event.recurrence), overridden: occurrence.overridden, kind, title: occurrence.title, courseId: event.courseId, assignmentId: event.assignmentId,
         start: occurrence.start, end: invalidRange ? occurrence.start : occurrence.end, allDay: Boolean(event.allDay), startDate: occurrence.startDate, endDate: occurrence.endDate,
-        point: invalidRange, source: event.source, readOnly: event.source !== "northstar", priority: itemPriority(kind, false, false),
+        point: invalidRange, source: event.source, readOnly: event.source === "canvas", editPath: event.source === "canvas" ? "adjust" : "direct",
+        adjusted: Boolean(event.adjustment), adjustmentOutdated: event.adjustment?.canvasChangedSince === true, priority: itemPriority(kind, false, false),
         stateText: KIND_LABELS[kind], finished: false, attention: false, notes: occurrence.notes, invalidRange,
       });
     }

@@ -63,7 +63,7 @@ export function previewProviderPersonalRestore(state: ProviderState, raw: string
   if (!Array.isArray(data.overlays) || data.checksum !== digest(JSON.stringify(data.overlays))) return { ok: false, reason: "The export is incomplete or was modified (checksum mismatch)." };
   let matched = 0; let unmatched = 0; let changes = 0;
   for (const overlay of data.overlays) {
-    if (!overlay || !["assignment", "course", "page", "file", "module-item"].includes(overlay.entityType) || typeof overlay.externalKey !== "string") return { ok: false, reason: "The export contains an invalid entry." };
+    if (!overlay || !["assignment", "course", "page", "file", "module-item", "calendar-event"].includes(overlay.entityType) || typeof overlay.externalKey !== "string") return { ok: false, reason: "The export contains an invalid entry." };
     const valid = validateOverlayPatch(overlay.entityType, overlay.fields as Record<string, unknown>);
     if (!valid.ok) return { ok: false, reason: "The export contains an invalid entry: " + valid.reason + "." };
     const id = state.externalIndex[overlay.externalKey];

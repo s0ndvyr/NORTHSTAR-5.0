@@ -109,6 +109,12 @@ const OVERLAY_ROWS: Array<[string, string]> = [
   ["confirmedAssignmentIds", "Assignments you linked to a resource (personal relationship)"],
   ["rejectedAssignmentIds", "Suggested relationships you rejected (suggestions only; official links are not rejectable)"],
   ["bookmarked", "Personal bookmark on a library resource"],
+  // 5.0.4 universal event editing: a personal adjustment of an official calendar event; Canvas is never written.
+  ["eventTitle", "Your title for a Canvas calendar event (Canvas's title is kept and shown as the official value)"],
+  ["eventStartsAt", "Your start time for a Canvas calendar event (adjustment; the official time is kept)"],
+  ["eventEndsAt", "Your end time for a Canvas calendar event (adjustment; the official time is kept)"],
+  ["eventLocation", "Your location for a Canvas calendar event (adjustment)"],
+  ["reminderMinutes", "Your reminder for a Canvas calendar event (minutes before it starts)"],
 ];
 
 const DERIVED_ROWS: Array<[string, string]> = [
@@ -124,6 +130,8 @@ const DERIVED_ROWS: Array<[string, string]> = [
   ["library.resourceType", "rule library-type-1 (5.0.3): from the file type or Canvas item type (source), else inferred and labelled; yours when set"],
   ["library.relationship", "rule library-relation-1 (5.0.3): instructions link (definite), same module (suggested), or yours"],
   ["library.version", "rule library-version-1 (5.0.3): Canvas-reported changes from the sync history; earlier file contents are not stored"],
+  ["calendar.adjustment", "rule event-adjust-1 (5.0.4): a Canvas event is shown with your adjustment; the official values are kept beside it and a later Canvas change to an adjusted field is flagged, never applied over the adjustment"],
+  ["dashboard.widget", "rule dashboard-1 (5.0.4): widgets read the live projection through the existing rules; layouts store presentation settings only"],
 ];
 
 function buildMatrix(): FieldAuthorityRow[] {

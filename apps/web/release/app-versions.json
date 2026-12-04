@@ -24,7 +24,7 @@
     },
     {
       "version": "5.0.4",
-      "fingerprint": "sha256:e0b47bd7a60f67049b8877133f91300cd0260f8a000da1ee2b1f8a8bb2caaa43",
+      "fingerprint": "sha256:dda878c114a68c89e054c876d4d4e7ad8536ceae83d96c0057ceed3d39538db2",
       "frozen": false,
       "recorded": "2026-12-04",
       "note": "Phase 5.0.4 initial build (Dashboard Studio & Personalization)"

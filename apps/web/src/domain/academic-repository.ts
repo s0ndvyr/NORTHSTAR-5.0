@@ -1327,10 +1327,16 @@ export function createAcademicEvent(snapshot: AcademicSnapshot, input: AcademicE
   return { ...snapshot, revision: snapshot.revision + 1, events: [...(snapshot.events ?? []), event] };
 }
 
+/**
+ * 5.0.4 universal event editing: local events (yours and the demo's, both stored only in this workspace) are edited
+ * directly. Canvas events are never edited here; they take a personal adjustment (provider overlay) instead.
+ */
+const isLocalEditable = (source: AcademicEvent["source"]) => source === "northstar" || source === "demo";
+
 export function updateAcademicEvent(snapshot: AcademicSnapshot, id: string, patch: Partial<AcademicEventInput>): AcademicSnapshot {
   const events = snapshot.events ?? [];
   const current = events.find(event => event.id === id);
-  if (!current || current.source !== "northstar") return snapshot;
+  if (!current || !isLocalEditable(current.source)) return snapshot;
   const merged = { ...current, ...patch, title: (patch.title ?? current.title).trim(), notes: (patch.notes ?? current.notes).trim(), updatedAt: new Date().toISOString() };
   // Ending a series also ends its per-occurrence exceptions and changes; leaving all-day clears its dates.
   if ("recurrence" in patch && patch.recurrence === undefined) { merged.exceptions = undefined; merged.overrides = undefined; }
@@ -1350,21 +1356,21 @@ export function updateAcademicEvent(snapshot: AcademicSnapshot, id: string, patc
  */
 export function editEventOccurrence(snapshot: AcademicSnapshot, id: string, occurrenceKey: string, change: { startsAt: string; endsAt: string; title?: string; notes?: string }): AcademicSnapshot {
   const current = (snapshot.events ?? []).find(event => event.id === id);
-  if (!current || current.source !== "northstar" || !current.recurrence || current.exceptions?.includes(occurrenceKey)) return snapshot;
+  if (!current || !isLocalEditable(current.source) || !current.recurrence || current.exceptions?.includes(occurrenceKey)) return snapshot;
   const override = compact({ startsAt: change.startsAt, endsAt: change.endsAt, title: change.title?.trim() || undefined, notes: change.notes?.trim() });
   return updateAcademicEvent(snapshot, id, { overrides: { ...(current.overrides ?? {}), [occurrenceKey]: override } });
 }
 
 export function skipEventOccurrence(snapshot: AcademicSnapshot, id: string, occurrenceKey: string): AcademicSnapshot {
   const current = (snapshot.events ?? []).find(event => event.id === id);
-  if (!current || current.source !== "northstar" || !current.recurrence || current.exceptions?.includes(occurrenceKey)) return snapshot;
+  if (!current || !isLocalEditable(current.source) || !current.recurrence || current.exceptions?.includes(occurrenceKey)) return snapshot;
   const { [occurrenceKey]: _dropped, ...overrides } = current.overrides ?? {};
   return updateAcademicEvent(snapshot, id, { exceptions: [...(current.exceptions ?? []), occurrenceKey].sort(), overrides: Object.keys(overrides).length ? overrides : undefined });
 }
 
 export function restoreEventOccurrence(snapshot: AcademicSnapshot, id: string, occurrenceKey: string): AcademicSnapshot {
   const current = (snapshot.events ?? []).find(event => event.id === id);
-  if (!current || current.source !== "northstar" || !current.exceptions?.includes(occurrenceKey)) return snapshot;
+  if (!current || !isLocalEditable(current.source) || !current.exceptions?.includes(occurrenceKey)) return snapshot;
   const exceptions = current.exceptions.filter(key => key !== occurrenceKey);
   return updateAcademicEvent(snapshot, id, { exceptions: exceptions.length ? exceptions : undefined });
 }
@@ -1392,7 +1398,7 @@ export function createGradeItem(snapshot: AcademicSnapshot, input: GradeItemInpu
 export function updateGradeItem(snapshot: AcademicSnapshot, id: string, input: GradeItemInput): AcademicSnapshot {
   const items = snapshot.gradeItems ?? [];
   const current = items.find(item => item.id === id);
-  if (!current || current.source !== "northstar") return snapshot;
+  if (!current || !isLocalEditable(current.source)) return snapshot;
   if (!hasCourse(snapshot, input.courseId) || !input.title.trim()
     || !Number.isFinite(input.pointsPossible) || input.pointsPossible <= 0
     || (input.assignmentId && assignmentCourseMismatch(snapshot, input.assignmentId, input.courseId))
