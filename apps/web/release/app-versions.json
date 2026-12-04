@@ -25,9 +25,10 @@
     {
       "version": "5.0.4",
       "fingerprint": "sha256:a69a19e897484ec03b1f331ea3c54b8887feb69f3b78d350ec97aad89a7f9bc6",
-      "frozen": false,
+      "frozen": true,
       "recorded": "2026-12-04",
-      "note": "Phase 5.0.4 initial build (Dashboard Studio & Personalization)"
+      "note": "Phase 5.0.4 initial build (Dashboard Studio & Personalization)",
+      "frozenOn": "2026-12-04"
     }
   ]
 }
