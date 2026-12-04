@@ -32,7 +32,7 @@ export type ResourceInput = Pick<AcademicResource, "courseId" | "title" | "kind"
 export type StudyCardInput = Pick<StudyCard, "courseId" | "prompt" | "answer"> & Partial<Pick<StudyCard, "kind" | "sourceRefs">>;
 export type WritingDraftInput = Pick<WritingDraft, "title" | "body"> & { id?: string; assignmentId?: string };
 export type AcademicEventInput = Pick<AcademicEvent, "title" | "kind" | "startsAt" | "endsAt" | "notes"> & { courseId?: string; assignmentId?: string }
-  & Partial<Pick<AcademicEvent, "timeZone" | "allDay" | "startDate" | "endDate" | "activity" | "recurrence" | "exceptions" | "overrides">>;
+  & Partial<Pick<AcademicEvent, "timeZone" | "allDay" | "startDate" | "endDate" | "activity" | "recurrence" | "exceptions" | "overrides" | "location" | "reminderMinutes">>;
 export type GradeItemInput = Pick<GradeItem, "courseId" | "title" | "score" | "pointsPossible" | "status"> & { assignmentId?: string; feedback?: string };
 
 /**

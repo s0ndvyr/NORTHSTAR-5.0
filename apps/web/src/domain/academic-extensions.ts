@@ -53,7 +53,11 @@ export function isValidRecurrence(value: unknown): value is EventRecurrence {
     && (value.count === undefined || (typeof value.count === "number" && Number.isInteger(value.count) && value.count >= 1 && value.count <= MAX_OCCURRENCES));
 }
 
+export const MAX_REMINDER_MINUTES = 7 * 24 * 60;
 export function validEventExtensions(event: Record<string, unknown>): boolean {
+  // 5.0.4: location and reminder; `adjustment` exists only in the projection of a Canvas event, never in stored data.
+  if (!optionalText(event.location, 200) || event.adjustment !== undefined) return false;
+  if (event.reminderMinutes !== undefined && !(typeof event.reminderMinutes === "number" && Number.isInteger(event.reminderMinutes) && event.reminderMinutes >= 0 && event.reminderMinutes <= MAX_REMINDER_MINUTES)) return false;
   if (event.timeZone !== undefined && !isTimeZone(event.timeZone)) return false;
   if (event.allDay !== undefined && typeof event.allDay !== "boolean") return false;
   if (event.allDay === true && !(isDateKey(event.startDate) && isDateKey(event.endDate) && (event.endDate as string) >= (event.startDate as string))) return false;

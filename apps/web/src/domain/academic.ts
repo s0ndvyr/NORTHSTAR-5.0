@@ -247,6 +247,25 @@ export interface AcademicEvent {
   exceptions?: string[];
   /** Occurrence key -> changes for that occurrence only. */
   overrides?: Record<string, EventOccurrenceOverride>;
+  // ---- 5.0.4 (universal event editing) ----
+  /** Where the event takes place (free text). */
+  location?: string;
+  /** Minutes before the start when NORTHSTAR shows a reminder (0 = at the start). */
+  reminderMinutes?: number;
+  /**
+   * Projection only, never stored locally: the event is an official (Canvas) event shown with the student's personal
+   * adjustment. `official` keeps Canvas's values; Canvas itself is not changed.
+   */
+  adjustment?: EventAdjustment;
+}
+
+export interface EventAdjustment {
+  /** Fields the adjustment changes (title, startsAt, endsAt, location, notes, reminderMinutes). */
+  fields: string[];
+  official: { title: string; startsAt: string; endsAt: string; location?: string; notes: string };
+  updatedAt: string;
+  /** Canvas changed one of the adjusted fields after the adjustment was made (shown; the adjustment is kept). */
+  canvasChangedSince: boolean;
 }
 
 export type EventActivity = "office-hours" | "exam";

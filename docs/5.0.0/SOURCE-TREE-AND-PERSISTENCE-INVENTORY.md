@@ -438,3 +438,15 @@ Phase 5.0.3 (Courses, Calendar & Resources) adds **no new storage key, database,
 | IndexedDB `northstar-5-provider-v1` (unchanged database and stores) | Overlays may now annotate `page`, `file` and `module-item` records (`resourceType`, `tags`, `confirmedAssignmentIds`, `rejectedAssignmentIds`, `personalNotes`, `bookmarked`); course overlays add `personalGoals`, `visibility`, `visibilityChangedAt`. Sync history now records the previous value of file and page identity fields (`displayName`, `providerUpdatedAt`, `sizeBytes`, `contentType`, `locked`, `hidden`, `lockedForUser`, `published`) — never contents | `applyOverlayOperation` (overlays), `validateOverlayPatch` (per-type allow-list `OVERLAY_ALLOWED_FIELDS`), sync history writer | Same overlay record shape; personal export/restore and removal of Canvas data treat the new overlays like the 5.0.1 ones |
 
 Not persisted: the calendar view, date, course filter and "include archived" choice live in the page URL (`/calendar?view=…`, `/resources?course=…`); nothing is written to browser storage for them.
+
+## 14. Phase 5.0.4 persistence — Dashboard Studio store (2026-12-04)
+
+Phase 5.0.4 adds **one new store** for dashboard layouts and preferences, owned by `apps/web/src/domain/dashboard-storage.ts` (registered as a persistence owner in `scripts/check-architecture.mjs`). It is **separate from the academic workspace**: no academic record is copied into it, and **no existing data is migrated** (a browser without it starts from the three mode templates). The academic workspace, provider store and attachment store are unchanged.
+
+| Store / key | Readers | Writers | Deleters | Data class / retention |
+|---|---|---|---|---|
+| localStorage `northstar-5-dashboard-v1` | `loadDashboardStore` (validated by `parseDashboardStore`; unknown widget types are kept, not dropped) | `saveDashboardStore`: revision check against another tab, backup rotation, write, read-back verification; on failure the previous text is put back and failure is reported | None (resetting a layout changes its contents, never removes the store) | Personal presentation data: layouts (widget instances and settings, including the student's own note, checklist and list text), preferences, up to 10 snapshots per layout. Device scoped, plaintext |
+| localStorage `northstar-5-dashboard-backup-v1` | `loadDashboardStore` (only when the main copy is unreadable) | `saveDashboardStore` (the previous good copy, before each write) | None | Previous good copy of the dashboard |
+| localStorage `northstar-5-dashboard-unreadable-v1` | `readUnreadableDashboardText` (Settings download) | `loadDashboardStore` (keeps unreadable stored text aside once, before anything else is written) | `discardUnreadableDashboardText`, only after the user confirms | Unreadable dashboard text, never deleted automatically |
+
+The helper functions `storage`, `parseText` and `safeGet` only wrap these reads and writes. The 5.0.3 additive academic fields are extended by two optional event fields, `location` and `reminderMinutes` (validated; no migration), and provider overlays gain calendar-event adjustment fields (see docs/5.0.4).
