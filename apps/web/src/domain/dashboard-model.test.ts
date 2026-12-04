@@ -166,9 +166,9 @@ describe("responsive grid", () => {
   it("maps size classes to spans clamped to the available columns", () => {
     expect(spanFor("small", 4)).toEqual({ columns: 1, rows: 1 });
     expect(spanFor("medium", 4)).toEqual({ columns: 1, rows: 2 });
-    expect(spanFor("wide", 4)).toEqual({ columns: 2, rows: 2 });
-    expect(spanFor("large", 4)).toEqual({ columns: 2, rows: 3 });
-    expect(spanFor("large", 1)).toEqual({ columns: 1, rows: 3 });
+    expect(spanFor("wide", 4)).toEqual({ columns: 2, rows: 1 });
+    expect(spanFor("large", 4)).toEqual({ columns: 2, rows: 2 });
+    expect(spanFor("large", 1)).toEqual({ columns: 1, rows: 2 });
   });
 });
 

@@ -67,7 +67,7 @@ type Seed = [type: string, size: WidgetSize, config?: Record<string, unknown>];
 export const MODE_TEMPLATES: Record<DashboardMode, readonly Seed[]> = {
   normal: [
     ["schedule", "medium"], ["course-progress", "medium"], ["priorities", "medium"], ["today", "small"],
-    ["coursework-status", "wide"], ["deadline-chart", "wide"], ["month", "medium"], ["quick-links", "small"], ["course-overview", "wide"], ["reminders", "small"],
+    ["coursework-status", "wide"], ["deadline-chart", "wide"], ["month", "medium"], ["quick-links", "small"], ["course-overview", "large"], ["reminders", "small"],
   ],
   study: [
     ["message", "wide", { text: "Study session: one focused block at a time.", tone: "accent" }], ["study-queue", "small"], ["countdown", "small", { target: "next-deadline" }],
@@ -75,7 +75,7 @@ export const MODE_TEMPLATES: Record<DashboardMode, readonly Seed[]> = {
     ["checklist", "medium", { title: "Study plan" }], ["resources", "medium"], ["workload", "wide"],
   ],
   exam: [
-    ["exam-prep", "wide"], ["countdown", "small", { target: "next-exam" }], ["study-queue", "small"],
+    ["exam-prep", "large"], ["countdown", "small", { target: "next-exam" }], ["study-queue", "small"],
     ["checklist", "medium", { title: "Revision tasks" }], ["milestones", "medium"], ["deadlines", "medium"],
     ["schedule", "medium", { range: "week" }], ["course-overview", "medium"], ["note", "medium", { title: "Exam notes" }],
   ],
@@ -255,9 +255,9 @@ function structuredCloneJson<T>(value: T): T { return JSON.parse(JSON.stringify(
 // Responsive grid (no fixed positions): columns from the available width; spans from the size class
 // ---------------------------------------------------------------------------------------------------------------------
 export const SIZE_SPANS: Record<WidgetSize, { columns: number; rows: number }> = {
-  small: { columns: 1, rows: 1 }, medium: { columns: 1, rows: 2 }, wide: { columns: 2, rows: 2 }, large: { columns: 2, rows: 3 },
+  small: { columns: 1, rows: 1 }, medium: { columns: 1, rows: 2 }, wide: { columns: 2, rows: 1 }, large: { columns: 2, rows: 2 },
 };
-/** Columns that fit a width (px): 4 on a landscape iPad, 2 in portrait, 1 on a phone; never more than the preference. */
+/** Columns that fit the dashboard's width (px): 4 on a 13" iPad in landscape, 3 on an 11" iPad in landscape, 2 in portrait, 1 on a phone; never more than the preference. */
 export function columnsFor(width: number, preference: ColumnPreference): number {
   const fit = width >= 920 ? 4 : width >= 680 ? 3 : width >= 400 ? 2 : 1;
   return preference === "auto" ? fit : Math.max(1, Math.min(preference, fit));

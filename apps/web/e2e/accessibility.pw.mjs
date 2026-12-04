@@ -95,7 +95,7 @@ test("reduced motion: no transition or animation runs when the user asks for red
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   const moving = await page.evaluate(() => [...document.querySelectorAll("*")].filter(element => {
     const style = getComputedStyle(element);
     const longest = Math.max(...style.transitionDuration.split(",").map(parseFloat), ...style.animationDuration.split(",").map(parseFloat));

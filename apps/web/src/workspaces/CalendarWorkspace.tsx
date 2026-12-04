@@ -10,6 +10,7 @@ import {
 import { addDays, dateKeyOf, localTimeZone, parseDateKey, startOfDay, wallTime, wallTimeToInstant, weekdayOf, zonedParts } from "../domain/timezone";
 import { courseState } from "../domain/course-lifecycle";
 import { Sheet, originLabel, useSwipe, type LocalWorkspace } from "./shared";
+import { useProvider } from "../provider/useProviderStore";
 
 /**
  * Calendar (Phase 5.0.3; CALENDAR-DATA-AND-INTERACTION-SPECIFICATION.md). Five views over one item model
@@ -27,7 +28,13 @@ const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type EditorState =
   | { mode: "new"; date: string }
   | { mode: "series"; event: AcademicEvent }
-  | { mode: "occurrence"; event: AcademicEvent; item: CalendarItem };
+  | { mode: "occurrence"; event: AcademicEvent; item: CalendarItem }
+  /** 5.0.4: a Canvas event, changed for you only (a NORTHSTAR overlay; Canvas is read-only). */
+  | { mode: "adjust"; event: AcademicEvent };
+const REMINDER_OPTIONS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080];
+const reminderLabel = (minutes: number) => minutes === 0 ? "At the start" : minutes < 60 ? minutes + " minutes before" : minutes < 1440 ? minutes / 60 + (minutes === 60 ? " hour" : " hours") + " before" : minutes / 1440 + (minutes === 1440 ? " day" : " days") + " before";
+/** Who may delete: only your own events. Demo and Canvas events are edited (or adjusted), never deleted here. */
+const canDelete = (item: CalendarItem) => item.editPath === "direct" && item.source === "northstar";
 
 function formatTime(instant: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(instant));
@@ -113,6 +120,7 @@ export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot;
     const event = eventOf(item);
     if (!event) return;
     setInspect(null);
+    if (item.editPath === "adjust") { setEditor({ mode: "adjust", event }); return; }
     setEditor(scope === "occurrence" && item.series ? { mode: "occurrence", event, item } : { mode: "series", event });
   };
 
@@ -134,7 +142,9 @@ export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot;
   return <div className="content workspace-page calendar-workspace">
     <div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> TIME & MOMENTUM</div><h1>Calendar<em>.</em></h1><p>Deadlines, classes, study blocks, office hours, exams and reminders together. Times are shown in {viewerTimeZone}.</p></div>
       <button className="primary-action" onClick={() => { setInspect(null); setEditor({ mode: "new", date: calendarView === "agenda" ? today : anchor }); }}><Plus size={15}/> Add event</button></div>
-    {editor && <EventEditor key={editor.mode + ("event" in editor ? editor.event.id + editor.event.updatedAt : "") + ("item" in editor ? editor.item.key : "")} state={editor} view={view} viewerTimeZone={viewerTimeZone}
+    {editor?.mode === "adjust" && <AdjustmentEditor key={editor.event.id + (editor.event.adjustment?.updatedAt ?? "")} event={editor.event} viewerTimeZone={viewerTimeZone}
+      onDone={text => { setEditor(null); setMessage(text); }} onCancel={() => setEditor(null)}/>}
+    {editor && editor.mode !== "adjust" && <EventEditor key={editor.mode + ("event" in editor ? editor.event.id + editor.event.updatedAt : "") + ("item" in editor ? editor.item.key : "")} state={editor} view={view} viewerTimeZone={viewerTimeZone}
       onCancel={() => setEditor(null)}
       onSave={(command, date) => { if (applyCommand(command, "Saved.")) { setEditor(null); if (date && calendarView !== "agenda") update({ date }); } }}
       onRestore={(event, key) => applyCommand(snapshot => restoreEventOccurrence(snapshot, event.id, key), "Occurrence restored.")}
@@ -189,9 +199,11 @@ function AgendaView({ items, today, timeZone, courseCode, onEdit, onDelete, onOp
     <div className="calendar-date">{formatDate(day)}{day === today ? " · Today" : ""}</div>
     {grouped.get(day)!.map(item => <div className={"calendar-item" + (item.finished ? " calendar-item-finished" : "")} key={item.key}>
       <i className={dotClass(item)}/>
-      <span><b><button type="button" className="link-button" onClick={() => onOpen(item)}>{item.title}</button></b><small>{KIND_LABELS[item.kind].toUpperCase()} · {courseCode(item.courseId)} · <span className="origin-label">{originLabel(item.source)}</span>{item.kind === "deadline" ? " · " + item.stateText + (item.finished ? " ✓" : "") : ""}{item.series ? " · Repeats" + (item.overridden ? " (changed for this date)" : "") : ""}{item.invalidRange ? " · ends before it starts in Canvas" : ""}</small>{item.notes && <small>{item.notes}</small>}</span>
+      <span><b><button type="button" className="link-button" onClick={() => onOpen(item)}>{item.title}</button></b><small>{KIND_LABELS[item.kind].toUpperCase()} · {courseCode(item.courseId)} · <span className="origin-label">{originLabel(item.source)}</span>{item.kind === "deadline" ? " · " + item.stateText + (item.finished ? " ✓" : "") : ""}{item.series ? " · Repeats" + (item.overridden ? " (changed for this date)" : "") : ""}{item.invalidRange ? " · ends before it starts in Canvas" : ""}{item.adjusted ? " · your adjustment" + (item.adjustmentOutdated ? " (Canvas changed since)" : "") : ""}</small>{item.notes && <small>{item.notes}</small>}</span>
       <span className="calendar-time">{itemTime(item, timeZone)}</span>
-      {!item.readOnly && <><button className="icon-action" aria-label={"Edit " + item.title} onClick={() => onEdit(item)}><Pencil size={13}/></button><button className="icon-action" aria-label={(item.series ? "Skip " : "Delete ") + item.title} onClick={() => onDelete(item)}><Trash2 size={13}/></button></>}
+      {item.editPath === "assignment" && item.assignmentId && <NavLink className="icon-action" aria-label={"Edit " + item.title + " through its assignment"} to={"/assignments/" + item.assignmentId}><Pencil size={13}/></NavLink>}
+      {item.editPath !== "assignment" && <button className="icon-action" aria-label={(item.editPath === "adjust" ? "Adjust " : "Edit ") + item.title} onClick={() => onEdit(item)}><Pencil size={13}/></button>}
+      {(canDelete(item) || (item.series && item.editPath === "direct")) && <button className="icon-action" aria-label={(item.series ? "Skip " : "Delete ") + item.title} onClick={() => onDelete(item)}><Trash2 size={13}/></button>}
     </div>)}
   </div>)}{!items.length && <div className="empty-state">No calendar items yet.</div>}</div>;
 }
@@ -277,18 +289,22 @@ function ItemDetail({ item, timeZone, view, onEdit, onDelete, expanded = false }
   const event = (view.events ?? []).find(entry => entry.id === item.sourceId);
   const eventZone = event?.timeZone && event.timeZone !== timeZone ? event.timeZone : null;
   return <article className={"cal-detail kind-" + item.kind + (item.finished ? " is-finished" : "")}>
-    <div className="cal-detail-head"><i aria-hidden="true"/><div><b>{item.title}</b><small>{KIND_LABELS[item.kind]} · {course?.code ?? "Personal"} · <span className="origin-label">{originLabel(item.source)}</span>{item.readOnly && item.source === "canvas" ? " · read-only" : ""}</small></div></div>
+    <div className="cal-detail-head"><i aria-hidden="true"/><div><b>{item.title}</b><small>{KIND_LABELS[item.kind]} · {course?.code ?? "Personal"} · <span className="origin-label">{originLabel(item.source)}</span>{item.source === "canvas" ? (item.adjusted ? " · adjusted for you" : " · read-only in Canvas") : ""}</small></div></div>
     <p className="cal-detail-time">{itemTime(item, timeZone)}{!item.allDay && !item.point && dateKeyOf(item.start, timeZone) !== dateKeyOf(item.end - 1, timeZone) ? " (ends the next day or later)" : ""}{eventZone && !item.allDay ? " · " + formatTime(item.start, eventZone) + " in " + eventZone : ""}</p>
-    {item.kind === "deadline" && <p className="editor-hint">Official due date from the assignment · {item.stateText}{item.finished ? " ✓" : ""}. A personal target, if any, is shown separately as “Your target”.</p>}
+    {item.kind === "deadline" && <p className="editor-hint">Official due date from the assignment · {item.stateText}{item.finished ? " ✓" : ""}. A personal target, if any, is shown separately as “Your target”. {item.source === "canvas" ? "Canvas sets the official due date; open the assignment to set your own target date and notes." : "Open the assignment to change its due date, target and notes."}</p>}
     {item.kind === "target" && <p className="editor-hint">Your own planning target. The official due date is unchanged.</p>}
     {item.series && <p className="editor-hint"><Repeat size={11}/> Part of a repeating series{item.overridden ? "; this date was changed on its own" : ""}.</p>}
     {item.invalidRange && <p className="editor-hint">Canvas lists an end time before the start; it is shown at its start time and not corrected.</p>}
+    {event?.location && <p className="editor-hint">Location: {event.location}</p>}
+    {typeof event?.reminderMinutes === "number" && <p className="editor-hint">Reminder: {reminderLabel(event.reminderMinutes)}</p>}
+    {event?.adjustment && <AdjustmentSummary event={event} timeZone={timeZone}/>}
     {(expanded || item.notes) && item.notes && <p className="cal-detail-notes">{item.notes}</p>}
     <div className="editor-actions">
-      {item.assignmentId && <NavLink className="text-link" to={"/assignments/" + item.assignmentId}>Open assignment <ArrowUpRight size={12}/></NavLink>}
-      {!item.readOnly && !item.series && <button type="button" className="quiet-action" onClick={() => onEdit(item, "series")} aria-label={"Edit " + item.title}><Pencil size={13}/> Edit</button>}
-      {!item.readOnly && item.series && <><button type="button" className="quiet-action" onClick={() => onEdit(item, "occurrence")}>Edit this date</button><button type="button" className="quiet-action" onClick={() => onEdit(item, "series")}>Edit series</button></>}
-      {!item.readOnly && <button type="button" className="quiet-action" onClick={() => onDelete(item)}><Trash2 size={13}/> {item.series ? "Skip this date" : "Delete"}</button>}
+      {item.assignmentId && <NavLink className="text-link" to={"/assignments/" + item.assignmentId}>{item.editPath === "assignment" ? "Edit through the assignment" : "Open assignment"} <ArrowUpRight size={12}/></NavLink>}
+      {item.editPath === "adjust" && <button type="button" className="quiet-action" onClick={() => onEdit(item, "series")} aria-label={"Adjust " + item.title}><Pencil size={13}/> {item.adjusted ? "Change your adjustment" : "Adjust for me"}</button>}
+      {item.editPath === "direct" && !item.series && <button type="button" className="quiet-action" onClick={() => onEdit(item, "series")} aria-label={"Edit " + item.title}><Pencil size={13}/> Edit</button>}
+      {item.editPath === "direct" && item.series && <><button type="button" className="quiet-action" onClick={() => onEdit(item, "occurrence")}>Edit this date</button><button type="button" className="quiet-action" onClick={() => onEdit(item, "series")}>Edit series</button></>}
+      {(canDelete(item) || (item.series && item.editPath === "direct")) && <button type="button" className="quiet-action" onClick={() => onDelete(item)}><Trash2 size={13}/> {item.series ? "Skip this date" : "Delete"}</button>}
     </div>
   </article>;
 }
@@ -348,6 +364,8 @@ function EventEditor({ state, view, viewerTimeZone, onSave, onCancel, onRestore,
   const [startDate, setStartDate] = useState(event?.startDate ?? dateKeyOf(initialStart, timeZone));
   const [endDate, setEndDate] = useState(event?.endDate ?? dateKeyOf(initialStart, timeZone));
   const [notes, setNotes] = useState(occurrence?.notes ?? event?.notes ?? "");
+  const [location, setLocation] = useState(event?.location ?? "");
+  const [reminder, setReminder] = useState(typeof event?.reminderMinutes === "number" ? String(event.reminderMinutes) : "");
   const [frequency, setFrequency] = useState<"" | EventRecurrence["frequency"]>(event?.recurrence?.frequency ?? "");
   const [interval, setInterval] = useState(String(event?.recurrence?.interval ?? 1));
   const [weekdays, setWeekdays] = useState<number[]>(event?.recurrence?.byWeekday ?? [weekdayOf(dateKeyOf(initialStart, timeZone))]);
@@ -390,6 +408,7 @@ function EventEditor({ state, view, viewerTimeZone, onSave, onCancel, onRestore,
       title, kind: option.kind, courseId: courseId || undefined, assignmentId: assignmentId || undefined, notes,
       startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), timeZone,
       allDay: allDay || undefined, startDate: allDay ? startDate : undefined, endDate: allDay ? endDate : undefined, activity: option.activity, recurrence,
+      location: location.trim() || undefined, reminderMinutes: reminder === "" ? undefined : Number(reminder),
     };
     const date = allDay ? startDate : dateKeyOf(start, viewerTimeZone);
     if (event) onSave(snapshot => updateAcademicEvent(snapshot, event.id, input), date);
@@ -405,7 +424,8 @@ function EventEditor({ state, view, viewerTimeZone, onSave, onCancel, onRestore,
         <label>Course<select value={courseId} onChange={item => { setCourseId(item.target.value); const linked = view.assignments.find(entry => entry.id === assignmentId); if (linked && linked.courseId !== item.target.value) setAssignmentId(""); }}><option value="">No course</option>{courses.map(course => <option key={course.id} value={course.id}>{course.code}</option>)}</select></label>
         <label className="cal-check wide"><input type="checkbox" checked={allDay} onChange={item => setAllDay(item.target.checked)}/>All day</label></>}
       {allDay && !occurrence ? <><label>Start date<input required type="date" value={startDate} onChange={item => { setStartDate(item.target.value); if (endDate < item.target.value) setEndDate(item.target.value); }}/></label><label>End date<input required type="date" value={endDate} min={startDate} onChange={item => setEndDate(item.target.value)}/></label></>
-        : <><label>Starts<input required type="datetime-local" value={startsAt} onChange={item => setStartsAt(item.target.value)}/></label><label>Ends<input required type="datetime-local" value={endsAt} onChange={item => setEndsAt(item.target.value)}/></label></>}
+        : <><label>Starts<input required type="datetime-local" value={startsAt} onChange={item => { const previous = durationOf(startsAt, endsAt, timeZone); setStartsAt(item.target.value); const next = fromLocalInput(item.target.value, timeZone); if (next !== null && previous) setEndsAt(toLocalInput(next + previous * 60_000, timeZone)); }}/></label><label>Ends<input required type="datetime-local" value={endsAt} onChange={item => setEndsAt(item.target.value)}/></label>
+          <DurationField startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} onEnds={setEndsAt}/></>}
       {!occurrence && <label>Time zone<select value={timeZone} onChange={item => changeZone(item.target.value)}>{zones.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></label>}
       {!occurrence && <label>Repeats<select value={frequency} onChange={item => setFrequency(item.target.value as typeof frequency)}><option value="">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly (same date)</option></select></label>}
       {frequency && !occurrence && <>
@@ -415,6 +435,8 @@ function EventEditor({ state, view, viewerTimeZone, onSave, onCancel, onRestore,
         {endMode === "until" ? <label>Repeat until<input type="date" value={until} onChange={item => setUntil(item.target.value)}/></label> : <label>Number of times<input type="number" min={1} max={400} value={count} onChange={item => setCount(item.target.value)}/></label>}
       </>}
       {!occurrence && <label className="wide">Related assignment<select value={assignmentId} onChange={item => { setAssignmentId(item.target.value); const linked = view.assignments.find(entry => entry.id === item.target.value); if (linked) setCourseId(linked.courseId); }}><option value="">No linked assignment</option>{view.assignments.filter(item => !courseId || item.courseId === courseId).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+      {!occurrence && <><label>Location<input maxLength={200} value={location} onChange={item => setLocation(item.target.value)} placeholder="e.g. Science Hall 204"/></label>
+        <ReminderField value={reminder} onChange={setReminder}/></>}
       <label className="wide">Notes<textarea rows={2} value={notes} onChange={item => setNotes(item.target.value)} placeholder="Bring materials, topics to review, etc."/></label>
     </div>
     {timeZone !== viewerTimeZone && !occurrence && <p className="editor-hint">Times are entered in {timeZone}; the calendar shows them in {viewerTimeZone}.</p>}
@@ -423,5 +445,97 @@ function EventEditor({ state, view, viewerTimeZone, onSave, onCancel, onRestore,
     <div className="editor-actions">{error && <span className="form-error" role="alert">{error}</span>}
       {event?.recurrence && !occurrence && <button type="button" className="quiet-action danger-action" onClick={() => onDeleteSeries(event)}><Trash2 size={13}/> Delete series</button>}
       <button type="button" className="quiet-action" onClick={onCancel}>Cancel</button><button type="submit" className="primary-action"><Save size={14}/>{occurrence ? "Save this date" : event ? "Save changes" : "Save event"}</button></div>
+  </form>;
+}
+
+/** Duration (minutes) tied to the start and end inputs: changing it moves the end. */
+function durationOf(startsAt: string, endsAt: string, timeZone: string): number | null {
+  const start = fromLocalInput(startsAt, timeZone), end = fromLocalInput(endsAt, timeZone);
+  return start !== null && end !== null && end > start ? Math.round((end - start) / 60_000) : null;
+}
+function DurationField({ startsAt, endsAt, timeZone, onEnds }: { startsAt: string; endsAt: string; timeZone: string; onEnds: (value: string) => void }) {
+  const minutes = durationOf(startsAt, endsAt, timeZone);
+  return <label>Duration (minutes)<input type="number" min={5} max={1440} step={5} value={minutes ?? ""} onChange={item => {
+    const next = Math.round(Number(item.target.value));
+    const start = fromLocalInput(startsAt, timeZone);
+    if (start !== null && Number.isFinite(next) && next >= 1 && next <= 1440) onEnds(toLocalInput(start + next * 60_000, timeZone));
+  }}/></label>;
+}
+function ReminderField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const options = value !== "" && !REMINDER_OPTIONS.includes(Number(value)) ? [...REMINDER_OPTIONS, Number(value)].sort((a, b) => a - b) : REMINDER_OPTIONS;
+  return <label>Reminder<select value={value} onChange={item => onChange(item.target.value)}><option value="">No reminder</option>{options.map(minutes => <option key={minutes} value={String(minutes)}>{reminderLabel(minutes)}</option>)}</select></label>;
+}
+
+/** What Canvas says next to what you changed (shown wherever an adjusted Canvas event is opened). */
+function AdjustmentSummary({ event, timeZone }: { event: AcademicEvent; timeZone: string }) {
+  const adjustment = event.adjustment!;
+  const when = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(iso));
+  const rows: Array<[string, string, string]> = [];
+  if (adjustment.fields.includes("title")) rows.push(["Title", event.title, adjustment.official.title]);
+  if (adjustment.fields.includes("startsAt") || adjustment.fields.includes("endsAt")) rows.push(["Time", when(event.startsAt) + " – " + when(event.endsAt), when(adjustment.official.startsAt) + " – " + when(adjustment.official.endsAt)]);
+  if (adjustment.fields.includes("location")) rows.push(["Location", event.location ?? "", adjustment.official.location || "None"]);
+  if (adjustment.fields.includes("notes")) rows.push(["Notes", event.notes, adjustment.official.notes || "None"]);
+  return <div className={"cal-adjustment" + (adjustment.canvasChangedSince ? " is-outdated" : "")} role="note">
+    <b>Your adjustment (only in NORTHSTAR; Canvas is unchanged)</b>
+    {adjustment.canvasChangedSince && <p>Canvas changed this event after you adjusted it. Your values are still shown; compare them below and keep yours or use Canvas’s values.</p>}
+    {rows.length > 0 && <dl>{rows.map(([label, yours, official]) => <div key={label}><dt>{label}</dt><dd>Yours: {yours}</dd><dd>Canvas: {official}</dd></div>)}</dl>}
+  </div>;
+}
+
+/**
+ * Canvas events are read-only for NORTHSTAR (the Canvas connection only reads; changing an official Canvas event would
+ * need a Canvas write capability the owner has not authorized). A personal adjustment changes what NORTHSTAR shows you:
+ * it is stored as a NORTHSTAR overlay, survives refreshes, keeps Canvas's values beside it, and can be cleared.
+ */
+function AdjustmentEditor({ event, viewerTimeZone, onDone, onCancel }: { event: AcademicEvent; viewerTimeZone: string; onDone: (message: string) => void; onCancel: () => void }) {
+  const provider = useProvider();
+  const official = event.adjustment?.official ?? { title: event.title, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, notes: event.notes };
+  const [title, setTitle] = useState(event.title);
+  const [startsAt, setStartsAt] = useState(toLocalInput(Date.parse(event.startsAt), viewerTimeZone));
+  const [endsAt, setEndsAt] = useState(toLocalInput(Date.parse(event.endsAt), viewerTimeZone));
+  const [location, setLocation] = useState(event.location ?? "");
+  const [notes, setNotes] = useState(event.notes);
+  const [reminder, setReminder] = useState(typeof event.reminderMinutes === "number" ? String(event.reminderMinutes) : "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async (patch: Record<string, unknown>) => {
+    setBusy(true);
+    const result = await provider.saveOverlay("calendar-event", event.id, patch, "Calendar event adjustment");
+    setBusy(false);
+    if (result.ok) onDone(result.message); else setError(result.message);
+  };
+  const submit = (formEvent: FormEvent<HTMLFormElement>) => {
+    formEvent.preventDefault();
+    setError("");
+    const start = fromLocalInput(startsAt, viewerTimeZone), end = fromLocalInput(endsAt, viewerTimeZone);
+    if (start === null || end === null || end <= start) { setError("Choose an end time later than the start time."); return; }
+    if (!title.trim()) { setError("Give the event a title (or use Canvas’s values)."); return; }
+    // A value equal to Canvas's is not an adjustment: it is cleared, so Canvas's later changes show through.
+    const startIso = new Date(start).toISOString(), endIso = new Date(end).toISOString();
+    void save({
+      eventTitle: title.trim() === official.title ? null : title.trim(),
+      eventStartsAt: start === Date.parse(official.startsAt) ? null : startIso,
+      eventEndsAt: end === Date.parse(official.endsAt) ? null : endIso,
+      eventLocation: location.trim() === (official.location ?? "") ? null : location.trim(),
+      personalNotes: notes === official.notes ? "" : notes,
+      reminderMinutes: reminder === "" ? null : Number(reminder),
+    });
+  };
+  return <form className="panel editor-panel event-editor" onSubmit={submit} aria-label="Adjust Canvas event">
+    <div className="panel-head"><div><span className="eyebrow">CANVAS EVENT · PERSONAL ADJUSTMENT</span><h3>{official.title}</h3></div><button type="button" className="icon-action" aria-label="Close event editor" onClick={onCancel}>×</button></div>
+    <p className="editor-hint cal-adjust-note">NORTHSTAR reads Canvas but cannot change Canvas events (no Canvas write access is authorized). What you change here is a personal adjustment: it changes how this event appears in NORTHSTAR on this device, Canvas and your instructor see no change, and Canvas’s own values stay available below. A Canvas refresh never removes it.</p>
+    {event.adjustment?.canvasChangedSince && <p className="form-error" role="status">Canvas changed this event after your adjustment. Check Canvas’s current values below before saving.</p>}
+    <div className="editor-grid">
+      <label className="wide">Title<input maxLength={120} value={title} onChange={item => setTitle(item.target.value)}/><small>Canvas: {official.title}</small></label>
+      <label>Starts<input required type="datetime-local" value={startsAt} onChange={item => { const previous = durationOf(startsAt, endsAt, viewerTimeZone); setStartsAt(item.target.value); const next = fromLocalInput(item.target.value, viewerTimeZone); if (next !== null && previous) setEndsAt(toLocalInput(next + previous * 60_000, viewerTimeZone)); }}/><small>Canvas: {toLocalInput(Date.parse(official.startsAt), viewerTimeZone).replace("T", " ")}</small></label>
+      <label>Ends<input required type="datetime-local" value={endsAt} onChange={item => setEndsAt(item.target.value)}/><small>Canvas: {toLocalInput(Date.parse(official.endsAt), viewerTimeZone).replace("T", " ")}</small></label>
+      <DurationField startsAt={startsAt} endsAt={endsAt} timeZone={viewerTimeZone} onEnds={setEndsAt}/>
+      <label>Location<input maxLength={200} value={location} onChange={item => setLocation(item.target.value)}/><small>Canvas: {official.location || "none"}</small></label>
+      <ReminderField value={reminder} onChange={setReminder}/>
+      <label className="wide">Notes (yours)<textarea rows={2} maxLength={20000} value={notes} onChange={item => setNotes(item.target.value)}/></label>
+    </div>
+    <div className="editor-actions">{error && <span className="form-error" role="alert">{error}</span>}
+      {event.adjustment && <button type="button" className="quiet-action" disabled={busy} onClick={() => void save({ eventTitle: null, eventStartsAt: null, eventEndsAt: null, eventLocation: null, personalNotes: "", reminderMinutes: null })}>Use Canvas values</button>}
+      <button type="button" className="quiet-action" onClick={onCancel}>Cancel</button><button type="submit" className="primary-action" disabled={busy}><Save size={14}/> Save adjustment</button></div>
   </form>;
 }

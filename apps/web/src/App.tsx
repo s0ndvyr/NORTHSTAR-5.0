@@ -2,17 +2,17 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { safeExternalUrl } from "./domain/external-links";
 import { NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { routeTransition } from "./domain/route-transition";
-import { Activity, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen, BookOpenCheck, CalendarDays, ClipboardCheck, CheckCircle2, ChevronRight, Download, FileText, Filter, GraduationCap, LayoutDashboard, Library, Pencil, Plus, Power, RotateCcw, Save, Search, Settings2, Sparkles, Target, Timer, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen, BookOpenCheck, CalendarDays, ClipboardCheck, CheckCircle2, ChevronRight, Download, FileText, Filter, GraduationCap, LayoutDashboard, Library, Pencil, Plus, Power, RotateCcw, Save, Search, Settings2, Sparkles, Target, Trash2, Upload, X } from "lucide-react";
 import type { AcademicAssignment, AcademicSnapshot, SourceRef, StudyCardKind, AssignmentPriority, PersonalAssignmentStatus, GradeItem, GradeItemStatus, RecordSource, StudyRating } from "./domain/academic";
-import { GRADE_ITEM_STATUS_LABELS, PERSONAL_ASSIGNMENT_STATUSES, PERSONAL_STATUS_SHORT_LABELS, PROVIDER_STATUS_LABELS, dueTime, isFinishedForPlanning, isPastDue, needsAttention, selectAssignmentLifecycle } from "./domain/academic";
+import { GRADE_ITEM_STATUS_LABELS, PERSONAL_ASSIGNMENT_STATUSES, PERSONAL_STATUS_SHORT_LABELS, PROVIDER_STATUS_LABELS, isFinishedForPlanning, isPastDue, needsAttention, selectAssignmentLifecycle } from "./domain/academic";
 import { AssignmentStateBadges, PersonalStatusSelect, WorkspaceCapabilitiesContext, useWorkspaceCapabilities } from "./AssignmentState";
 import { BUILD_INFO, buildBadgeLabel } from "./domain/build-info";
-import { buildCourseStudyGuide, groupAssignmentsForPlanning, matchesStatusFacets, searchWorkspaceResults, selectAcademicNotifications, selectCourseProgress, sortAssignments, type AssignmentSortMode, type OfficialFacet, type PersonalFacet } from "./domain/workspace-intelligence";
+import { buildCourseStudyGuide, groupAssignmentsForPlanning, matchesStatusFacets, searchWorkspaceResults, selectAcademicNotifications, sortAssignments, type AssignmentSortMode, type OfficialFacet, type PersonalFacet } from "./domain/workspace-intelligence";
 import { createSimulationAssistant, summarizeAcademicContext, type AssistanceAction } from "./domain/ai-assistance";
 import { deleteAssignmentArtifactFile, readAssignmentArtifactFile, saveAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 import { projectWorkspace } from "./domain/academic-projection";
-import { buildAssistantContext, selectRecentScheduleChanges, selectWorkload } from "./domain/academic-intelligence";
-import { ProjectionIndexContext, ProviderContext, useProjectionIndex, useProvider, useProviderStore } from "./provider/useProviderStore";
+import { buildAssistantContext } from "./domain/academic-intelligence";
+import { ProjectionIndexContext, ProviderContext, useProjectionIndex, useProviderStore } from "./provider/useProviderStore";
 import { AssignmentOfficialPanel, CanvasConnectionPage, SourceNote, SyncStatusIndicator } from "./provider/ProviderViews";
 import { saveAcademicSnapshotResult, storedV1TextForExport, upgradeStoredWorkspace, loadPremigrationEntries, readRestoreJournal, clearRestoreJournal, storedSchemaVersion, type SaveResult, type StoredSchemaVersion, ACADEMIC_STORAGE_KEY, ACADEMIC_CONFLICTS_KEY, loadAcademicConflicts, clearAllAcademicConflicts, createAcademicBackup, parseAcademicBackup, addAssignmentArtifact, deleteAssignmentArtifact, createGradeItem, createAssignment, createStudyCard, deleteGradeItem, deleteAssignment, deleteStudyCard, loadAcademicSnapshotResult, isPersistedSnapshot, isAcademicStorageWritable, getUnreadableStoredData, startFreshAfterArchiving, loadAcademicRecoveryEntries, resetAcademicSnapshot, saveAcademicSnapshot, updateAssignment, updateAssignmentStatus, updateGradeItem, rateStudyCard, saveWritingDraft, selectGradeSummary, deleteWritingDraft, type UnreadableReason, type AssignmentInput, type GradeItemInput, type StudyCardInput, type WritingDraftInput } from "./domain/academic-repository";
 import { releaseArtifactBytes } from "./domain/artifact-audit";
@@ -25,6 +25,7 @@ import { WorkspaceArchivePanel } from "./WorkspaceArchivePanel";
 import { classifyInterruptedRestore, isRestoreJournal, type RestoreJournal } from "./domain/workspace-archive";
 import { isQuotaError } from "./domain/assignment-artifact-storage";
 import { CalendarWorkspace } from "./workspaces/CalendarWorkspace";
+import { DashboardStudio } from "./workspaces/dashboard/DashboardStudio";
 import { CourseDetailWorkspace, CoursesWorkspace } from "./workspaces/CoursesWorkspace";
 import { ResourceLibraryWorkspace } from "./workspaces/ResourceLibraryWorkspace";
 import { usePrefersReducedMotion, type LocalWorkspace } from "./workspaces/shared";
@@ -66,7 +67,7 @@ function Sidebar({ snapshot }: { snapshot: AcademicSnapshot }) {
   const termEnd = new Date(snapshot.term.endsAt).getTime();
   const semesterProgress = Number.isFinite(termStart) && Number.isFinite(termEnd) && termEnd > termStart ? Math.max(0,Math.min(100,Math.round((Date.now()-termStart)/(termEnd-termStart)*100))) : 0;
   return <aside className="sidebar">
-    <NavLink to="/" className="brand"><span className="brand-mark"><i /></span><b>NORTHSTAR</b><small>5.0</small></NavLink>
+    <NavLink to="/" className="brand"><span className="brand-mark"><i /></span><b>NORTHSTAR</b><small>{BUILD_INFO.version} • Preview</small></NavLink>
     <div className="side-label">WORKSPACE</div>
     <nav aria-label="Primary navigation">{links.filter(({ to }) => to !== "/settings").map(({ label, to, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}><Icon size={17}/><span>{label}</span>{label === "Assignments" && <small className="count">{outstanding}</small>}</NavLink>)}</nav>
     <div className="side-bottom">
@@ -115,59 +116,6 @@ function NotificationCenter({ snapshot, onNavigate, onClose }: { snapshot:Academ
       {items.length?items.map(item=><button type="button" className="notification-item" key={item.id} onClick={()=>{onNavigate(item.to);onClose();}}><i className={item.tone}/><span><b>{item.title}</b><small>{item.detail}</small></span><ChevronRight size={14}/></button>):<div className="notification-empty"><Bell size={20}/><b>All clear for now</b><span>No overdue work or upcoming reminders in this snapshot.</span></div>}
       <footer>Local reminders · Based on your current academic snapshot</footer>
     </section>
-  </div>;
-}
-
-function Stat({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: typeof Timer }) {
-  return <article className="stat"><div><span>{label}</span><i><Icon size={16}/></i></div><strong>{value}</strong><small>{note}</small></article>;
-}
-function Dashboard({ snapshot }: { snapshot: AcademicSnapshot }) {
-  const now = new Date();
-  const date = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(now);
-  // Spec section 5: provider Submitted/Graded and personal completions are separate counts, never one merged "done" figure.
-  const lifecycles = snapshot.assignments.map(a => selectAssignmentLifecycle(a));
-  const providerDone = lifecycles.filter(item => item.providerComplete).length;
-  const completedByYou = lifecycles.filter(item => item.completedWithoutProviderConfirmation).length;
-  const open = snapshot.assignments.filter(a => !isFinishedForPlanning(a));
-  const overdue = open.filter(a => needsAttention(a, now.getTime())).length;
-  const upcoming = open.filter(a => !needsAttention(a, now.getTime())).length;
-  const missing = (a: AcademicAssignment) => selectAssignmentLifecycle(a).markedMissing;
-  const priorities = [...open].sort((a,b) => {
-    const rank = (a: AcademicAssignment) => missing(a) ? 0 : isPastDue(a, now.getTime()) ? 1 : (a.dueAt!==null&&new Date(a.dueAt).toDateString()===now.toDateString())?2:a.priority === "urgent" ? 3 : a.priority === "high" ? 4 : selectAssignmentLifecycle(a).personal==="in_progress"?5:6;
-    return rank(a)-rank(b) || dueTime(a)-dueTime(b);
-  }).slice(0,5);
-  const courseName = (id: string) => snapshot.courses.find(c => c.id === id)?.code ?? "COURSE";
-  const semesterStart = new Date(snapshot.term.startsAt).getTime();
-  const semesterEnd = new Date(snapshot.term.endsAt).getTime();
-  const semesterProgress = Number.isFinite(semesterStart)&&Number.isFinite(semesterEnd)&&semesterEnd>semesterStart?Math.max(0,Math.min(100,Math.round((now.getTime()-semesterStart)/(semesterEnd-semesterStart)*100))):0;
-  const upcomingEvents = (snapshot.events??[]).filter(event=>new Date(event.endsAt)>=now).slice().sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
-  const nextEvent = upcomingEvents[0];
-  const gradeSummary = selectGradeSummary(snapshot);
-  const drafts = (snapshot.writingDrafts??[]).slice().sort((a,b)=>Date.parse(b.savedAt)-Date.parse(a.savedAt));
-  const latestDraft = drafts[0];
-  const draftCount = drafts.length;
-  const eventTime = nextEvent ? new Intl.DateTimeFormat("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(nextEvent.startsAt)) : "No events scheduled";
-  return <div className="content">
-    <div className="welcome"><div><div className="eyebrow"><i/> YOUR ACADEMIC COMMAND CENTER <span/> {date.toUpperCase()}</div><h1>Make today <em>count.</em></h1><p>Your semester, your priorities, all moving in the right direction.</p></div><div className="focus"><i/><span><b>Focus mode</b><small>{priorities[0]?"Your next priority is ready":"Ready when you are"}</small></span></div></div>
-    <section className="hero"><div className="hero-copy"><div className="eyebrow">✦ &nbsp; SEMESTER OVERVIEW</div><h2>Stay close to<br/>what <em>matters.</em></h2><p>Your academic picture, brought into focus. Build momentum one thoughtful step at a time.</p><NavLink to="/assignments">View your priorities <ArrowUpRight size={15}/></NavLink></div><div className="cosmos" aria-hidden="true"><div className="stars"/><div className="halo"/><div className="planet"><i/><b/><span/></div><div className="orbit orbit-a"/><div className="orbit orbit-b"/><small>01 / 02 &nbsp; — &nbsp; SEMESTER IN MOTION</small></div><span className="hero-index">N° 01</span></section>
-    <section className="stats"><Stat label="COURSES" value={String(snapshot.courses.length)} note="Active this semester" icon={GraduationCap}/><Stat label="SUBMITTED / GRADED" value={String(providerDone)} note={completedByYou?`${completedByYou} more completed by you · not confirmed as submitted`:`Of ${snapshot.assignments.length} tracked items`} icon={CheckCircle2}/><Stat label="OVERDUE / MISSING" value={String(overdue)} note="Needs your attention" icon={CalendarDays}/><Stat label="UPCOMING WORK" value={String(upcoming)} note="Still on your list" icon={Timer}/></section>
-    <section className="columns">
-      <article className="panel"><div className="panel-head"><div><span className="eyebrow">YOUR NEXT MOVES</span><h3>Priority queue</h3></div><NavLink to="/assignments">All assignments <ChevronRight size={14}/></NavLink></div>
-        {priorities.length?priorities.map(a=><div className="priority" key={a.id}><i className={missing(a) || isPastDue(a, now.getTime()) ? "urgent" : a.priority === "high" || (a.dueAt!==null&&new Date(a.dueAt).toDateString()===now.toDateString()) ? "today" : "next"}/><span><b>{a.title}</b><small>{courseName(a.courseId)} · {dueLabel(a.dueAt)}</small></span><em className={missing(a) || isPastDue(a, now.getTime()) ? "urgent" : "next"}>{missing(a) ? "MISSING" : isPastDue(a, now.getTime()) ? "OVERDUE" : (a.dueAt??"").slice(0,10)===now.toISOString().slice(0,10)?"DUE TODAY":"UP NEXT"}</em></div>):<div className="empty-state">You have no open assignments in this snapshot.</div>}
-      </article>
-      <article className="panel continue"><div className="panel-head"><div><span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h3>Continue working</h3></div><span>{latestDraft?"SAVED DRAFT":"COURSEWORK"}</span></div><div className="document"><FileText size={27}/><b>{latestDraft?"WRITING":priorities[0]?courseName(priorities[0].courseId):"NORTHSTAR"}</b><i/><i/><i/></div><strong>{latestDraft?latestDraft.title:priorities[0]?.title??"You're all caught up"}</strong><small>{latestDraft?"Saved "+new Date(latestDraft.savedAt).toLocaleDateString() : priorities[0]?"Your next priority is ready":"No outstanding assignments"}</small><NavLink to={latestDraft?"/review":"/assignments"}>{latestDraft?"Open Review Center":"Open coursework"} <ArrowUpRight size={14}/></NavLink></article>
-    </section>
-    <section className="columns lower">
-      <article className="panel"><div className="panel-head"><div><span className="eyebrow">LEARNING IN MOTION</span><h3>Course pulse</h3></div><NavLink to="/courses">View courses <ChevronRight size={14}/></NavLink></div>{snapshot.courses.map(course=>{const progress=selectCourseProgress(snapshot,course.id);return <div className="course" key={course.id}><i>{course.code.slice(0,2)}</i><span><b>{course.name}</b><small>{course.code} · {course.instructor}</small></span><div className="bar"><i style={{width:`${progress}%`}}/></div><small>{progress}%</small></div>})}</article>
-      <article className="panel"><div className="panel-head"><div><span className="eyebrow">ACADEMIC SNAPSHOT</span><h3>At a glance</h3></div><Activity size={17}/></div>
-        <div className="dashboard-meter"><div><span>Semester progress</span><b>{semesterProgress}%</b></div><div className="bar"><i style={{width:`${semesterProgress}%`}}/></div></div>
-        <div className="activity"><i><Target size={14}/></i><span><b>{gradeSummary.percentage===null?"No scored items":gradeSummary.percentage+"% recorded points"}</b><small>{gradeSummary.earned} of {gradeSummary.possible} points · excludes pending and missing</small></span><NavLink to="/gradebook" aria-label="Open Gradebook"><ChevronRight size={14}/></NavLink></div>
-        <div className="activity"><i><CalendarDays size={14}/></i><span><b>{nextEvent?.title??"No upcoming calendar event"}</b><small>{eventTime}{nextEvent?" · "+(nextEvent.courseId?courseName(nextEvent.courseId):"Personal schedule"):" · Add a class or study block"}</small></span><NavLink to="/calendar" aria-label="Open Calendar"><ChevronRight size={14}/></NavLink></div>
-        <DashboardIntelligence snapshot={snapshot}/><div className="activity"><i><FileText size={14}/></i><span><b>{draftCount} saved writing {draftCount===1?"draft":"drafts"}</b><small>{latestDraft?latestDraft.title:"Create and resume work in Review Center"}</small></span><NavLink to="/review" aria-label="Open Review Center"><ChevronRight size={14}/></NavLink></div>
-      </article>
-    </section>
-    <div className="dashboard-term-note"><span>TERM</span><b>{snapshot.term.name}</b><span>{new Date(snapshot.term.startsAt).toLocaleDateString()} — {new Date(snapshot.term.endsAt).toLocaleDateString()}</span></div>
-    <DashboardSourceNote/>
   </div>;
 }
 
@@ -411,20 +359,6 @@ function AssistantContextNote({ snapshot }: { snapshot: AcademicSnapshot }) {
   const canvas=items.filter(item=>item.provenance==="canvas").length;
   return <div className="footnote">Assistant context contract: {items.length} permission-filtered items would be available ({canvas} from Canvas, each with source and freshness); official grades and personal notes are excluded unless you allow them. No model is called and nothing leaves this device.</div>;
 }
-function DashboardIntelligence({ snapshot }: { snapshot: AcademicSnapshot }) {
-  const provider=useProvider();
-  const index=useProjectionIndex();
-  const now=Date.now();
-  const workload=selectWorkload(snapshot,now,7);
-  const changes=index.connected||provider.state.connection?selectRecentScheduleChanges(provider.state,now):[];
-  const hours=Math.round(workload.days.reduce((sum,day)=>sum+day.minutes,0)/6)/10;
-  return <><div className="activity"><i><Timer size={14}/></i><span><b>{hours} h of open work due in the next 7 days</b><small>{workload.assumedEstimates?workload.assumedEstimates+" item(s) use a 60-minute assumption · ":""}Estimate from your effort values · {workload.undated} undated</small></span><NavLink to="/assignments" aria-label="Open Assignments"><ChevronRight size={14}/></NavLink></div>
-    {index.connected&&<div className="activity"><i><CalendarDays size={14}/></i><span><b>{changes.length} official schedule change{changes.length===1?"":"s"} in the last 14 days</b><small>{changes[0]?"Latest: "+changes[0].field+" changed "+new Date(changes[0].at).toLocaleDateString():"No due-date or title changes recorded by Canvas"}</small></span><NavLink to="/integrations/canvas" aria-label="Open Canvas status"><ChevronRight size={14}/></NavLink></div>}</>;
-}
-function DashboardSourceNote() {
-  const index=useProjectionIndex();
-  return <div className="footnote"><Sparkles size={13}/> {index.connected?(index.mode==="simulated"?"Simulated provider connected (not Canvas)":"Canvas connected · read-only")+" · last sync "+(index.lastSuccessfulSync?new Date(index.lastSuccessfulSync).toLocaleString():"not yet")+(index.openConflicts.length?" · "+index.openConflicts.length+" item(s) to review":"")+" · personal changes save in this browser only.":"Local demo workspace · Changes save in this browser only. No Canvas connection."}</div>;
-}
 function Settings({ snapshot, storedVersion, onRestored, onReset, onImport, theme, onThemeChange }: { snapshot:AcademicSnapshot; storedVersion:StoredSchemaVersion|null; onRestored:(snapshot:AcademicSnapshot)=>void; onReset:()=>void; onImport:(snapshot:AcademicSnapshot)=>void; theme:"midnight"|"light"; onThemeChange:(theme:"midnight"|"light")=>void }) {
   const [message,setMessage]=useState("");
   const exportBackup=()=>{
@@ -525,7 +459,7 @@ function Routed({ snapshot, local, storedVersion, onRestored, onStatus, onCreate
     return ()=>dialog.removeEventListener("keydown",trapFocus);
   },[paletteOpen,notificationsOpen]);
   const go=(path:string)=>navigate(path);
-  return <><Topbar pathname={location.pathname} onOpenPalette={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setPaletteOpen(true);setNotificationsOpen(false);}} onToggleNotifications={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setNotificationsOpen(value=>!value);setPaletteOpen(false);}} notificationCount={notificationCount}/>{paletteOpen&&<CommandPalette snapshot={snapshot} onClose={()=>setPaletteOpen(false)} onNavigate={go}/ >}{notificationsOpen&&<NotificationCenter snapshot={activePlanning} onNavigate={go} onClose={()=>setNotificationsOpen(false)}/>}<main id="main-content" tabIndex={-1} key={location.pathname} className={"scroll route-enter"+(reduceMotion?" route-enter-reduced":"")} style={{"--route-from-y":(pageMotion.initial.y??0)+"px","--route-duration":pageMotion.transition.duration+"s"} as CSSProperties}><Routes><Route path="/" element={<Dashboard snapshot={activePlanning}/>}/><Route path="/assignments/:assignmentId" element={<AssignmentDetail snapshot={snapshot} onStatus={onStatus} onArtifactAttach={onArtifactAttach} onArtifactDownload={onArtifactDownload} onArtifactDelete={onArtifactDelete} artifactMessage={artifactMessage}/>}/><Route path="/assignments" element={<Assignments snapshot={snapshot} onStatus={onStatus} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete}/>}/><Route path="/courses" element={<CoursesWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/courses/:courseId" element={<CourseDetailWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/calendar" element={<CalendarWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/study" element={<StudyLab snapshot={snapshot} onCreate={onStudyCreate} onRate={onStudyRate} onDelete={onStudyDelete}/>}/><Route path="/gradebook" element={<Gradebook snapshot={snapshot} onCreate={onGradeCreate} onUpdate={onGradeUpdate} onDelete={onGradeDelete}/>}/><Route path="/resources" element={<ResourceLibraryWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/review" element={<ReviewCenter snapshot={snapshot} onSaveDraft={onDraftSave} onDeleteDraft={onDraftDelete}/>}/><Route path="/settings" element={<Settings snapshot={local} storedVersion={storedVersion} onRestored={onRestored} onReset={onReset} onImport={onImport} theme={theme} onThemeChange={onThemeChange}/>}/><Route path="/integrations/canvas" element={<CanvasConnectionPage index={useProjectionIndex()}/>}/><Route path="/ai" element={<AIWorkspace snapshot={activePlanning}/>}/><Route path="*" element={<Placeholder path={location.pathname} onReset={onReset}/>}/></Routes></main></>;
+  return <><Topbar pathname={location.pathname} onOpenPalette={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setPaletteOpen(true);setNotificationsOpen(false);}} onToggleNotifications={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setNotificationsOpen(value=>!value);setPaletteOpen(false);}} notificationCount={notificationCount}/>{paletteOpen&&<CommandPalette snapshot={snapshot} onClose={()=>setPaletteOpen(false)} onNavigate={go}/ >}{notificationsOpen&&<NotificationCenter snapshot={activePlanning} onNavigate={go} onClose={()=>setNotificationsOpen(false)}/>}<main id="main-content" tabIndex={-1} key={location.pathname} className={"scroll route-enter"+(reduceMotion?" route-enter-reduced":"")} style={{"--route-from-y":(pageMotion.initial.y??0)+"px","--route-duration":pageMotion.transition.duration+"s"} as CSSProperties}><Routes><Route path="/" element={<DashboardStudio view={activePlanning} fullView={snapshot}/>}/><Route path="/assignments/:assignmentId" element={<AssignmentDetail snapshot={snapshot} onStatus={onStatus} onArtifactAttach={onArtifactAttach} onArtifactDownload={onArtifactDownload} onArtifactDelete={onArtifactDelete} artifactMessage={artifactMessage}/>}/><Route path="/assignments" element={<Assignments snapshot={snapshot} onStatus={onStatus} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete}/>}/><Route path="/courses" element={<CoursesWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/courses/:courseId" element={<CourseDetailWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/calendar" element={<CalendarWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/study" element={<StudyLab snapshot={snapshot} onCreate={onStudyCreate} onRate={onStudyRate} onDelete={onStudyDelete}/>}/><Route path="/gradebook" element={<Gradebook snapshot={snapshot} onCreate={onGradeCreate} onUpdate={onGradeUpdate} onDelete={onGradeDelete}/>}/><Route path="/resources" element={<ResourceLibraryWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/review" element={<ReviewCenter snapshot={snapshot} onSaveDraft={onDraftSave} onDeleteDraft={onDraftDelete}/>}/><Route path="/settings" element={<Settings snapshot={local} storedVersion={storedVersion} onRestored={onRestored} onReset={onReset} onImport={onImport} theme={theme} onThemeChange={onThemeChange}/>}/><Route path="/integrations/canvas" element={<CanvasConnectionPage index={useProjectionIndex()}/>}/><Route path="/ai" element={<AIWorkspace snapshot={activePlanning}/>}/><Route path="*" element={<Placeholder path={location.pathname} onReset={onReset}/>}/></Routes></main></>;
 }
 export default function App() {
   const [initialLoad] = useState(() => loadAcademicSnapshotResult());

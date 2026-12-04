@@ -45,8 +45,8 @@ export function loadDashboardStore(now = new Date().toISOString()): DashboardLoa
   // The saved text is unreadable: keep it aside (once) and fall back to the backup or the templates.
   try { if (store.getItem(DASHBOARD_UNREADABLE_KEY) === null) store.setItem(DASHBOARD_UNREADABLE_KEY, main); } catch { /* reported below */ }
   const backup = parseText(safeGet(store, DASHBOARD_BACKUP_KEY), now);
-  if (backup) return { status: "recovered", store: backup.store, problems: ["Your saved dashboard could not be read; the previous copy was restored. The unreadable text is kept in Settings."] };
-  return { status: "recovered", store: createDefaultStore(now), problems: ["Your saved dashboard could not be read and no previous copy exists; the starting layouts are shown. The unreadable text is kept in Settings."] };
+  if (backup) return { status: "recovered", store: backup.store, problems: ["Your saved dashboard could not be read; the previous copy was restored. The unreadable text is kept: download or discard it in Customize › Layouts."] };
+  return { status: "recovered", store: createDefaultStore(now), problems: ["Your saved dashboard could not be read and no previous copy exists; the starting layouts are shown. The unreadable text is kept: download or discard it in Customize › Layouts."] };
 }
 
 export type DashboardSave =
@@ -80,7 +80,7 @@ export function saveDashboardStore(next: DashboardStore, baseRevision: number, n
 
 /** The stored text this build could not read (Settings › Dashboard › Download), or null. */
 export function readUnreadableDashboardText(): string | null { const store = storage(); return store ? safeGet(store, DASHBOARD_UNREADABLE_KEY) : null; }
-/** Only after the user confirms in Settings. */
+/** Only after the user confirms (Customize › Layouts › Unreadable saved data). */
 export function discardUnreadableDashboardText(): boolean {
   const store = storage();
   if (!store) return false;

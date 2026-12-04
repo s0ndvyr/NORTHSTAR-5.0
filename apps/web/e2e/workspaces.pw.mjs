@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("dashboard, skip navigation, command palette and workspace navigation", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "Skip to main content" });
   await expect(skipLink).toBeFocused();
@@ -167,7 +167,7 @@ test("keeps AI and Canvas clearly in their unconnected demo boundaries", async (
 test("keeps the dashboard and assignments usable at an iPad Pro portrait viewport", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 1366 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
     document: document.documentElement.scrollWidth,
@@ -181,13 +181,13 @@ test("loads the cached application shell after network loss", async ({ page, con
   await page.goto("/");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   const controlled = await page.evaluate(() => Boolean(navigator.serviceWorker.controller));
   expect(controlled).toBe(true);
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   await context.setOffline(false);
 });
 
@@ -197,7 +197,7 @@ test("preserves concurrent edits until the conflict bundle save is acknowledged"
   // events, a suspended tab, or a delivery race), so it edits the same saved revision.
   await secondTab.addInitScript(() => { delete window.BroadcastChannel; });
   await secondTab.goto("/");
-  await expect(secondTab.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(secondTab.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
 
   const createAssignment = async (target, title) => {
     await target.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /^Assignments/ }).click();
