@@ -1,0 +1,12 @@
+# 5.0.4.2 -> 5.0.4.1 dashboard rollback check, run 2026-12-05T01:44Z
+# Generator: old-build-compat-generate-5.0.4.2.ts in the 5.0.4.2 tree (LIMITS.layouts = 24).
+# Check: old-build-compat-check-5.0.4.2.ts in a worktree of the 5.0.4.1 build 13ce01b (untouched).
+# An earlier run with LIMITS.layouts = 48 showed: '5.0.4.1 load: layouts=24 problems=[]' and 'layouts not loaded: Week 22 ... Week 27'
+# (6 layouts silently dropped, then lost on 5.0.4.1's save). The limit was therefore kept at 24.
+5.0.4.2 wrote: layouts=24 withPreset=13 withDraft=1
+5.0.4.1 load: status=loaded layouts=24 problems=[]
+5.0.4.1 active Normal layout shows: schedule,course-progress,priorities,month,coursework-status,deadline-chart,course-overview,today,quick-links,reminders (the SAVED arrangement; the unsaved changes are not shown)
+5.0.4.1 layouts not loaded: none
+5.0.4.1 save: layouts=24 withPreset=0 withDraft=0
+5.0.4.1 save: backup copy holds the 5.0.4.2 text unchanged: true
+5.0.4.2 reading 5.0.4.1's save: status=loaded layouts=24 problems=[]

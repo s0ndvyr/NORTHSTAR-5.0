@@ -67,7 +67,10 @@ export interface DashboardStore {
   snapshots: LayoutSnapshot[];
 }
 
-export const LIMITS = { layouts: 48, widgetsPerLayout: 40, snapshotsPerLayout: 10, snapshotsTotal: 80, nameLength: 60, unknownConfigChars: 4000 } as const;
+// layouts: 24 is the 5.0.4.1 limit, kept on purpose. 5.0.4.1 reads only the first 24 layouts, without a warning, and its
+// next save drops the rest, so a larger limit would lose saved layouts if the owner rolled back
+// (docs/5.0.4/evidence/old-build-compat-result-5.0.4.2.txt).
+export const LIMITS = { layouts: 24, widgetsPerLayout: 40, snapshotsPerLayout: 10, snapshotsTotal: 80, nameLength: 60, unknownConfigChars: 4000 } as const;
 export const DEFAULT_PREFERENCES: DashboardPreferences = { density: "comfortable", showSourceLabels: true, greeting: true, confirmRemove: true };
 
 export type IdSource = () => string;

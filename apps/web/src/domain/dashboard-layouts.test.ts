@@ -139,7 +139,7 @@ describe("saved arrangement and unsaved changes", () => {
     let full = store;
     while (full.layouts.length < LIMITS.layouts) full = saveLayoutAs(full, copy.id, "x", LATER, ids);
     expect(saveLayoutAs(full, copy.id, "one more", LATER, ids)).toBe(full);
-    expect(LIMITS.layouts).toBe(48);
+    expect(LIMITS.layouts).toBe(24); // unchanged from 5.0.4.1, so a rollback can never drop a saved layout
   });
   it("Discard returns to the saved layout; the discarded changes are kept as a restore point", () => {
     let store = fresh();
@@ -295,6 +295,13 @@ describe("card replacement", () => {
     expect(next.widgets[2]).toMatchObject({ type: "upcoming-work", size: "medium" });
     expect(next.widgets[2].id).not.toBe(target.id);
     expect(json(next.widgets.filter((_, index) => index !== 2))).toEqual(json(layout.widgets.filter((_, index) => index !== 2)));
+    // The kept size is the replaced card's, not the new card's default (negative control NC-5042-2): a large Course
+    // Overview replaced by Recorded Scores (default medium, supports large) stays large; a wide Coursework Status
+    // replaced by a Note (default medium, supports wide) stays wide.
+    const large = layout.widgets.findIndex(item => item.type === "course-overview" && item.size === "large");
+    expect(replaceWidget(layout, layout.widgets[large].id, "grades", LATER, ids, 3).widgets[large]).toMatchObject({ type: "grades", size: "large" });
+    const wide = layout.widgets.findIndex(item => item.type === "coursework-status" && item.size === "wide");
+    expect(replaceWidget(layout, layout.widgets[wide].id, "note", LATER, ids, 3).widgets[wide]).toMatchObject({ type: "note", size: "wide" });
   });
   it("adapts the size when the new card does not support it, preferring the same width and no new gaps", () => {
     const layout = activeLayoutOf(fresh());

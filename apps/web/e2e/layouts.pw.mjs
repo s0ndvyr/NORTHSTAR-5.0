@@ -72,7 +72,7 @@ test("J90 named layouts: save, save as new, discard, rename, duplicate, delete, 
   expect(await arrangement(page)).toEqual(labWeek);
   // Library: duplicate, rename with a new mode, search, filter, delete with confirmation.
   await openLayouts(page);
-  await expect(dialog(page).getByRole("heading", { name: /Your layouts/ })).toContainText("(4 of 48)");
+  await expect(dialog(page).getByRole("heading", { name: /Your layouts/ })).toContainText("(4 of 24)");
   await expect(layoutRow(page, "Lab week")).toContainText("In use");
   await page.getByRole("button", { name: "Duplicate Lab week", exact: true }).click();
   await expect(layoutRow(page, "Lab week copy")).toContainText("In use");
@@ -95,7 +95,7 @@ test("J90 named layouts: save, save as new, discard, rename, duplicate, delete, 
   await page.getByRole("button", { name: "Delete Exam crib", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Delete layout?" }).getByRole("button", { name: "Delete" }).click();
   await expect(layoutRow(page, "Exam crib")).toHaveCount(0);
-  await expect(dialog(page).getByRole("heading", { name: /Your layouts/ })).toContainText("(4 of 48)");
+  await expect(dialog(page).getByRole("heading", { name: /Your layouts/ })).toContainText("(4 of 24)");
   await closeSheet(page);
   await page.reload();
   await expect(page.locator(".dash-card").first()).toBeVisible();
@@ -104,16 +104,16 @@ test("J90 named layouts: save, save as new, discard, rename, duplicate, delete, 
   expect((await stored(page)).layouts.find(layout => layout.name === "Everyday").widgets.length).toBe(EVERYDAY.length);
 });
 
-test("J90b the library stays navigable with many layouts: counts, search, mode filter and scrolling inside the sheet", async ({ page }) => {
+test("J90b the library stays navigable with many layouts: counts, search, mode filter, scrolling inside the sheet, the limit", async ({ page }) => {
   await customize(page);
   await cardAction(page, "Today", "Move earlier");
   await saveLayout(page);
-  // 40 saved layouts (presentation settings only; no academic records), written as a previous session would have.
+  // 23 saved layouts (presentation settings only; no academic records), written as a previous session would have.
   await page.evaluate(key => {
     const store = JSON.parse(localStorage.getItem(key));
     const base = store.layouts[0];
     const modes = ["normal", "study", "exam"];
-    for (let n = 1; n <= 37; n++) {
+    for (let n = 1; n <= 20; n++) {
       store.layouts.push({ ...base, id: "many-" + n, name: "Week " + n + (n % 5 === 0 ? " review" : ""), mode: modes[n % 3], preset: undefined, widgets: base.widgets.map((widget, index) => ({ ...widget, id: "many-" + n + "-" + index })), createdAt: new Date(Date.UTC(2026, 8, n)).toISOString(), updatedAt: new Date(Date.UTC(2026, 8, n)).toISOString() });
     }
     store.revision += 1;
@@ -122,17 +122,17 @@ test("J90b the library stays navigable with many layouts: counts, search, mode f
   await page.reload();
   await expect(page.locator(".dash-card").first()).toBeVisible();
   await openLayouts(page);
-  await expect(dialog(page).getByRole("heading", { name: /Your layouts/ })).toContainText("(40 of 48)");
-  await expect(page.locator(".dash-layout-list li")).toHaveCount(40);
+  await expect(dialog(page).getByRole("heading", { name: /Your layouts/ })).toContainText("(23 of 24)");
+  await expect(page.locator(".dash-layout-list li")).toHaveCount(23);
   // The active layout is listed first; the rest most recent first.
   await expect(page.locator(".dash-layout-list li").first()).toContainText("In use");
   await page.getByLabel("Search layouts").fill("review");
-  await expect(page.locator(".dash-layout-list li b")).toHaveText(["Week 35 review", "Week 30 review", "Week 25 review", "Week 20 review", "Week 15 review", "Week 10 review", "Week 5 review"]);
+  await expect(page.locator(".dash-layout-list li b")).toHaveText(["Week 20 review", "Week 15 review", "Week 10 review", "Week 5 review"]);
   await page.getByRole("group", { name: "Show layouts for" }).getByRole("button", { name: "Study" }).click();
-  // Study is n % 3 === 1: 10, 25 (and the review ones among them).
-  await expect(page.locator(".dash-layout-list li b")).toHaveText(["Week 25 review", "Week 10 review"]);
+  // Study is n % 3 === 1 (1, 4, 7, 10, 13, 16, 19); of those, only 10 is a review.
+  await expect(page.locator(".dash-layout-list li b")).toHaveText(["Week 10 review"]);
   await page.getByLabel("Search layouts").fill("");
-  await expect(page.locator(".dash-layout-list li")).toHaveCount(14); // n % 3 === 1 for n = 1..37 is 13 layouts, + Study session
+  await expect(page.locator(".dash-layout-list li")).toHaveCount(8); // 7 of the added layouts + Study session
   await page.getByRole("group", { name: "Show layouts for" }).getByRole("button", { name: "All modes" }).click();
   // The sheet scrolls; the page never scrolls sideways; the last row can be reached and opened.
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1);
@@ -145,7 +145,7 @@ test("J90b the library stays navigable with many layouts: counts, search, mode f
   await page.evaluate(key => {
     const store = JSON.parse(localStorage.getItem(key));
     const base = store.layouts[0];
-    for (let n = 1; store.layouts.length < 48; n++) store.layouts.push({ ...base, id: "fill-" + n, name: "Fill " + n, widgets: base.widgets.map((widget, index) => ({ ...widget, id: "fill-" + n + "-" + index })) });
+    for (let n = 1; store.layouts.length < 24; n++) store.layouts.push({ ...base, id: "fill-" + n, name: "Fill " + n, widgets: base.widgets.map((widget, index) => ({ ...widget, id: "fill-" + n + "-" + index })) });
     store.revision += 1;
     localStorage.setItem(key, JSON.stringify(store));
   }, DASHBOARD_KEY);
@@ -153,8 +153,8 @@ test("J90b the library stays navigable with many layouts: counts, search, mode f
   await expect(page.locator(".dash-card").first()).toBeVisible();
   await openLayouts(page);
   await expect(page.getByRole("button", { name: "New layout" })).toBeDisabled();
-  await expect(dialog(page)).toContainText("You have the maximum of 48 layouts. Delete one to add another.");
-  expect((await stored(page)).layouts).toHaveLength(48);
+  await expect(dialog(page)).toContainText("You have the maximum of 24 layouts. Delete one to add another.");
+  expect((await stored(page)).layouts).toHaveLength(24);
 });
 
 test("J91 three starter layouts: distinct, usable, customizable, saved under a new name, and the starter can be used again", async ({ page }) => {
@@ -347,6 +347,16 @@ test("J94 replacing a card keeps its place and size, adapts when it must, change
   for (const key of ["x", "y", "width", "height"]) expect(Math.abs(newBox[key] - box[key])).toBeLessThanOrEqual(1);
   // Focus lands on the new card, so keyboard and VoiceOver users continue from the same place.
   await expect(page.getByRole("button", { name: "Replace Deadlines", exact: true })).toBeFocused();
+  // The kept size is the replaced card's, not the new card's default: the large Course Overview becomes a large
+  // Recorded Scores card (its default is medium).
+  const largePosition = after.findIndex(item => item === "Course Overview:large");
+  await page.getByRole("button", { name: "Replace Course Overview", exact: true }).click();
+  await page.getByLabel("Search cards").fill("recorded scores");
+  await expect(libraryCard(page, "Recorded Scores")).toContainText("Keeps the large size");
+  await page.getByRole("button", { name: "Replace with Recorded Scores" }).click();
+  expect((await arrangement(page))[largePosition]).toBe("Recorded Scores:large");
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await arrangement(page)).toEqual(after);
   // A size the new card does not support: it adapts, and the library says so before choosing.
   const widePosition = after.findIndex(item => item.startsWith("Coursework Status:"));
   await cardAction(page, "Coursework Status", "Replace…");
