@@ -89,3 +89,95 @@ The closed 5.0.3 build (`3279a7f`) loads, edits and saves 5.0.4 data without los
 ## 7. Not covered by automation
 
 Safari on iPadOS, real touch and Apple Pencil, VoiceOver, iPadOS text size, system Reduce Motion, real offline (owner checklist); real Canvas (NSX-027).
+
+## 8. 5.0.4.2 — Layout management (application version 5.0.4.2)
+
+Same environment and limits as above (Chromium in the development container, demo workspace and simulated provider; not Safari on iPadOS, not real Canvas).
+
+### 8.1 Qualification
+
+| Item | Value |
+|---|---|
+| Qualified commit | `96d946b533f9a4d8fb77f0d8870acc907fc06fbf` (5.0.4.2 frozen) |
+| Tree | `3fbe8cea04dec79da06d0d70d95192a55293e30d` |
+| Result | **ALL STEPS PASSED** ([log](evidence/qualification-96d946b.log)) |
+| Domain tests | 38 files, 420 tests passed |
+| Browser journeys per build | 102 journeys per build, no failures: default build 100 passed, 2 skipped; CSP-enforced build 101 passed, 1 skipped; O-2 gate-closed build 98 passed, 4 skipped (the skips are by design, depend on the build, and are the same as in 5.0.4.1, which had 92 journeys) |
+| Bundle (budgets unchanged) | JavaScript 769.53 / 800 KiB raw, 225.72 / 250 KiB gzip; CSS 122.68 / 125 KiB raw, 22.18 / 30 KiB gzip; total 247.90 / 300 KiB gzip |
+| Production dependency audit | 0 vulnerabilities (development advisories: 0 too) |
+
+### 8.2 Domain tests added (`src/domain/dashboard-layouts.test.ts`, 26 tests)
+
+Starters (distinct; Everyday has the 5.0.4 cards and sizes; every starter leaves no empty cells at 2, 3 and 4 columns; a 5.0.4-order Everyday is kept and Reset to Default adds the new default beside it); using a starter; unsaved changes (only the copy changes; returning to the saved arrangement clears them); Save (restore point); Save as new (independent copy, original reverted, unique names, limit); Discard (restore point); checklist ticks never create unsaved changes; persistence round-trip and tampered drafts (untrusted input); export / import / duplicate never carry unsaved changes; Reset to starter; Reset to Default (all plans); empty layouts and New layout sources; moving a layout to another mode (each mode keeps one); replacement (position and size kept, including when the new card's default differs; adapted sizes; shared settings carried; refusals; Discard reverts); grid gaps; size suggestion; the 40-card limit.
+
+### 8.3 Browser journeys added (`e2e/layouts.pw.mjs`)
+
+| Journey | Covers |
+|---|---|
+| J90 | Save disabled until a change; Unsaved badge; Save as new (name, original unchanged); Save; Discard from the unsaved bar (Keep them, then Discard changes); reload keeps the active layout and its arrangement; Duplicate, Rename with a new mode, mode filter, search (case-insensitive, no match), Delete (Cancel, then Delete); reload |
+| J90b | 23 layouts: count, active first, search, mode filter, scrolling to and opening the last row, no sideways scrolling; at 24: New layout disabled with the explanation |
+| J91 | The three starters: each opens in its mode with live data and no unavailable card; distinct sets; customize Study and Save as new "My study"; the starter is untouched; a saved, customized Everyday plus "Use the Everyday starter" adds "Everyday 2" and keeps the student's version; reload |
+| J92 | Reset to Default from another mode (Cancel changes nothing; confirm shows the default, no layout added); with unsaved changes (message, restore point); after customizing and saving the default ("Everyday 2" added; customized layout and other modes unchanged); reload |
+| J93 | Empty layout: empty state in and out of customizing; Add your first card; four cards added without closing the library; no empty grid cells at 3 columns; resize, replace, remove; Save; reload; other layouts unchanged |
+| J94 | Replace keeps position and box (measured relative to the grid) and every other card; refusals (current card, single-use card); a large card stays large when the new card's default is medium; adapted size announced and applied; Undo / Redo; focus on the new card; replacing an unavailable card; the restore point keeps the replaced unknown card |
+| J95 | A 40-card layout at 820×1180, 1180×820, 1024×1366, 1366×1024 and 390×844: column count, no sideways scrolling, 160 px rows and 16 px gaps, no card content spilling sideways; Add card and Duplicate disabled at 40; a 30-step drag across the grid with long tasks recorded (none in 4 of 4 runs; the assertion is < 200 ms) |
+| J96 | Touch (`hasTouch`, CDP touch events) and pen (CDP mouse events with `pointerType: "pen"`): the page reports a coarse pointer; 40 px grips and card buttons, 44 px menu rows, no target under 24 px; tap opens and outside tap closes the menu; a 4–5 px wobble is a tap; finger drag reorders; pen drag reorders and resizes; tap Replace; the recorded pointer types include "touch" and "pen" |
+| J97 | Reduced motion: control (the menu animates without the preference); with it, the menu, sheet and backdrop do not animate and cards have no animation or transition; editing still works |
+| J98 | Keyboard: menu button semantics (`aria-haspopup`, `aria-expanded`); ↓ opens on the first item; End, wrap-around, Escape returns focus; Enter on Move earlier moves the card, keeps focus on its menu button and announces it; Ctrl+S saves and announces; Tab stays inside a sheet; Escape returns focus to the opener; the layout library by keyboard |
+
+### 8.4 Changed journeys (no assertion removed or weakened)
+
+The 5.0.4 editor's side panel (tabs "Add widgets", "Layouts", "Display") and the row of buttons on each card were replaced by a toolbar, sheets and a card menu. The journeys were moved to the new controls; each keeps its assertions, and most gained some.
+
+| Journey | Change |
+|---|---|
+| helpers | `customize` waits for the "Customizing" toolbar instead of the old panel heading. `waitSaved` reads the save indicator's state (`data-state="saved"`) instead of its text, because a stored layout with unsaved changes now reads "Unsaved changes · kept on this device". Card actions go through the card menu. Shared by both files (`e2e/dashboard-helpers.mjs`) |
+| J78 | Move through the card menu; **added:** the unsaved status text, and the no-academic-records check repeated after Save |
+| J79 | "Add widgets" tab → Add card sheet; "Search widgets" → "Search cards"; "No widgets match" → "No cards match"; card settings via the menu. **Added:** the library stays open and lists what was added; the unsaved bar; Save from the bar; reload after Save; the saved store holds the note and checklist with no unsaved changes |
+| J80 | Size select → the menu's size radios (same options asserted, plus the checked one). **Added:** Save, reload, stored layout has no unsaved changes |
+| J81 | Display tab → Display sheet; wording "widget" → "card"; Remove via the menu |
+| J82 | Duplicate, rename, create, delete and restore through the layout library; "blank" → Empty layout ("“Minimal” is empty"). The old "Reset … / Before reset / Restore" and "Save layout / Saved by you" steps became 5.0.4.2's equivalents: Reset to the starter (shown as unsaved changes), Discard (the arrangement returns), **Show** the discarded version (it comes back), Save, and **Show** the previous saved version (the arrangement returns). Each still asserts the arrangement before and after, so a restore point that did not restore would still fail |
+| J83 | Helpers only |
+| J84 | Layouts tab → Layouts sheet. The unknown card is injected after Save into the **saved** layout (asserted to have no unsaved changes), so the injection cannot be hidden by a draft. Wording "widget" → "card". The kept-settings check now covers the saved and unsaved copies, and Save. The import count is read from the library list. **Added:** an imported unsaved change is ignored |
+| J85 | Helpers; **added:** Save in the second tab is adopted by the first |
+| J86 | 4 surfaces → 10 (toolbar, card menu, add card, replace card, layout library, new layout, Save as new, display, card settings, unsaved bar). Two harness fixes: contrast-sample markers are cleared between surfaces (the second surface's measurement found the first surface's markers: a strict-mode error, not a pass), and text covered by an open menu or a sheet's backdrop is not pixel-sampled. That matches the existing rule for text under an open dialog; each skip is recorded as an annotation |
+| J47 (provider.pw.mjs) | **Pre-existing defect, not caused by 5.0.4.2:** the fixture's "Lab Section" is tomorrow at 19:00; weeks start on Sunday, so on Saturdays it is in next week's view. J47 failed on Saturday 2026-12-05 on the untouched 5.0.4.1 build too (reproduced in a worktree of `13ce01b`). J47 now moves to the next week on Saturdays; the assertion is unchanged |
+
+**Emulation note (J96):** after a DevTools-protocol touch drag, Chromium swallows the click of the next tap. A plain test element with none of the app's code shows the same thing (reproduced during development), so J96 sends one neutral tap on the heading after its touch drags. This is a property of the emulation and says nothing about Safari on iPadOS; device behaviour is iPad check 28.
+
+### 8.5 Defects the new journeys found in the first 5.0.4.2 draft (fixed before qualification)
+
+| Found by | Defect | Fix |
+|---|---|---|
+| J78–J98 | A card menu opened just after a scroll (bringing the button into view; on iPad, the end of a momentum scroll) was closed at once by that scroll event | The menu closes on scroll only when its button actually moved (`MenuButton.tsx`) |
+| J86 | Library cards already on the layout were dimmed (opacity .72): their text fell to 2.79–4.36:1 | Marked with a dashed border instead |
+| J98 | After "Move earlier" from a card menu, focus jumped to the drag handle instead of returning to the menu button (the WAI-ARIA pattern) | Focus returns to the card's menu button; arrow-key moves keep focus on the handle |
+| Rollback check (§8.7) | A layout limit of 48 would lose layouts on rollback to 5.0.4.1 | Limit kept at 24 |
+
+### 8.6 Negative controls ([log](evidence/negative-controls-5.0.4.2.log))
+
+**12 of 12 caught.** NC-5042-2 was not caught at first: replacement silently using the new card's default size. Every test replacement had used a card whose default equalled the kept size. The unit test and J94 were strengthened, and the rerun caught it; the first result is kept in the log.
+
+| Control | Defect injected | Caught by |
+|---|---|---|
+| NC-5042-1 | Replace moves the new card to the end | 3 unit tests (and J94) |
+| NC-5042-2 | Replace ignores the replaced card's size | "keeps the position and size …" (after strengthening) |
+| NC-5042-3 | Save as new leaves the changes on the original | "Save as new makes an independent layout …" |
+| NC-5042-4 | Save keeps no restore point | "Save writes the changes … restore point" |
+| NC-5042-5 | Discard keeps no restore point | 2 tests |
+| NC-5042-6 | A checklist tick creates unsaved changes | "personal content ticked inside a card …" |
+| NC-5042-7 | Reset to Default overwrites the customized default | 2 tests |
+| NC-5042-8 | Stored unsaved changes not validated | "unsaved changes survive a reload … untrusted input" |
+| NC-5042-9 | Export includes unsaved changes | "export contains saved layouts only …" |
+| NC-5042-10 | Returning to the saved arrangement still counts as unsaved | "customizing changes only the unsaved copy …" |
+| NC-5042-11 (built bundle) | Dimmed library cards | J86, all 4 viewports and themes |
+| NC-5042-12 (built bundle) | Menu closes on any scroll | 19 of 22 dashboard journeys |
+
+### 8.7 Rollback to 5.0.4.1 ([result](evidence/old-build-compat-result-5.0.4.2.txt))
+
+A 5.0.4.2 store with 24 layouts, starter tags and unsaved changes was written through the real 5.0.4.2 storage code. It was then loaded, edited and saved by the **untouched 5.0.4.1 code** (worktree of `13ce01b`) and read back by 5.0.4.2. All 24 layouts were kept. 5.0.4.1 shows the saved arrangements; its first save drops the unsaved changes and starter tags; its backup copy holds the 5.0.4.2 text; 5.0.4.2 reads 5.0.4.1's save with no problem. An earlier run with a limit of 48 showed 6 layouts silently dropped, so the limit was kept at 24.
+
+### 8.8 Not covered by automation
+
+Safari on iPadOS, real finger and Apple Pencil on the new controls, VoiceOver's reading of the card menu and sheets, iPadOS text size, the system Reduce Motion setting, the look and feel (iPad checks 3, 6, 8–11, 14, 21–30); real Canvas (NSX-027).
+

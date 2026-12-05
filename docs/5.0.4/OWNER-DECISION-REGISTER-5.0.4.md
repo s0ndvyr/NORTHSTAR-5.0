@@ -68,3 +68,14 @@ A hosted preview needs the branch or a build published, which the assignment say
 | E4 | A cleared adjustment keeps its overlay record with empty (null) fields | Same as other 5.0.1 overlays; keeps the edit history |
 | E5 | Undo / redo limited to 50 steps per tab; restore points limited to 10 per layout | Bounded storage |
 | E6 | The fix after the failed 5.0.4 qualification is released as 5.0.4.1 rather than by un-freezing 5.0.4 | The policy forbids reusing a frozen version for different code, and `version:record` refuses it; 5.0.4 was never delivered, so nothing was shown to the owner as 5.0.4 |
+
+## 5. 5.0.4.2 (layout management): decisions and requests
+
+- **No owner decision was made or assumed in 5.0.4.2.** Requests A–D are unchanged and still open. Request C (acceptance and closure) and Request D (hosted preview) now concern the build 5.0.4.2.
+- **Rollback note for Request B (extension):** rolling back from 5.0.4.2 to 5.0.4.1 keeps every saved layout but drops unsaved layout changes and the starter tag (R-504-09). It is listed for the owner's acknowledgement together with Request B; no action is needed unless a rollback is planned.
+- **Engineering decisions within the assignment (reversible, for review):**
+  1. Layouts are **saved explicitly**; changes are kept on the device as unsaved changes in between, so autosave can never lose work and a layout changes only when the student says so.
+  2. **Layout limit kept at 24.** A first draft raised it to 48. The rollback check showed that 5.0.4.1 would silently drop layouts beyond 24, so it was reverted.
+  3. **Everyday card order** changed so the default leaves no empty grid cells at 2, 3 and 4 columns (same cards and sizes). Existing saved layouts are not changed.
+  4. **Reset to Default never overwrites** a customized default; it adds a fresh copy.
+  5. **J47 test fix:** made weekday-independent (pre-existing defect, reproduced on the untouched 5.0.4.1 build).

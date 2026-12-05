@@ -63,3 +63,11 @@ Procedure if a rollback is ever needed: (1) in 5.0.4, export the dashboard layou
 ## 7. Privacy
 
 All of this is stored in plaintext on the device (unchanged R-503-14, security review deferred to 5.0.6). Layout exports contain only layouts and your widget text; they never contain academic records, Canvas data or credentials.
+
+## 8. 5.0.4.2 additions (layout management)
+
+- **Same store, same schema version (1).** Each layout may now carry `preset` (the starter it came from) and `draft` (its unsaved changes: columns, cards, updatedAt). Restore points gain two reasons: `before-save` (the previous saved version, kept by Save) and `unsaved-changes` (kept by Discard and by Reset to Default when it discards). No persistent key was added; no migration; a 5.0.4.1 store is read unchanged.
+- **Unsaved changes are autosaved** with the rest of the store (same revision check against other tabs, same backup copy). They survive reloads and closing the tab until Save, Save as new or Discard.
+- **Validation:** unsaved changes are untrusted input like everything else: each card is validated; an unreadable draft is left out with a message and the saved layout is used; a draft equal to the saved layout is dropped. Exports never contain unsaved changes and imports ignore them.
+- **Limits unchanged:** 24 layouts (kept on purpose for rollback safety), 40 cards per layout, 10 restore points per layout.
+- **Rollback to 5.0.4.1:** no saved layout is lost; unsaved changes and the starter tag are dropped on 5.0.4.1's first save (the 5.0.4.2 text stays in the backup copy until its second save). Save or Discard before rolling back. Evidence: `evidence/old-build-compat-result-5.0.4.2.txt`; details: LAYOUT-MANAGEMENT-5.0.4.2.md §9. Rolling back further, to 5.0.3, is unchanged (§6).

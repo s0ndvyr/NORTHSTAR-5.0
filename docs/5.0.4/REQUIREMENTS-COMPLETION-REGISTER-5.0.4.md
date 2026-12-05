@@ -63,3 +63,26 @@ Status values: **Done** (implemented and verified by the cited automated tests i
 | X-10 | Phase tracker; iPad checklist; final report | A§deliverables | Done | PHASE-TRACKER-5.0.4.md; IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.4.md; PHASE-5.0.4-CLOSURE-REPORT.md |
 | X-11 | Physical iPad verification | A§deliverables | **Pending — owner** | iPad checklist (not performed by Claude) |
 | X-12 | Real Canvas verification | NSX-027 | **Pending — NSX-027** | Simulated provider only |
+
+## 5.0.4.2 Layout management and dashboard customization (assignment of 2026-12-05)
+
+Origin "U" = the 5.0.4.2 assignment, section number. Status "Done" means implemented and covered by the cited automated tests in the qualified build; physical iPad and owner acceptance are separate (X-11, Request C).
+
+| ID | Requirement | Origin | Status | Implementation and verification |
+|---|---|---|---|---|
+| L-01 | Save the current layout; custom name; save changes; save as new copy; rename; duplicate; load | U1 | Done | LAYOUT-MANAGEMENT-5.0.4.2.md §1–§2; dashboard-layouts tests; J90, J82 |
+| L-02 | Layout library that stays navigable as it grows | U1 | Done | Search, mode filter, recency order, thumbnails, counts; J90b (23 layouts and the limit) |
+| L-03 | Delete user-created layouts with confirmation; persist across reloads | U1 | Done | Delete asks; Deleted layouts › Restore; J90, J82; reload assertions in J79, J80, J90–J93 |
+| L-04 | Saving preserves card selection, placement, sizing, order and layout settings | U1 | Done | Save writes the working arrangement (columns + cards with settings); J80 (sizes, order after reload), J93 |
+| L-05 | Three distinct, useful starter layouts at initialization; select, customize, save, save under a new name, return | U2 | Done | Everyday, Study session, Exam preparation; J91; unit tests (distinct, gap-free) |
+| L-06 | Starters extensible; no invented academic data | U2 | Done | `LAYOUT_PRESETS` array; live data only (§3); J91 asserts no unavailable cards |
+| L-07 | Reset to Default restores the original default; distinct from loading; never silently deletes saved layouts; confirmation | U3 | Done | §4; J92 (all cases); NC-5042-7 |
+| L-08 | Empty layout with a card library; arrange, resize, remove, replace; save under a name; intuitive empty state | U4 | Done | §5; J93 |
+| L-09 | Contextual Replace with a picker; position and size kept when compatible, otherwise adapted; unrelated customization kept | U5 | Done | §6; J94 (box measured), unit tests; NC-5042-1, -2 |
+| L-10 | Spacious sizing for the 11-inch iPad Pro; responsive; overflow not solved by shrinking; balanced layouts | U6 | Done (owner device check pending) | 160 / 16 px kept; gap-free starters and size suggestion; J95 (390 px to 13"), J86 |
+| L-11 | Layout-management entry point, contextual card menus, quick save and load, switching, confirmations, active-layout indicator, finger and Pencil friendly, uncluttered dashboard | U7 | Done (owner device check pending) | §7; J96 (touch and pen emulation), J98; iPad checks 21–30 |
+| L-12 | Pencil and drag responsiveness; smooth menus; no needless re-renders; reduced motion; accessibility | U8 | Done (owner device check pending) | §8; J95 (no long task, 40 cards), J97, J86 on every surface |
+| L-13 | Reuse the existing architecture; no second layout system; preserve academic data, Canvas integration and settings; persistence, validation and versioning conventions | U9 | Done | §9; schemaVersion 1, optional fields, no migration, no new key; academic store and Canvas code unchanged |
+| L-14 | Tests for every new behaviour; real suite, TypeScript, build, browser tests; no mock substitutes | U10 | Done | TEST-EVIDENCE-MAP-5.0.4.md §8; qualification log |
+| L-15 | Version 5.0.4.2 everywhere; branch and history kept; no deployment; no push without authorization | U11 | Done | `version:status` frozen and matching; new commits only; nothing pushed or deployed |
+| L-16 | Completion report with honest status distinctions | U12 | Done | UPDATE-REPORT-5.0.4.2.md |
