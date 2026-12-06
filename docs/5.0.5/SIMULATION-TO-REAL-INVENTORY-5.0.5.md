@@ -17,7 +17,7 @@ Classes: **1** real and verified · **2** real but unverified · **3** partially
 | Demo workspace data | 4 | `demo-data.ts`; labelled demo | Archived; personal workspace starts empty (Addendum §10) | see the WP-6 handoff |
 | Automatic refresh | 3 (only while the app is open) | `useProviderStore.ts` | Server-side schedule needs the deployed Worker and a cron (deployment gate) | 3 |
 | Dashboard widgets (28) | 1 for local data; 2 for Canvas data | projection-driven; widget sources declared | Real Canvas | see the WP-6 handoff |
-| AI assistant / AI Workspace | 4 | `createSimulationAssistant`; "SIMULATION ONLY" | Workers AI adapter + verification + qualified model | see the WP-4 handoff |
+| AI assistant / AI Workspace | 4 | `createSimulationAssistant`; "SIMULATION ONLY" | Workers AI adapter + verification + qualified model | Server side **implemented, closed** (AI-FOUNDATION-5.0.5.md): AI routes answer unavailable with the reason; no simulated output on them. App UI: WP-6 |
 | AI context builder | 1 (deterministic) | `buildAssistantContext` tests | — | 1 |
 | Study Lab (self-written items, study guides) | 1 (deterministic) | study tests | AI generation: inference gate | see the WP-6 handoff |
 | Practice and mock exams | 5 (excluded by NS-SCOPE-001 until Addendum §5) | — | Addendum §5 allows personal, ungraded, untimed practice | see the WP-6 handoff |

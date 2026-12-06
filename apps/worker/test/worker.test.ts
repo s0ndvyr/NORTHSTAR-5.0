@@ -34,7 +34,7 @@ describe("northstar-505 Worker: app, health and security headers (AC-02)", () =>
     expect(WEB_VERSION).toBe("5.0.5");
   });
 
-  it("unknown API paths are 404, including AI paths not yet implemented", async () => {
+  it("unknown API paths are 404, including unknown AI paths", async () => {
     expect((await worker.server.fetch("/api/other")).status).toBe(404);
     const b = browser(worker);
     await b.login();

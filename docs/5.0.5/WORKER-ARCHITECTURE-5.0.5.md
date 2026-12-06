@@ -30,6 +30,7 @@ All API routes are under `/api/northstar/v1`. Anything else under `/api/` answer
 | `POST /owner/logout` | App header | Revokes the session server-side |
 | `GET /owner/audit` | Owner | The last 100 audit events |
 | BFF routes (`/connection`, `/oauth/start`, `/oauth/callback`, `/disconnect`, `/provider/read`) | Owner, rate-limited | As in 5.0.1–5.0.4, unchanged |
+| `/ai/status`, `/ai/respond`, `/ai/qualification`, `/ai/qualification/run` | Owner, app header, rate-limited (also 30 AI requests per 10 minutes) | Added in WP-5. Closed by default: every route answers "unavailable" with the reason (AI-FOUNDATION-5.0.5.md) |
 | `/simulated/scenario` | Owner | Exists only when the simulated provider is active, which is refused on any non-local origin |
 
 ## 4. Controls

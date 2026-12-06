@@ -1,6 +1,7 @@
 import { BFF_BASE_PATH } from "../../web/src/domain/bff-contract";
 import webPackage from "../../web/package.json";
 import { clientTag, listAudit, pendingAuditWrites, pruneAudit, recordAudit } from "./audit";
+import { aiRoute } from "./ai-routes";
 import { bffFor, publicOriginOf } from "./bff";
 import { pruneBffSessions } from "./d1-session-store";
 import { WORKER_NAME, type WorkerEnv } from "./env";
@@ -16,6 +17,7 @@ import { apiRule, countOf, hit, loginRules, pruneRateLimits, retryAfter } from "
  *   - POST /api/northstar/v1/owner/login     owner passphrase login (rate-limited)
  *   - POST /api/northstar/v1/owner/logout
  *   - GET  /api/northstar/v1/owner/audit     recent audit events (owner only)
+ *   - /api/northstar/v1/ai/*                 AI routes (owner only; ai-routes.ts), unavailable until every §8 gate is met
  *   - the Canvas BFF routes (owner only), unchanged and read-only.
  * Anything else under /api/ is 404. Fail closed: a missing secret, an unknown mode or a database error never opens a route.
  */
@@ -51,9 +53,6 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
 
   if (!url.pathname.startsWith(BFF_BASE_PATH + "/")) return failure("invalid-request", 404, "Not found");
 
-  // AI routes arrive in work package 5 (zero-spend policy, model registry); until then there is no AI route at all.
-  if (url.pathname.startsWith(BFF_BASE_PATH + "/ai/")) return failure("invalid-request", 404, "Not found");
-
   // Everything below needs an owner session.
   const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
   const navigation = url.pathname === BFF_BASE_PATH + "/oauth/start" || url.pathname === BFF_BASE_PATH + "/oauth/callback";
@@ -65,6 +64,12 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   if (await hit(env.DB, rule, now) > rule.limit) {
     recordAudit(env.DB, { event: "api", outcome: "rate-limited", client: await clientTag(request, env.NORTHSTAR_BFF_SECRET) });
     return failure("rate-limited", 429, "Too many requests", retryAfter(rule, now));
+  }
+
+  const AI = BFF_BASE_PATH + "/ai";
+  if (url.pathname.startsWith(AI + "/")) {
+    if (!trustedAppRequest(request, publicOrigin)) return failure("invalid-request", 403, "Request not accepted");
+    return aiRoute(request, env, url.pathname.slice(AI.length), method, owner.tokenHash, now);
   }
 
   const setup = await bffFor(env, request, event => {

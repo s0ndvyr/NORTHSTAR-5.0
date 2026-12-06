@@ -37,7 +37,14 @@
     // NSX-027 / NS-CAN-011 written authorization reference. Empty = gate closed (binding, Addendum §2).
     "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD": "",
     // Owner-recorded strict-$0 account verification (Addendum §8). Empty = live inference disabled.
-    "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION": ""
+    "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION": "",
+    // The one QUALIFIED text model to use (apps/web/src/domain/ai-models.ts). Empty, unknown, candidate-only or
+    // paid-billing-required = AI unavailable. There is never a fallback model.
+    "NORTHSTAR_AI_MODEL": "",
+    // Optional lower daily Neuron cap. Never above 9,000 (Addendum §8); a higher or invalid value is clamped to 9,000.
+    "NORTHSTAR_AI_DAILY_NEURON_CAP": "",
+    // Owner's separate authorization reference for live model-qualification tests (Addendum §8). Empty = refused.
+    "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION": ""
   }
   // Secrets (never in this file; `.dev.vars` locally, `wrangler secret put` at an authorized deployment):
   //   NORTHSTAR_OWNER_PASSPHRASE_HASH  output of `npm run owner:hash` (PBKDF2-SHA-256)

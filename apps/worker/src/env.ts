@@ -10,6 +10,12 @@ export interface WorkerEnv extends Env {
   NORTHSTAR_BFF_SECRET?: string;
   /** The school-issued developer key secret. Only after NSX-027 authorization. */
   NORTHSTAR_CANVAS_CLIENT_SECRET?: string;
+  /**
+   * The Workers AI binding. Deliberately NOT declared in wrangler.jsonc: in local development an AI binding always
+   * calls the real account (remote), which Addendum §8 forbids until zero-spend is verified and the owner authorizes
+   * it. Added only at an authorized deployment (LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md). Missing: AI unavailable.
+   */
+  AI?: unknown;
 }
 
 export const WORKER_NAME = "northstar-505";

@@ -59,3 +59,30 @@ describe("owner sign-in calls", () => {
     expect(calls[0].init.method).toBe("POST");
   });
 });
+
+describe("AI calls (5.0.5 Worker AI routes)", () => {
+  const status = { live: false, refusals: ["verification-missing", "ai-not-bound", "no-qualified-model"], messages: ["AI is off: …"], model: null, verificationRecorded: false, usage: { day: "2026-12-06", cap: 9000, charged: 0, remaining: 9000 }, registry: { candidates: 8, qualified: 0, pricingSource: "x" } };
+
+  it("reports the server's AI status; no server, owner sign-in and malformed answers are distinct, never 'live'", async () => {
+    const worker = server({ "/api/northstar/v1/ai/status": { status: 200, body: status } });
+    expect(await worker.client.aiStatus()).toMatchObject({ kind: "server", status: { live: false, refusals: status.refusals, usage: { cap: 9000 } } });
+    expect(await server({}).client.aiStatus()).toEqual({ kind: "no-server" });
+    expect(await server({ "/api/northstar/v1/ai/status": { status: 401, body: error("owner-auth-required", "x") } }).client.aiStatus()).toEqual({ kind: "owner-sign-in" });
+    expect(await server({ "/api/northstar/v1/ai/status": { status: 200, body: { live: true } } }).client.aiStatus()).toEqual({ kind: "invalid-response" });
+    // "live: true" with a refusal listed is not live.
+    const contradictory = await server({ "/api/northstar/v1/ai/status": { status: 200, body: { ...status, live: true } } }).client.aiStatus();
+    expect(contradictory.kind === "server" && contradictory.status.live).toBe(false);
+  });
+
+  it("sends exactly the request body to the same-origin server and reads the answer or the refusal reason", async () => {
+    const body = { task: "ask" as const, question: "When is the lab due?", context: "[S1] …", history: [] };
+    const ok = server({ "/api/northstar/v1/ai/respond": { status: 200, body: { text: "Dec 11 [S1]", model: "@cf/x", neurons: { reserved: 30, charged: 12, measured: 12 } } } });
+    expect(await ok.client.aiRespond(body)).toEqual({ ok: true, answer: { text: "Dec 11 [S1]", model: "@cf/x", neurons: { reserved: 30, charged: 12, measured: 12 } } });
+    expect(ok.calls[0].path).toBe("/api/northstar/v1/ai/respond");
+    expect(JSON.parse(String(ok.calls[0].init.body))).toEqual(body);
+    expect(ok.calls[0].init.credentials).toBe("same-origin");
+    const refused = server({ "/api/northstar/v1/ai/respond": { status: 503, body: { error: { class: "ai-unavailable", reason: "cap-reached", status: null, retryAfterMs: null, message: "Today's free AI allowance…" } } } });
+    expect(await refused.client.aiRespond(body)).toEqual({ ok: false, reason: "cap-reached", message: "Today's free AI allowance…" });
+    expect(await server({}).client.aiRespond(body)).toMatchObject({ ok: false, reason: "status-404" });
+  });
+});
