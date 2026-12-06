@@ -43,6 +43,7 @@ const PERSISTENCE_OWNERS = new Map([
   ["src/domain/artifact-audit.ts", /localStorage/], // read-only: conflict and recovery text for protection checks
   ["src/domain/provider-persistence.ts", /indexedDB/], // 5.0.1 provider store (inventory section 11)
   ["src/domain/dashboard-storage.ts", /localStorage/], // 5.0.4 Dashboard Studio store (inventory section 14)
+  ["src/domain/workspace-kind.ts", /localStorage/], // 5.0.5 archived workspaces (inventory section 15)
   ["src/App.tsx", /localStorage/], // theme preference only (northstar-theme)
 ]);
 const PERSISTENCE_API = /\b(localStorage|sessionStorage|indexedDB|caches\.(open|keys|match|delete)|document\.cookie)\b/;

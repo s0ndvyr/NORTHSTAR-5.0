@@ -14,13 +14,13 @@ Classes: **1** real and verified · **2** real but unverified · **3** partially
 | BFF host | 3 (Vite dev / preview only) | `server/vite-plugin.ts` | 5.0.5 Worker | **2**: `northstar-505` Worker, locally qualified; **not deployed** (owner authorization) |
 | Personal-access-token mode | 5 | not built | Owner decision (Addendum §3: not approved) | 5 (by decision) |
 | Announcements, discussions | 6 | D-503-01 | NSX-027 + a new owner decision | 6 |
-| Demo workspace data | 4 | `demo-data.ts`; labelled demo | Archived; personal workspace starts empty (Addendum §10) | see the WP-6 handoff |
+| Demo workspace data | 4 | `demo-data.ts`; labelled demo | Archived; personal workspace starts empty (Addendum §10) | Personal workspace that starts empty; demo **archived, never deleted** (`workspace-kind.ts`, J106). The demo stays the first-run workspace and is labelled |
 | Automatic refresh | 3 (only while the app is open) | `useProviderStore.ts` | Server-side schedule needs the deployed Worker and a cron (deployment gate) | 3 |
-| Dashboard widgets (28) | 1 for local data; 2 for Canvas data | projection-driven; widget sources declared | Real Canvas | see the WP-6 handoff |
-| AI assistant / AI Workspace | 4 | `createSimulationAssistant`; "SIMULATION ONLY" | Workers AI adapter + verification + qualified model | Server side **implemented, closed** (AI-FOUNDATION-5.0.5.md): AI routes answer unavailable with the reason; no simulated output on them. App UI: WP-6 |
+| Dashboard widgets (28) | 1 for local data; 2 for Canvas data | projection-driven; widget sources declared | Real Canvas | Unchanged sources; **Connections & AI** card added to the library (reports workspace, Canvas and AI states as reported; J107) |
+| AI assistant / AI Workspace | 4 | (5.0.0: `createSimulationAssistant`, "SIMULATION ONLY"; **removed in 5.0.5**) | Workers AI adapter + verification + qualified model | Server side **implemented, closed** (AI-FOUNDATION-5.0.5.md): AI routes answer unavailable with the reason. App: AI Workspace shows the server's report, context selection and sources; **no simulated output anywhere** (J104, J108) |
 | AI context builder | 1 (deterministic) | `buildAssistantContext` tests | — | 1 |
-| Study Lab (self-written items, study guides) | 1 (deterministic) | study tests | AI generation: inference gate | see the WP-6 handoff |
-| Practice and mock exams | 5 (excluded by NS-SCOPE-001 until Addendum §5) | — | Addendum §5 allows personal, ungraded, untimed practice | see the WP-6 handoff |
+| Study Lab (self-written items, study guides) | 1 (deterministic) | study tests | AI generation: inference gate | Unchanged; AI study guides are the AI Workspace "Study guide" task (gated by live AI) |
+| Practice and mock exams | 5 (excluded by NS-SCOPE-001 until Addendum §5) | — | Addendum §5 allows personal, ungraded, untimed practice | **1**: Study Lab Self-check: personal, ungraded, untimed, not stored, from the student's own cards (`practice-check.ts`, J105). AI practice questions: gated by live AI |
 | Notifications | 1 (derived in the app) | `selectAcademicNotifications` tests | Push notifications: not in scope | 1 |
 | Agents | 5 | — | Approval-gated agent runtime (NS-AI-003) | see the WP-6 handoff |
 | Retrieval / embeddings | 5 | — | Embedding model qualified + inference gate | see the WP-4 handoff |

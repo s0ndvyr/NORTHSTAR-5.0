@@ -24,8 +24,10 @@ describe("AI privacy defaults (Addendum §7)", () => {
   });
 
   it("grade and note permissions are per use: they reset after each request", () => {
-    const permissions = { ...DEFAULT_AI_PERMISSIONS, courseIds: [course.id], includeGrades: true, includeNotes: true };
+    const permissions = { ...DEFAULT_AI_PERMISSIONS, courseIds: [course.id], includeAssignments: true, includeGrades: true, includeNotes: true };
     expect(contextCategories(permissions)).toEqual(expect.arrayContaining(["Official grades (this request only)", "Your personal notes on assignments (this request only)"]));
+    // Notes travel inside assignment items: without assignments none are sent, so none are listed.
+    expect(contextCategories({ ...permissions, includeAssignments: false })).not.toContain("Your personal notes on assignments (this request only)");
     expect(afterRequest(permissions)).toMatchObject({ courseIds: [course.id], includeGrades: false, includeNotes: false });
   });
 

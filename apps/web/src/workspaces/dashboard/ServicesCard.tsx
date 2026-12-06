@@ -1,0 +1,36 @@
+import { useEffect, useMemo, useState } from "react";
+import { NavLink } from "react-router-dom";
+import { ArrowUpRight } from "lucide-react";
+import { describeAiAvailability } from "../../domain/ai-contract";
+import { canvasFreshness, type WidgetContext } from "../../domain/dashboard-data";
+import { createBffClient, type AiAvailability } from "../../domain/provider-transport";
+import { workspaceKind } from "../../domain/workspace-kind";
+import { useProvider } from "../../provider/useProviderStore";
+
+const FRESHNESS: Record<string, string> = { "never-synced": "connected, not synced yet", current: "connected, up to date", aging: "connected, refresh due", stale: "connected, data is stale" };
+
+/**
+ * Dashboard "Connections & AI" (5.0.5, AC-12): which workspace is open, the Canvas connection state and AI availability,
+ * each as reported by the app and the server, never assumed. Practice readiness links to the Study Lab self-check.
+ */
+export function ServicesCard({ ctx }: { ctx: WidgetContext }) {
+  const provider = useProvider();
+  const client = useMemo(() => createBffClient(), []);
+  const [ai, setAi] = useState<AiAvailability | null>(null);
+  useEffect(() => { let live = true; void client.aiStatus().then(value => { if (live) setAi(value); }); return () => { live = false; }; }, [client]);
+  const connection = provider.state.connection;
+  const freshness = canvasFreshness(ctx.index, ctx.now);
+  const canvas = connection?.state === "connected"
+    ? (connection.mode === "simulated" ? "Simulated provider (test data, not Canvas)" : "Canvas " + (FRESHNESS[freshness] ?? "connected"))
+    : connection?.state === "needs-reauthorization" ? "Canvas needs you to authorize again"
+    : provider.bridge && !provider.bridge.available && provider.bridge.reason === "owner-sign-in" ? "Sign in to this server to use Canvas"
+    : "Canvas not connected";
+  const aiState = describeAiAvailability(ai);
+  const cards = (ctx.fullView.studyCards ?? []).length;
+  return <ul className="dash-list" aria-label="Connections and AI">
+    <li className="dash-row"><span><b>{workspaceKind(ctx.fullView) === "demo" ? "Demo workspace" : "Personal workspace"}</b><small>{workspaceKind(ctx.fullView) === "demo" ? "Illustrative data" : "Your own records"}</small></span><NavLink to="/settings">Settings <ArrowUpRight size={12}/></NavLink></li>
+    <li className="dash-row"><span><b>{canvas}</b><small>Read-only connection</small></span><NavLink to="/integrations/canvas">Canvas <ArrowUpRight size={12}/></NavLink></li>
+    <li className={"dash-row" + (aiState.live ? "" : " is-attention")}><span><b>{aiState.title}</b><small>{aiState.lines[0] ?? ""}</small></span><NavLink to="/ai">AI <ArrowUpRight size={12}/></NavLink></li>
+    <li className="dash-row"><span><b>{cards} study card{cards === 1 ? "" : "s"} for a self-check</b><small>Personal practice, ungraded</small></span><NavLink to="/study">Study Lab <ArrowUpRight size={12}/></NavLink></li>
+  </ul>;
+}

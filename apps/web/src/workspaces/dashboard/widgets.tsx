@@ -10,6 +10,7 @@ import {
 } from "../../domain/dashboard-data";
 import type { ListItem } from "../../domain/dashboard-widgets";
 import { safeExternalUrl } from "../../domain/external-links";
+import { ServicesCard } from "./ServicesCard";
 
 /** What every widget body receives. `update` changes this instance's own settings (personal widgets only). */
 export interface WidgetBodyProps { ctx: WidgetContext; config: Record<string, unknown>; showSources: boolean; update: (config: Record<string, unknown>) => void }
@@ -195,6 +196,7 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
     if (config.display === "list") return metric.rows.length ? <ul className="dash-mini">{metric.rows.slice(0, 6).map((row, index) => <li key={index}>{row}</li>)}{metric.rows.length > 6 && <li>+{metric.rows.length - 6} more</li>}</ul> : <Empty>Nothing matches.</Empty>;
     return <div className="dash-metric"><b>{metric.value}</b><small>{({ "open-work": "open assignments", attention: "need attention", deadlines: "deadlines", events: "events", "study-due": "study items due", resources: "resources" } as Record<string, string>)[str(config.source)] ?? "items"}{config.source === "deadlines" || config.source === "events" ? " in " + ({ "1": "today", "7": "7 days", "14": "14 days", "30": "30 days" } as Record<string, string>)[str(config.window, "7")] : ""}</small></div>;
   },
+  services: ({ ctx }) => <ServicesCard ctx={ctx}/>,
   "exam-prep": ({ ctx, config, showSources }) => {
     const exams = examReadiness(ctx, num(config.limit, 3));
     if (!exams.length) return <Empty>No upcoming exams. In the calendar, set an event's type to Exam to track it here.</Empty>;

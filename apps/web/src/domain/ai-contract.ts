@@ -54,3 +54,40 @@ export function parseAiAnswer(value: unknown): AiAnswer | null {
   if (typeof n.reserved !== "number" || typeof n.charged !== "number") return null;
   return { text: value.text, model: value.model, neurons: { reserved: n.reserved, charged: n.charged, measured: typeof n.measured === "number" ? n.measured : null } };
 }
+
+/** What the AI Workspace says about availability. Pure, so every state is unit-tested. Never "available" unless the server says so with no refusal. */
+export function describeAiAvailability(availability: { kind: string; status?: AiServerStatus } | null): { live: boolean; title: string; lines: string[]; signIn: boolean } {
+  if (!availability) return { live: false, title: "Checking AI availability…", lines: [], signIn: false };
+  const usage = (status: AiServerStatus) => status.usage.charged === null
+    ? ["Today's usage could not be read."]
+    : ["Today: " + Math.round(status.usage.charged).toLocaleString("en-US") + " of " + status.usage.cap.toLocaleString("en-US") + " Neurons used (NORTHSTAR's free daily cap; resets at 00:00 UTC)."];
+  switch (availability.kind) {
+    case "server": {
+      const status = availability.status!;
+      if (status.live) return { live: true, title: "AI is available", lines: ["Model: " + status.model + " (qualified, free tier only).", ...usage(status)], signIn: false };
+      return { live: false, title: "AI is off", lines: [...(status.messages.length ? status.messages : ["The server reported that AI is unavailable."]), ...usage(status)], signIn: false };
+    }
+    case "owner-sign-in":
+      return { live: false, title: "Sign in to this NORTHSTAR server", lines: ["AI is available only to the owner of this server. Sign in on the Canvas page, then check again."], signIn: true };
+    case "no-server":
+      return { live: false, title: "AI is unavailable", lines: ["This copy of NORTHSTAR is not running on a NORTHSTAR server, so there is no AI service here. Everything else works without AI."], signIn: false };
+    case "offline":
+      return { live: false, title: "AI is unavailable", lines: ["The NORTHSTAR server could not be reached. Check your connection and try again."], signIn: false };
+    default:
+      return { live: false, title: "AI is unavailable", lines: ["The server's answer could not be read, so AI stays off."], signIn: false };
+  }
+}
+
+/** Earlier turns sent with a follow-up: the most recent ones that fit the server's limits (12 messages, 6,000 characters). */
+export function historyFor(turns: { question: string; answer?: string }[], maxMessages = 12, maxChars = 6_000): AiRequestBody["history"] {
+  const history: AiRequestBody["history"] = [];
+  let chars = 0;
+  for (const turn of [...turns].reverse()) {
+    if (!turn.answer) continue;
+    const size = turn.question.length + turn.answer.length;
+    if (history.length + 2 > maxMessages || chars + size > maxChars) break;
+    history.unshift({ role: "user", content: turn.question }, { role: "assistant", content: turn.answer });
+    chars += size;
+  }
+  return history;
+}

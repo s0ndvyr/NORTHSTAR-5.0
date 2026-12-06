@@ -29,6 +29,7 @@
 | ZERO-SPEND-VERIFICATION-5.0.5.md | The owner's checklist for strict $0 |
 | WORKER-ARCHITECTURE-5.0.5.md | The `northstar-505` Worker: routes, controls, qualification, known limitations |
 | AI-FOUNDATION-5.0.5.md | Model registry, strict-$0 gates and ledger, privacy controls, model qualification (live AI off) |
+| ASSISTANCE-PRACTICE-WORKSPACES-5.0.5.md | AI Workspace, personal self-check, demo and personal workspaces, the Connections & AI card |
 | evidence/ | Qualification evidence, added per work package |
 
 Further documents are added as their work packages complete (Worker, AI foundation, security review, live verification and deployment guide).

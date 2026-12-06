@@ -39,7 +39,8 @@ export function contextCategories(permissions: AiContextPermissions): string[] {
     ...(permissions.includeAssignments ? ["Assignment titles, due dates, points and status"] : []),
     ...(permissions.includeEvents ? ["Calendar event titles and times"] : []),
     ...(permissions.includeGrades ? ["Official grades (this request only)"] : []),
-    ...(permissions.includeNotes ? ["Your personal notes on assignments (this request only)"] : []),
+    // Notes travel inside assignment items: without assignments, none are sent.
+    ...(permissions.includeNotes && permissions.includeAssignments ? ["Your personal notes on assignments (this request only)"] : []),
   ];
 }
 

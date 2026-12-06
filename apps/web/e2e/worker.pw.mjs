@@ -85,3 +85,28 @@ test("J103 cross-site requests are refused by the Worker even with the owner sig
   expect(events).toContain("owner-login:success");
   expect(JSON.stringify(events)).not.toContain(PASSPHRASE);
 });
+
+test("J108 AI on the Worker: owner sign-in first, then the server's own reasons why AI is off; nothing can be sent", async ({ page }) => {
+  await page.goto("/ai");
+  const status = page.getByRole("region", { name: "AI status" });
+  await expect(status.getByRole("heading", { name: "Sign in to this NORTHSTAR server" })).toBeVisible();
+  await status.getByRole("link", { name: "Go to server sign-in" }).click();
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "Sign out of this server" })).toBeVisible();
+  await page.goto("/ai");
+  await expect(status.getByRole("heading", { name: "AI is off" })).toBeVisible();
+  // The Worker's report: no zero-spend verification, no AI binding, no qualified model; today's usage against the cap.
+  await expect(status).toContainText("not been verified for strict $0");
+  await expect(status).toContainText("no AI service configured");
+  await expect(status).toContainText("no model has passed NORTHSTAR's qualification");
+  await expect(status).toContainText("0 of 9,000 Neurons used");
+  await page.getByLabel("Your question").fill("Explain photosynthesis");
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  // Even a direct request is refused by the server with the reason, and nothing is charged.
+  const refused = await page.request.post(BFF + "/ai/respond", { headers: { "x-northstar-bff": "1", "content-type": "application/json" }, data: { task: "ask", question: "hello", context: "", history: [] } });
+  expect(refused.status()).toBe(503);
+  expect((await refused.json()).error.reason).toBe("verification-missing");
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(status).toContainText("0 of 9,000 Neurons used");
+});
+

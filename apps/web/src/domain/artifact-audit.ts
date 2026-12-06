@@ -1,13 +1,15 @@
 import type { AcademicSnapshot, AssignmentArtifact } from "./academic";
 import { listAssignmentArtifactFiles, type StoredArtifactInfo } from "./assignment-artifact-storage";
 import { ACADEMIC_CONFLICTS_KEY, ACADEMIC_PREMIGRATION_KEY, ACADEMIC_RECOVERY_KEY, loadAcademicSnapshotResult } from "./academic-repository";
+import { ARCHIVED_WORKSPACES_KEY } from "./workspace-kind";
 
 /**
  * Raw text of every store that may name an attachment besides the saved workspace: conflict copies, recovery copies and
- * (5.0.2) the pre-upgrade copies. A file named in any of them is protected, even when that text is unreadable here.
+ * (5.0.2) the pre-upgrade copies and (5.0.5) archived demo or personal workspaces. A file named in any of them is
+ * protected, even when that text is unreadable here.
  */
 export function readProtectedText(): string {
-  return [ACADEMIC_CONFLICTS_KEY, ACADEMIC_RECOVERY_KEY, ACADEMIC_PREMIGRATION_KEY].map(key => window.localStorage.getItem(key) ?? "").join("\n");
+  return [ACADEMIC_CONFLICTS_KEY, ACADEMIC_RECOVERY_KEY, ACADEMIC_PREMIGRATION_KEY, ARCHIVED_WORKSPACES_KEY].map(key => window.localStorage.getItem(key) ?? "").join("\n");
 }
 
 /**
