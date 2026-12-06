@@ -10,8 +10,8 @@ Classes: **1** real and verified · **2** real but unverified · **3** partially
 | Canvas read allowlist (12 GETs) | 2 | `canvas-resources.ts`, `canvas-allowlist.ts` | Same as above | 2 |
 | Sync engine: pagination, retry, rate limits, partial runs, freshness, history | 2 | provider-sync tests against the fixture | Real Canvas run | 2 |
 | Simulated provider (fixture tenant) | 4 | `server/fixtures/*`; labelled "Simulated provider (not Canvas)" | Stays a test fixture | 4 (by design) |
-| BFF sessions | 3 (in memory; lost on restart) | `handler.ts` session `Map` | Durable store (Worker, D1) | see the WP-3 handoff |
-| BFF host | 3 (Vite dev / preview only) | `server/vite-plugin.ts` | 5.0.5 Worker | see the WP-3 handoff |
+| BFF sessions | 3 (in memory; lost on restart) | `handler.ts` session `Map` | Durable store (Worker, D1) | **2**: durable D1 store implemented and locally qualified (`6643da9`); real only once deployed |
+| BFF host | 3 (Vite dev / preview only) | `server/vite-plugin.ts` | 5.0.5 Worker | **2**: `northstar-505` Worker, locally qualified; **not deployed** (owner authorization) |
 | Personal-access-token mode | 5 | not built | Owner decision (Addendum §3: not approved) | 5 (by decision) |
 | Announcements, discussions | 6 | D-503-01 | NSX-027 + a new owner decision | 6 |
 | Demo workspace data | 4 | `demo-data.ts`; labelled demo | Archived; personal workspace starts empty (Addendum §10) | see the WP-6 handoff |

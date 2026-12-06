@@ -18,13 +18,13 @@ Thirteen separate statuses (Addendum §13). A status is marked only with evidenc
 | Deployed | The Worker deployed with owner authorization |
 | Formally accepted | Owner sign-off |
 
-Status as of 2026-12-06: **work package 2 (phase records)**.
+Status as of 2026-12-06: **work package 3 complete (local); work package 5 next**.
 
 | Work package | Impl. | Auto tests | Local integ. | Worker local | Real provider | Zero-spend verified | Canvas auth | Real Canvas | Owner tested | iPad | Security | Deployed | Accepted |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | WP-1 5.0.4 closure (docs) | Yes (`c3e3b5c`) | — | — | — | — | — | — | — | — | — | — | — | 5.0.4 closed |
-| WP-2 Phase records, version 5.0.5, SEEK materials | Docs committed; version 5.0.5 recorded with the first application change (WP-3) | — | — | — | — | — | — | — | — | — | — | — | No |
-| WP-3 5.0.5 Worker | No | No | No | No | — | — | — | — | No | No | No | **No (not authorized)** | No |
+| WP-2 Phase records, version 5.0.5, SEEK materials | Yes (`5bc8e2c`) | — | — | — | — | — | — | — | — | — | — | — | No |
+| WP-3 5.0.5 Worker | Yes (`6643da9`, `e0878cd`) | Yes (qualify.sh `e0878cd`: ALL STEPS PASSED) | Yes (J99–J103: app + Worker + local D1 + simulated provider) | Yes (26 tests in workerd) | — | — | — | — | No | No | No (review in WP-7) | **No (not authorized)** | No |
 | WP-4 Canvas (fixtures) and authorization | No | No | No | No | — | — | **No (SEEK; request prepared)** | **No (gated)** | No | No | No | No | No |
 | WP-5 AI foundation (registry, $0 policy, privacy, usage) | No | No | No | No | **No (gated)** | **No (gated)** | — | — | No | No | No | No | No |
 | WP-6 Grounded assistance, practice, workspaces, dashboard | No | No | No | No | No (gated) | — | — | — | No | No | No | No | No |

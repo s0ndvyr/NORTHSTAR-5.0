@@ -27,6 +27,7 @@
 | SIMULATION-TO-REAL-INVENTORY-5.0.5.md | What is real, simulated, unavailable or deferred |
 | CANVAS-AUTHORIZATION-REQUEST-5.0.5.md | The SEEK materials for NSX-027 |
 | ZERO-SPEND-VERIFICATION-5.0.5.md | The owner's checklist for strict $0 |
+| WORKER-ARCHITECTURE-5.0.5.md | The `northstar-505` Worker: routes, controls, qualification, known limitations |
 | evidence/ | Qualification evidence, added per work package |
 
 Further documents are added as their work packages complete (Worker, AI foundation, security review, live verification and deployment guide).
