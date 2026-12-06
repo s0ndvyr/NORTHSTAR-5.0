@@ -119,15 +119,15 @@ export function createAiService(deps: AiServiceDeps) {
     await deps.db.prepare("INSERT INTO ai_usage (day, refused) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET refused = refused + 1").bind(day).run().catch(() => undefined);
   }
 
-  /** Atomically adds the reservation unless it would cross the cap. True when reserved. */
-  async function reserve(day: string, neurons: number): Promise<boolean> {
+  /** Atomically adds the reservation unless it would cross the cap. True when reserved, false at the cap, null when the ledger could not be written. */
+  async function reserve(day: string, neurons: number): Promise<boolean | null> {
     try {
       const row = await deps.db.prepare(
         "INSERT INTO ai_usage (day, charged, requests) VALUES (?1, ?2, 1) ON CONFLICT (day) DO UPDATE SET charged = charged + excluded.charged, requests = requests + 1 WHERE ai_usage.charged + excluded.charged <= ?3 RETURNING charged",
       ).bind(day, neurons, deps.cap).first<{ charged: number }>();
       return row !== null && row.charged <= deps.cap;
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -181,20 +181,26 @@ export function createAiService(deps: AiServiceDeps) {
       return { ok: false, status: planned.refusal === "input-too-large" ? 413 : 503, refusal: planned.refusal, message: REFUSAL_MESSAGES[planned.refusal] };
     }
     const { reservedNeurons } = planned.plan;
-    if (!(await reserve(day, reservedNeurons))) {
-      await countRefusal(day);
-      return { ok: false, status: 503, refusal: "cap-reached", message: REFUSAL_MESSAGES["cap-reached"] };
+    const reserved = await reserve(day, reservedNeurons);
+    if (reserved !== true) {
+      // Fail closed either way; say truthfully which (security review WP-7, SR-03).
+      const refusal = reserved === null ? "usage-unknown" : "cap-reached";
+      if (refusal === "cap-reached") await countRefusal(day);
+      return { ok: false, status: 503, refusal, message: REFUSAL_MESSAGES[refusal] };
     }
     let result: unknown;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       // No `gateway` option, ever: requests can never be routed to prepaid credits or Unified Billing.
       result = await Promise.race([
         deps.ai!.run(model.id, { messages, max_tokens: MAX_OUTPUT_TOKENS }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), deps.timeoutMs ?? CALL_TIMEOUT_MS)),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), deps.timeoutMs ?? CALL_TIMEOUT_MS); }),
       ]);
     } catch {
       // The reservation stays charged (it may have been consumed). No retry.
       return { ok: false, status: 502, refusal: "model-error", message: "The AI service did not answer. Nothing was retried; try again later." };
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
     const text = answerText(result);
     const measured = measuredNeurons(model, usageOf(result));

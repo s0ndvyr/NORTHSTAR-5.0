@@ -120,6 +120,36 @@ describe("owner authentication (AC-03)", () => {
   });
 });
 
+describe("login rate limiting under concurrency (security review SR-01)", () => {
+  let worker: Started;
+  beforeAll(async () => { worker = await startWorker(); });
+  afterAll(async () => { await worker.server.close(); });
+
+  it("concurrent guesses cannot pass the limit together: exactly 5 are checked, the rest refused", async () => {
+    const statuses = await Promise.all(Array.from({ length: 12 }, (_, index) => browser(worker).login("guess " + index).then(response => response.status)));
+    expect(statuses.filter(status => status === 401)).toHaveLength(5);
+    expect(statuses.filter(status => status === 429)).toHaveLength(7);
+    const db = await worker.db();
+    const failures = (await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE event = 'owner-login' AND outcome = 'failure'").first<{ n: number }>())?.n;
+    expect(failures).toBe(5);
+  });
+});
+
+describe("login rate limiting counts failures, not successful sign-ins (SR-01)", () => {
+  let worker: Started;
+  beforeAll(async () => { worker = await startWorker(); });
+  afterAll(async () => { await worker.server.close(); });
+
+  it("a successful sign-in gives its attempt back; the fifth failure still locks", async () => {
+    const b = browser(worker);
+    for (let attempt = 0; attempt < 4; attempt++) expect((await b.login("wrong " + attempt)).status).toBe(401);
+    expect((await b.login()).status).toBe(200);
+    expect((await b.login()).status).toBe(200);
+    expect((await b.login("wrong again")).status).toBe(401);
+    expect((await b.login()).status).toBe(429);
+  });
+});
+
 describe("login rate limiting and audit (AC-03, AC-04)", () => {
   let worker: Started;
   beforeAll(async () => { worker = await startWorker(); });

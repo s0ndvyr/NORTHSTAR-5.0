@@ -63,6 +63,18 @@ describe("AI routes in the Worker: closed by default (AC-07)", () => {
     expect(await response.json()).toMatchObject({ error: { class: "ai-unavailable", reason: "verification-missing" } });
     const rows = (await (await worker.db()).prepare("SELECT * FROM ai_usage").all()).results;
     expect(rows).toEqual([]);
+    // The audit records the outcome only: never the question or the context (security review §3).
+    // Audit writes finish in waitUntil, after the response: wait for the row.
+    let audit: Record<string, string | null>[] = [];
+    for (let attempt = 0; attempt < 50 && audit.length === 0; attempt++) {
+      audit = (await (await worker.db()).prepare("SELECT event, outcome, client, detail FROM audit_events WHERE event = 'ai-request'").all<Record<string, string | null>>()).results;
+      if (audit.length === 0) await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    expect(audit).toEqual([{ event: "ai-request", outcome: "verification-missing", client: null, detail: null }]);
+    const body = ask();
+    const everything = JSON.stringify((await (await worker.db()).prepare("SELECT * FROM audit_events").all()).results);
+    expect(everything).not.toContain(body.question);
+    if (body.context) expect(everything).not.toContain(body.context.slice(0, 20));
   });
 
   it("live model tests are refused without the owner's separate authorization", async () => {
@@ -162,6 +174,15 @@ describe("AI service against the real local D1 ledger, with a fake model (AC-06,
     const fake = fakeAi();
     const outcome = await service({ ai: fake.ai, db: broken }).respond(ask());
     expect(outcome).toMatchObject({ ok: false, refusal: "usage-unknown" });
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("fails closed, and says so truthfully, when the reservation cannot be written (SR-03)", async () => {
+    await fresh();
+    const readOnly = { prepare: (sql: string) => { if (/^INSERT/.test(sql)) throw new Error("D1 write failed"); return db.prepare(sql); } } as unknown as D1Database;
+    const fake = fakeAi();
+    const outcome = await service({ ai: fake.ai, db: readOnly }).respond(ask());
+    expect(outcome).toMatchObject({ ok: false, refusal: "usage-unknown", status: 503 });
     expect(fake.calls).toHaveLength(0);
   });
 

@@ -37,6 +37,8 @@ jobs:
     env:
       # The preview-identity journey checks that the build names exactly the checked-out commit (as qualify.sh does).
       NORTHSTAR_EXPECT_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      # Wrangler is used only locally (tests, dry run); its anonymous usage telemetry stays off (as qualify.sh sets it).
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - name: Check out source
         uses: actions/checkout@v4

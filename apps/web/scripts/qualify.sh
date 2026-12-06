@@ -7,6 +7,8 @@
 # the run if they fail. After that every step runs even if an earlier one fails, and the final RESULT line is PASSED
 # only if every step passed. Nothing is skipped silently: a step that cannot run is a FAIL.
 set -uo pipefail
+# Wrangler runs only locally here (Worker tests, dry run, local journeys); its anonymous usage telemetry stays off.
+export WRANGLER_SEND_METRICS=false
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$SCRIPT")/.."
 # shellcheck source=qualify-lib.sh

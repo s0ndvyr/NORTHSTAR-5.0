@@ -13,8 +13,13 @@ A separate Cloudflare Worker for NORTHSTAR 5.0.5 (owner decision, Addendum §4).
 | Audit log (no secrets; client is an HMAC tag) | `src/audit.ts` |
 | Durable Canvas BFF sessions (hashed keys, sealed tokens) | `src/d1-session-store.ts` |
 | The existing Canvas BFF, mounted unchanged | `src/bff.ts` → `apps/web/server/bff` |
-| Database schema | `migrations/0001_initial.sql` |
+| AI service: the only code that may call a model; closed until every strict-$0 gate holds | `src/ai.ts` |
+| AI routes (owner only) and model qualification cases | `src/ai-routes.ts`, `src/model-qualification.ts` |
+| Database schema | `migrations/0001_initial.sql`, `migrations/0002_ai_usage.sql` (AI usage ledger, no content) |
 | Owner passphrase hash tool | `scripts/hash-passphrase.mjs` (`npm run owner:hash`) |
+| Owner-run live model qualification (needs Stage B of the deployment guide) | `scripts/model-qualification.mjs` |
+
+Deployment, when authorized: `docs/5.0.5/LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md`. Security review: `docs/5.0.5/SECURITY-AND-PRIVACY-REVIEW-5.0.5.md`.
 
 ## Local qualification
 
@@ -24,7 +29,7 @@ cd ../worker && npm ci
 npm run typecheck
 npm run build                               # wrangler deploy --dry-run: bundles and validates, uploads nothing
 npm test                                    # the Worker in the local runtime with a local D1 database
-cd ../web && npx playwright test -c playwright.worker.config.mjs   # browser journeys J99–J103
+cd ../web && npx playwright test -c playwright.worker.config.mjs   # browser journeys J99–J103 and J108
 ```
 
 `apps/web/scripts/qualify.sh` runs all of these.

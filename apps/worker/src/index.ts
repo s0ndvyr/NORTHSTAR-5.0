@@ -7,7 +7,7 @@ import { pruneBffSessions } from "./d1-session-store";
 import { WORKER_NAME, type WorkerEnv } from "./env";
 import { failure, json, readCookie, trustedAppRequest, withSecurityHeaders } from "./http";
 import { createOwnerSession, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, verifyPassphrase } from "./owner-auth";
-import { apiRule, countOf, hit, loginRules, pruneRateLimits, retryAfter } from "./rate-limit";
+import { apiRule, countOf, hit, loginRules, pruneRateLimits, release, retryAfter, take } from "./rate-limit";
 
 /**
  * NORTHSTAR 5.0.5 Worker, `northstar-505` (Addendum §4). One origin serves:
@@ -99,23 +99,33 @@ async function ownerRoute(request: Request, env: WorkerEnv, path: string, method
       return failure("bridge-unavailable", 503, "Owner sign-in is not configured on this server");
     }
     const rules = loginRules(client);
-    for (const rule of rules) {
-      if (await countOf(env.DB, rule, now) >= rule.limit) {
-        recordAudit(env.DB, { event: "owner-login", outcome: "rate-limited", client });
-        return failure("rate-limited", 429, "Too many failed sign-in attempts. Try again later.", retryAfter(rule, now));
-      }
-    }
+    const limited = (rule: (typeof rules)[number]) => {
+      recordAudit(env.DB, { event: "owner-login", outcome: "rate-limited", client });
+      return failure("rate-limited", 429, "Too many failed sign-in attempts. Try again later.", retryAfter(rule, now));
+    };
+    // A read-only check first, so a locked-out client costs no database write.
+    for (const rule of rules) if (await countOf(env.DB, rule, now) >= rule.limit) return limited(rule);
     if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) return failure("invalid-request", 415, "JSON required");
     const text = await request.text();
     if (text.length > MAX_LOGIN_BODY) return failure("invalid-request", 413, "Request too large");
     let passphrase: unknown;
     try { passphrase = (JSON.parse(text) as { passphrase?: unknown }).passphrase; } catch { passphrase = null; }
     if (typeof passphrase !== "string" || passphrase.length === 0 || passphrase.length > 512) return failure("invalid-request", 400, "Passphrase required");
+    // Count the attempt atomically BEFORE the PBKDF2 work, so concurrent guesses cannot all pass the check above
+    // (security review WP-7, finding SR-01). A successful sign-in gives its attempts back.
+    const taken: typeof rules = [];
+    for (const rule of rules) {
+      if (!(await take(env.DB, rule, now))) {
+        for (const counted of taken) await release(env.DB, counted, now);
+        return limited(rule);
+      }
+      taken.push(rule);
+    }
     if (!(await verifyPassphrase(passphrase, stored))) {
-      for (const rule of rules) await hit(env.DB, rule, now);
       recordAudit(env.DB, { event: "owner-login", outcome: "failure", client });
       return failure("unauthorized", 401, "The passphrase is not correct");
     }
+    for (const rule of rules) await release(env.DB, rule, now);
     const session = await createOwnerSession(env.DB, now);
     recordAudit(env.DB, { event: "owner-login", outcome: "success", client });
     // Housekeeping on the rare successful login, not on every request.

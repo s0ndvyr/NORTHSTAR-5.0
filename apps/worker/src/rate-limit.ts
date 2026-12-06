@@ -17,6 +17,21 @@ export async function hit(db: D1Database, rule: RateRule, now: number): Promise<
   return row?.count ?? 1;
 }
 
+/**
+ * Atomically counts one attempt unless the window is already at the limit; true when the attempt was counted. Unlike
+ * `countOf` followed by `hit`, concurrent requests cannot all pass the check before any of them is counted.
+ */
+export async function take(db: D1Database, rule: RateRule, now: number): Promise<boolean> {
+  const row = await db.prepare("INSERT INTO rate_limits (bucket, window_start, count) VALUES (?1, ?2, 1) ON CONFLICT (bucket, window_start) DO UPDATE SET count = count + 1 WHERE rate_limits.count < ?3 RETURNING count")
+    .bind(rule.bucket, windowOf(rule, now), rule.limit).first<{ count: number }>();
+  return row !== null && row.count <= rule.limit;
+}
+
+/** Gives back an attempt counted by `take` in the same window (a successful sign-in is not a failure). */
+export async function release(db: D1Database, rule: RateRule, now: number): Promise<void> {
+  await db.prepare("UPDATE rate_limits SET count = MAX(count - 1, 0) WHERE bucket = ? AND window_start = ?").bind(rule.bucket, windowOf(rule, now)).run();
+}
+
 /** Seconds until the rule's current window ends. */
 export function retryAfter(rule: RateRule, now: number): number {
   return Math.max(1, windowOf(rule, now) + rule.windowSeconds - Math.floor(now / 1000));
