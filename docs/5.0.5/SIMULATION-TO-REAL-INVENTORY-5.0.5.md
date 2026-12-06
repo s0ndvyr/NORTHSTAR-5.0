@@ -22,7 +22,7 @@ Classes: **1** real and verified · **2** real but unverified · **3** partially
 | Study Lab (self-written items, study guides) | 1 (deterministic) | study tests | AI generation: inference gate | Unchanged; AI study guides are the AI Workspace "Study guide" task (gated by live AI) |
 | Practice and mock exams | 5 (excluded by NS-SCOPE-001 until Addendum §5) | — | Addendum §5 allows personal, ungraded, untimed practice | **1**: Study Lab Self-check: personal, ungraded, untimed, not stored, from the student's own cards (`practice-check.ts`, J105). AI practice questions: gated by live AI |
 | Notifications | 1 (derived in the app) | `selectAcademicNotifications` tests | Push notifications: not in scope | 1 |
-| Agents | 5 | — | Approval-gated agent runtime (NS-AI-003) | see the WP-6 handoff |
-| Retrieval / embeddings | 5 | — | Embedding model qualified + inference gate | see the WP-4 handoff |
+| Agents | 5 | — | Approval-gated agent runtime (NS-AI-003) | **5: not built in 5.0.5.** The AI service gives a model no tools and no actions; it can only return text (SECURITY-AND-PRIVACY-REVIEW §3) |
+| Retrieval / embeddings | 5 | — | Embedding model qualified + inference gate | **5.** Two embedding candidates are in the registry, none qualified, and nothing calls them. Grounding uses only the context the student selects, shown as numbered sources before sending (AI-FOUNDATION §4) |
 | Voice, image understanding | 5 | — | Models exist on Workers AI; inference gate | 5 until qualified |
 | 4.4 `northstar-bridge` Worker | Frozen 4.4 product | `canvas-bridge/worker.js` | Not used by 5.0.5 | unchanged |
