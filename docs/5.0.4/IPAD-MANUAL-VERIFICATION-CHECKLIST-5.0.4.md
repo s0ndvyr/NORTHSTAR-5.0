@@ -1,6 +1,6 @@
 # Phase 5.0.4 — Physical iPad Verification Checklist (owner) — build 5.0.4.2
 
-**Status: NOT YET PERFORMED.** This checklist is for the owner on a real iPad. Claude has not performed it and cannot; no automated workflow performs it. Record the results and send them back; any ✗ becomes a fix released as **5.0.4.3** (then 5.0.4.4, …) under docs/VERSIONING-POLICY.md, never as a changed 5.0.4.2. The build to check is application version **5.0.4.2** (layout management; it replaces 5.0.4.1 for this checklist, whose checks had not been performed). Checks 3, 6, 8–11 and 14 changed in 5.0.4.2 because the editor's controls changed; checks 21–30 are new.
+**Status (2026-12-05): owner-reported testing recorded, not item by item.** The owner reported that the 5.0.4.2 dashboard works in Codespaces, including Apple Pencil, with no dashboard defects (OWNER-TESTING-RECORD-5.0.4.md). No individual check below has a recorded result, so none is marked. This checklist is for the owner on a real iPad. Claude has not performed it and cannot; no automated workflow performs it. Record the results and send them back; any ✗ becomes a fix released as **5.0.4.3** (then 5.0.4.4, …) under docs/VERSIONING-POLICY.md, never as a changed 5.0.4.2. The build to check is application version **5.0.4.2** (layout management; it replaces 5.0.4.1 for this checklist, whose checks had not been performed). Checks 3, 6, 8–11 and 14 changed in 5.0.4.2 because the editor's controls changed; checks 21–30 are new.
 
 ## Part A — Get the right build and confirm its version
 

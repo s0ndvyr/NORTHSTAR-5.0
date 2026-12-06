@@ -1,10 +1,23 @@
 # Phase 5.0.4 — Owner Decision Register
 
-**No owner decision has been made in Phase 5.0.4.** This register records the requests that need one. Each request is labelled A–D for reference only; **no decision ID has been assigned** and no approval is implied. When the owner decides, the decision is recorded here with the owner's own words, date and the ID the owner chooses (earlier phases used D-50N-NN).
+**Status (2026-12-05, closure preparation):** the owner has decided **Request A (approved: keep the existing Canvas event boundary)** and **Request B (limitation accepted)**. **Request C (formal closure) is APPROVED: Phase 5.0.4 is formally closed (2026-12-06).** **Request D (hosted preview) is optional and deferred;** it does not block closure.
 
-## 1. Requests awaiting the owner
+The owner gave no decision IDs, so none is assigned here. Earlier phases used the pattern D-50N-NN; if the owner wants IDs, they assign them at sign-off (closure report §9). The requests keep their reference letters A–D.
 
-### Request A — Official Canvas event writes (not implemented; authorization needed before any work)
+## 0. Decisions recorded (2026-12-05)
+
+| Request | Decision | Owner's words (verbatim, from the 5.0.4 closure-preparation assignment received 2026-12-05; exact time not recorded) | Effect |
+|---|---|---|---|
+| **A** Canvas event boundary | **APPROVED / RESOLVED: option A1, keep the existing boundary** | "The owner explicitly approved retaining the existing boundary: Canvas events remain authoritative and read-only. NORTHSTAR personal event adjustments remain separate. NORTHSTAR must not modify Canvas events. Personal adjustments must not be written back to Canvas. This decision does not authorize changes to the existing Canvas integration." | No Canvas write path will be built under this decision. Requirement EV-03 is closed as "not implemented by owner decision". Risk R-504-02 is resolved by decision. The read-only allowlist and the server code stay as they are (no change in Phase 5.0.4: `git diff --stat 3279a7f 96d946b -- apps/web/server apps/web/src/domain/canvas-resources.ts` is empty). Options A2 (a design study for writes) and A3 were not chosen. Any future Canvas write capability needs a new owner decision and NSX-027 |
+| **B** Rollback limitation | **ACCEPTED WITH DOCUMENTED LIMITATION: option B1** | "The owner explicitly approved accepting the documented rollback limitation for 5.0.4." | The limitation and the safe rollback procedure are in [ROLLBACK-LIMITATION-AND-PROCEDURE-5.0.4.md](ROLLBACK-LIMITATION-AND-PROCEDURE-5.0.4.md). The records are kept, not deleted; 5.0.3 cannot verify or restore data containing 5.0.4 adjustments. No 5.0.3.1 (option B2 not chosen); 5.0.3 stays closed. Risk R-504-03 is accepted. The 5.0.4.2 → 5.0.4.1 note (R-504-09), listed with Request B, is covered by the same document (§8) |
+| **C** Formal closure | **APPROVED: Phase 5.0.4 FORMALLY CLOSED** (2026-12-06) | "The owner has formally approved closing Phase 5.0.4." Also: "Create one documentation-only local Git commit for the closure package. Do not push this commit to GitHub." (5.0.5 owner decision addendum, received 2026-12-06 UTC) | Closure recorded in PHASE-5.0.4-CLOSURE-REPORT.md §0 and §9, in one documentation-only local commit. Not pushed |
+| **D** Hosted preview | **OPTIONAL, DEFERRED (current state D1: no hosted preview)** | The assignment says it "is optional and may remain deferred. It must not prevent closure." | Nothing pushed or deployed. Publishing still needs the owner's explicit authorization |
+
+The original request texts follow, unchanged, for the record.
+
+## 1. The requests as put to the owner (original text; decisions in §0)
+
+### Request A — Official Canvas event writes: **APPROVED A1 (2026-12-05): keep the existing boundary**
 
 | | |
 |---|---|
@@ -15,20 +28,20 @@
 | Options | **A1** keep personal adjustments only (current behaviour; recommended until NSX-027 is resolved). **A2** authorize a design study (documentation only) for writes to the student's own user-calendar events, to be implemented in a later phase after NSX-027. **A3** other. |
 | Implemented | **Nothing.** The read-only allowlist (`apps/web/src/domain/canvas-resources.ts`, enforced by `apps/web/server/bff/canvas-allowlist.ts`) and all server code are unchanged: `git diff 3279a7f..HEAD -- apps/web/server apps/web/src/domain/canvas-resources.ts` is empty. |
 
-### Request B — Acknowledge the 5.0.3 rollback limitation for Canvas event adjustments
+### Request B — Acknowledge the 5.0.3 rollback limitation for Canvas event adjustments: **ACCEPTED B1 (2026-12-05)**
 
 | | |
 |---|---|
 | Finding | Old-build compatibility check (evidence/old-build-compat-result-5.0.4.txt). If the device is taken back to the closed 5.0.3 build after Canvas event adjustments were made in 5.0.4: no data is lost (5.0.3 keeps the adjustments, shows Canvas's values, and 5.0.4 shows the adjustments again), but **two 5.0.3 functions do not work while an adjustment record exists**: Canvas page › "Verify data integrity" (throws; no message appears) and restoring a 5.0.4 personal export that contains adjustments (refused as a whole). |
 | Why it cannot be fixed in 5.0.3 | 5.0.3 is formally closed and frozen; its validator has no entry for the new overlay type. |
-| Mitigation | Rollback procedure in DASHBOARD-PERSISTENCE-AND-RECOVERY.md §6; risk R-504-03. |
+| Mitigation | Rollback procedure, now in ROLLBACK-LIMITATION-AND-PROCEDURE-5.0.4.md (summary in DASHBOARD-PERSISTENCE-AND-RECOVERY.md §6); risk R-504-03. |
 | Options | **B1** accept the limitation as documented (recommended). **B2** require a 5.0.3.1 compatibility update to the closed phase (would reopen 5.0.3; not recommended). **B3** other. |
 
-### Request C — Owner acceptance and formal closure of Phase 5.0.4
+### Request C — Owner acceptance and formal closure of Phase 5.0.4: **APPROVED (2026-12-06)**
 
-After the physical iPad checklist (IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.4.md), the owner decides whether Phase 5.0.4 is closed. **The phase is not closed.**
+After the physical iPad checklist (IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.4.md), the owner decides whether Phase 5.0.4 is closed. **(Decided 2026-12-06: approved, formally closed; §0.)** 2026-12-05: the owner reported testing 5.0.4.2 in Codespaces, including Apple Pencil, with no dashboard defects found. This is recorded in OWNER-TESTING-RECORD-5.0.4.md as an overall statement, not item by item. The closure package is in PHASE-5.0.4-CLOSURE-REPORT.md.
 
-### Request D — Hosted preview (only if the owner wants one)
+### Request D — Hosted preview (only if the owner wants one): **optional, deferred; does not block closure**
 
 A hosted preview needs the branch or a build published, which the assignment says needs the owner's authorization first. **Nothing has been pushed or deployed.** Options: **D1** no hosted preview; continue with the private Codespace preview (current). **D2** authorize pushing the branch `claude/northstar-5-0-1-impl-re525z` so the owner's Codespace can fetch it (no deployment). **D3** other.
 
@@ -56,7 +69,7 @@ A hosted preview needs the branch or a build published, which the assignment say
 | No migration without documentation, backup, rollback and authorization | No migration: a new store plus optional fields (DASHBOARD-PERSISTENCE-AND-RECOVERY.md §5) |
 | Do not weaken tests | No assertion was removed; the changed journeys only replaced the old dashboard heading text with the new greeting (TEST-EVIDENCE-MAP-5.0.4.md §4) |
 | No claim of physical iPad or real Canvas verification | Both are listed as not done (PHASE-TRACKER-5.0.4.md) |
-| Do not invent decision IDs or approvals | This register assigns none |
+| Do not invent decision IDs or approvals | This register assigns none. Decisions A and B are recorded with the owner's own words (§0) |
 
 ## 4. Engineering decisions made within the assignment (reversible; listed for review)
 
@@ -71,7 +84,7 @@ A hosted preview needs the branch or a build published, which the assignment say
 
 ## 5. 5.0.4.2 (layout management): decisions and requests
 
-- **No owner decision was made or assumed in 5.0.4.2.** Requests A–D are unchanged and still open. Request C (acceptance and closure) and Request D (hosted preview) now concern the build 5.0.4.2.
+- **No owner decision was made or assumed during 5.0.4.2's implementation.** Requests A and B were decided afterwards, on 2026-12-05 (§0). Request C (acceptance and closure) and Request D (hosted preview) now concern the build 5.0.4.2.
 - **Rollback note for Request B (extension):** rolling back from 5.0.4.2 to 5.0.4.1 keeps every saved layout but drops unsaved layout changes and the starter tag (R-504-09). It is listed for the owner's acknowledgement together with Request B; no action is needed unless a rollback is planned.
 - **Engineering decisions within the assignment (reversible, for review):**
   1. Layouts are **saved explicitly**; changes are kept on the device as unsaved changes in between, so autosave can never lose work and a layout changes only when the student says so.

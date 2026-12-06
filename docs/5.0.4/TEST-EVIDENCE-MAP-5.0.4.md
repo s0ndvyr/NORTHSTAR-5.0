@@ -181,3 +181,8 @@ A 5.0.4.2 store with 24 layouts, starter tags and unsaved changes was written th
 
 Safari on iPadOS, real finger and Apple Pencil on the new controls, VoiceOver's reading of the card menu and sheets, iPadOS text size, the system Reduce Motion setting, the look and feel (iPad checks 3, 6, 8–11, 14, 21–30); real Canvas (NSX-027).
 
+
+## 9. Closure preparation (2026-12-05): reconciliation and owner testing
+
+- **Reconciliation:** each 5.0.4.2 qualification claim was checked against the committed logs in [QUALIFICATION-EVIDENCE-RECONCILIATION-5.0.4.md](QUALIFICATION-EVIDENCE-RECONCILIATION-5.0.4.md). All were confirmed. Two notes: each build has 102 journeys with 100 / 101 / 98 passing (the skips are by design), and the negative-control log names no commit. No test was rerun.
+- **Owner-reported testing:** [OWNER-TESTING-RECORD-5.0.4.md](OWNER-TESTING-RECORD-5.0.4.md). This is the owner's own testing on their Codespaces preview of 5.0.4.2, with Apple Pencil, and found no dashboard defects. It is not automated evidence, and no per-check results were supplied.

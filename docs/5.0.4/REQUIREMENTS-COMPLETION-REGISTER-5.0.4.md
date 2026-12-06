@@ -42,7 +42,7 @@ Status values: **Done** (implemented and verified by the cited automated tests i
 |---|---|---|---|---|---|
 | EV-01 | Every displayed event has an editing path | A§events | Done | `editPath` direct / adjust / assignment | calendar-model test; J87–J89 |
 | EV-02 | Title, date, start, end, duration, location, description, reminders editable | A§events | Done | EventEditor and AdjustmentEditor | J87 (all fields), J88 |
-| EV-03 | Official Canvas edits only via an existing authorized API | A§events | **Not implemented — owner request** (no authorized write API exists) | — | OWNER-DECISION-REGISTER-5.0.4.md Request A |
+| EV-03 | Official Canvas edits only via an existing authorized API | A§events | **Not implemented, by owner decision A (2026-12-05):** keep the read-only boundary; personal adjustments only | — | OWNER-DECISION-REGISTER-5.0.4.md §0, Request A |
 | EV-04 | Otherwise explain and offer a clearly distinguished personal override | A§events | Done | adjustment overlay; explanation; "your adjustment" labels; Canvas values shown | adjustment tests; J88 |
 | EV-05 | Preserve identity and provenance; no duplicates | A§events | Done | same id and source; overlay, not copy | J87, J88; adjustment tests |
 | EV-06 | Refresh never erases overrides; local changes never silently discarded | A§events | Done | overlays untouched by sync; Canvas change to an adjusted field flagged | adjustment tests; J88; NC-504-7, NC-504-8, NC-504-10 |
@@ -61,7 +61,7 @@ Status values: **Done** (implemented and verified by the cited automated tests i
 | X-08 | Bundle budgets not relaxed (JS 800 / 250, CSS 125, total gzip 300 KiB) | 5.0.1 C2 | Done | `check:bundle` in qualification (figures in TEST-EVIDENCE-MAP-5.0.4.md) |
 | X-09 | Dependency failures contained | A§containment | Done | widget error boundary; storage-unavailable mode; provider not connected states |
 | X-10 | Phase tracker; iPad checklist; final report | A§deliverables | Done | PHASE-TRACKER-5.0.4.md; IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.4.md; PHASE-5.0.4-CLOSURE-REPORT.md |
-| X-11 | Physical iPad verification | A§deliverables | **Pending — owner** | iPad checklist (not performed by Claude) |
+| X-11 | Physical iPad verification | A§deliverables | **Owner-reported, general (2026-12-05):** the dashboard works, including Apple Pencil, with no defects. Per-item checklist results were not supplied | OWNER-TESTING-RECORD-5.0.4.md; iPad checklist (not performed by Claude) |
 | X-12 | Real Canvas verification | NSX-027 | **Pending — NSX-027** | Simulated provider only |
 
 ## 5.0.4.2 Layout management and dashboard customization (assignment of 2026-12-05)

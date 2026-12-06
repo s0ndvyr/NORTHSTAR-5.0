@@ -2,6 +2,8 @@
 
 **Application version 5.0.4.2** (Development preview) · **Qualified build `96d946b533f9a4d8fb77f0d8870acc907fc06fbf`** · **Handoff commit: the documentation commit directly on top of it** (same application code; `npm run version:status` confirms) · Branch `claude/northstar-5-0-1-impl-re525z` · Date 2026-12-05.
 
+> **Later status (2026-12-05, closure preparation):** the owner has since reported testing 5.0.4.2 (no dashboard defects), approved decision A and accepted decision B; the phase awaits formal sign-off. See [PHASE-5.0.4-CLOSURE-REPORT.md](PHASE-5.0.4-CLOSURE-REPORT.md). The report below is unchanged from the handoff.
+
 **Status: implemented, automatically tested and qualified. Not deployed, not pushed, not verified on a physical iPad, not verified against real Canvas, not accepted by the owner.** Phase 5.0.4 stays open (Request C).
 
 ## 1. Summary

@@ -58,7 +58,7 @@ Verified with the 5.0.3 code against 5.0.4 data (evidence/old-build-compat-resul
 | 5.0.3 "Verify data integrity" (Canvas page) | **Does not work** while any adjustment record exists (throws; no message) | — |
 | Restoring a 5.0.4 personal export that contains adjustments, in 5.0.3 | **Refused as a whole** ("The export contains an invalid entry.") | Nothing changed |
 
-Procedure if a rollback is ever needed: (1) in 5.0.4, export the dashboard layouts, the JSON backup and the Canvas personal-data export; (2) install the 5.0.3 build; (3) do not rely on 5.0.3's "Verify data integrity" or on restoring the 5.0.4 personal export there; (4) returning to 5.0.4 shows everything again. This limitation is put to the owner (OWNER-DECISION-REGISTER-5.0.4.md, Request B; risk R-504-03).
+Procedure if a rollback is ever needed: (1) in 5.0.4, export the dashboard layouts, the JSON backup and the Canvas personal-data export; (2) install the 5.0.3 build; (3) do not rely on 5.0.3's "Verify data integrity" or on restoring the 5.0.4 personal export there; (4) returning to 5.0.4 shows everything again. This limitation was **accepted by owner decision B (2026-12-05)** (OWNER-DECISION-REGISTER-5.0.4.md §0; risk R-504-03). The full, safe procedure — identifying adjustment records, preserving data, consequences, returning to 5.0.4.2 and escalation — is **[ROLLBACK-LIMITATION-AND-PROCEDURE-5.0.4.md](ROLLBACK-LIMITATION-AND-PROCEDURE-5.0.4.md)**; follow that document rather than the short list above.
 
 ## 7. Privacy
 
