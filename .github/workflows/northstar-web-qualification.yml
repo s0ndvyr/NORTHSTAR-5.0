@@ -8,6 +8,7 @@ on:
       - claude/northstar-5-0-1-impl-re525z
     paths:
       - "apps/web/**"
+      - "apps/worker/**"
       - ".github/workflows/northstar-web-qualification.yml"
   pull_request:
     branches:
@@ -15,6 +16,7 @@ on:
       - northstar-5.0.1-*
     paths:
       - "apps/web/**"
+      - "apps/worker/**"
       - ".github/workflows/northstar-web-qualification.yml"
   workflow_dispatch:
 
@@ -74,6 +76,17 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser workflow qualification
         run: npx playwright test
+      # Phase 5.0.5: the separate northstar-505 Worker in the LOCAL Cloudflare runtime only. No account; nothing deployed.
+      - name: "Worker: install dependencies from lockfile"
+        run: npm --prefix ../worker ci --no-audit --no-fund
+      - name: "Worker: typecheck"
+        run: npm --prefix ../worker run typecheck
+      - name: "Worker: bundle and validate the configuration (wrangler deploy --dry-run; nothing is uploaded)"
+        run: npm --prefix ../worker run build
+      - name: "Worker: tests in the local Cloudflare runtime"
+        run: npm --prefix ../worker test
+      - name: "Worker: browser journeys (the default build served by the Worker, local runtime)"
+        run: npx playwright test -c playwright.worker.config.mjs
       - name: Build with the opt-in Content-Security-Policy (NSX-025)
         run: NORTHSTAR_CSP=enforce npm run build
       - name: Browser qualification under the enforced policy (fails on any CSP violation)

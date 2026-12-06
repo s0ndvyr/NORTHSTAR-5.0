@@ -1,0 +1,140 @@
+import { BFF_BASE_PATH } from "../../web/src/domain/bff-contract";
+import webPackage from "../../web/package.json";
+import { clientTag, listAudit, pendingAuditWrites, pruneAudit, recordAudit } from "./audit";
+import { bffFor, publicOriginOf } from "./bff";
+import { pruneBffSessions } from "./d1-session-store";
+import { WORKER_NAME, type WorkerEnv } from "./env";
+import { failure, json, readCookie, trustedAppRequest, withSecurityHeaders } from "./http";
+import { createOwnerSession, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, verifyPassphrase } from "./owner-auth";
+import { apiRule, countOf, hit, loginRules, pruneRateLimits, retryAfter } from "./rate-limit";
+
+/**
+ * NORTHSTAR 5.0.5 Worker, `northstar-505` (Addendum §4). One origin serves:
+ *   - the application's static files (apps/web/dist) with security headers;
+ *   - GET  /api/northstar/v1/health          public, no data
+ *   - GET  /api/northstar/v1/owner/session   whether this browser holds an owner session
+ *   - POST /api/northstar/v1/owner/login     owner passphrase login (rate-limited)
+ *   - POST /api/northstar/v1/owner/logout
+ *   - GET  /api/northstar/v1/owner/audit     recent audit events (owner only)
+ *   - the Canvas BFF routes (owner only), unchanged and read-only.
+ * Anything else under /api/ is 404. Fail closed: a missing secret, an unknown mode or a database error never opens a route.
+ */
+const APP_VERSION: string = webPackage.version;
+
+const OWNER = BFF_BASE_PATH + "/owner";
+const MAX_LOGIN_BODY = 2048;
+
+export default {
+  async fetch(request, env, ctx): Promise<Response> {
+    const https = new URL(request.url).protocol === "https:";
+    let response: Response;
+    try {
+      response = await route(request, env);
+    } catch {
+      response = failure("server-error", 500, "The server could not complete the request");
+    }
+    ctx.waitUntil(pendingAuditWrites());
+    return withSecurityHeaders(response, https);
+  },
+} satisfies ExportedHandler<WorkerEnv>;
+
+async function route(request: Request, env: WorkerEnv): Promise<Response> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+  const method = request.method.toUpperCase();
+  const now = Date.now();
+  const publicOrigin = publicOriginOf(env, request);
+
+  if (url.pathname === BFF_BASE_PATH + "/health" && method === "GET") return json({ worker: WORKER_NAME, version: APP_VERSION, ok: true });
+
+  if (url.pathname.startsWith(OWNER + "/")) return ownerRoute(request, env, url.pathname.slice(OWNER.length), method, now, publicOrigin);
+
+  if (!url.pathname.startsWith(BFF_BASE_PATH + "/")) return failure("invalid-request", 404, "Not found");
+
+  // AI routes arrive in work package 5 (zero-spend policy, model registry); until then there is no AI route at all.
+  if (url.pathname.startsWith(BFF_BASE_PATH + "/ai/")) return failure("invalid-request", 404, "Not found");
+
+  // Everything below needs an owner session.
+  const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
+  const navigation = url.pathname === BFF_BASE_PATH + "/oauth/start" || url.pathname === BFF_BASE_PATH + "/oauth/callback";
+  if (!owner) {
+    if (navigation) return new Response(null, { status: 302, headers: { location: "/integrations/canvas?canvas=owner-sign-in", "cache-control": "no-store" } });
+    return failure("owner-auth-required", 401, "Sign in to this NORTHSTAR server first");
+  }
+  const rule = apiRule(owner.tokenHash);
+  if (await hit(env.DB, rule, now) > rule.limit) {
+    recordAudit(env.DB, { event: "api", outcome: "rate-limited", client: await clientTag(request, env.NORTHSTAR_BFF_SECRET) });
+    return failure("rate-limited", 429, "Too many requests", retryAfter(rule, now));
+  }
+
+  const setup = await bffFor(env, request, event => {
+    if (event.route !== "read" || event.errorClass) recordAudit(env.DB, { event: "canvas-" + event.route, outcome: event.errorClass ?? String(event.status), detail: event.resource ?? null });
+  });
+  if (setup.kind !== "ready") {
+    if (navigation) return new Response(null, { status: 302, headers: { location: "/integrations/canvas?canvas=unavailable", "cache-control": "no-store" } });
+    return failure("bridge-unavailable", 503, setup.reason);
+  }
+  return setup.handler(request);
+}
+
+async function ownerRoute(request: Request, env: WorkerEnv, path: string, method: string, now: number, publicOrigin: string): Promise<Response> {
+  const https = new URL(request.url).protocol === "https:";
+  if (!trustedAppRequest(request, publicOrigin)) return failure("invalid-request", 403, "Request not accepted");
+  const stored = parsePassphraseHash(env.NORTHSTAR_OWNER_PASSPHRASE_HASH);
+
+  if (path === "/session" && method === "GET") {
+    const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
+    return json({ worker: WORKER_NAME, version: APP_VERSION, configured: stored !== null, authenticated: owner !== null, expiresAt: owner ? new Date(owner.expiresAt).toISOString() : null });
+  }
+
+  if (path === "/login" && method === "POST") {
+    const client = (await clientTag(request, env.NORTHSTAR_BFF_SECRET)) ?? "unkeyed";
+    if (!stored) {
+      recordAudit(env.DB, { event: "owner-login", outcome: "not-configured", client });
+      return failure("bridge-unavailable", 503, "Owner sign-in is not configured on this server");
+    }
+    const rules = loginRules(client);
+    for (const rule of rules) {
+      if (await countOf(env.DB, rule, now) >= rule.limit) {
+        recordAudit(env.DB, { event: "owner-login", outcome: "rate-limited", client });
+        return failure("rate-limited", 429, "Too many failed sign-in attempts. Try again later.", retryAfter(rule, now));
+      }
+    }
+    if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) return failure("invalid-request", 415, "JSON required");
+    const text = await request.text();
+    if (text.length > MAX_LOGIN_BODY) return failure("invalid-request", 413, "Request too large");
+    let passphrase: unknown;
+    try { passphrase = (JSON.parse(text) as { passphrase?: unknown }).passphrase; } catch { passphrase = null; }
+    if (typeof passphrase !== "string" || passphrase.length === 0 || passphrase.length > 512) return failure("invalid-request", 400, "Passphrase required");
+    if (!(await verifyPassphrase(passphrase, stored))) {
+      for (const rule of rules) await hit(env.DB, rule, now);
+      recordAudit(env.DB, { event: "owner-login", outcome: "failure", client });
+      return failure("unauthorized", 401, "The passphrase is not correct");
+    }
+    const session = await createOwnerSession(env.DB, now);
+    recordAudit(env.DB, { event: "owner-login", outcome: "success", client });
+    // Housekeeping on the rare successful login, not on every request.
+    await Promise.allSettled([
+      env.DB.prepare("DELETE FROM owner_sessions WHERE expires_at <= ?").bind(now).run(),
+      pruneRateLimits(env.DB, now), pruneAudit(env.DB, now), pruneBffSessions(env.DB, 30 * 86_400, now),
+    ]);
+    return json({ authenticated: true, expiresAt: new Date(session.expiresAt).toISOString() }, 200, { "set-cookie": ownerCookie(session.token, OWNER_SESSION_SECONDS, https) });
+  }
+
+  if (path === "/logout" && method === "POST") {
+    const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
+    if (owner) {
+      await deleteOwnerSession(env.DB, owner.tokenHash);
+      recordAudit(env.DB, { event: "owner-logout", outcome: "success", client: await clientTag(request, env.NORTHSTAR_BFF_SECRET) });
+    }
+    return json({ authenticated: false }, 200, { "set-cookie": ownerCookie("", 0, https) });
+  }
+
+  if (path === "/audit" && method === "GET") {
+    const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
+    if (!owner) return failure("owner-auth-required", 401, "Sign in to this NORTHSTAR server first");
+    return json({ events: await listAudit(env.DB, 100) });
+  }
+
+  return failure("invalid-request", 404, "Not found");
+}
