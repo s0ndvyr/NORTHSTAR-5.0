@@ -26,6 +26,8 @@ grep -Eq "node-version: ['\"]?${QUALIFY_NODE_MAJOR}['\"]?" "$REPO/.github/workfl
 
 # A throwaway repository with the real ignore rules and a committed source file.
 cd "$T" && git init -q -b main . && cp "$REPO/.gitignore" .gitignore
+# 5.0.5: the Worker package keeps its own ignore rules (apps/worker/.gitignore), as in the real repository.
+mkdir -p apps/worker && cp "$REPO/apps/worker/.gitignore" apps/worker/.gitignore
 mkdir -p apps/web/src && echo "export const a = 1;" > apps/web/src/a.ts
 git add -A && git -c user.name=t -c user.email=t@t commit -qm base
 expect_true "fresh checkout is clean" clean_tree
