@@ -216,7 +216,7 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-blue-75
 
 .app[data-theme="light"] .panel,.app[data-theme="light"] .stat,.app[data-theme="light"] .settings-panel,.app[data-theme="light"] .assignment-summary>div{background:rgb(var(--ns-white-100));border-color:rgb(var(--ns-blue-29b) / 0.13);box-shadow:0 7px 22px rgb(var(--ns-blue-21) / 0.035)}
 .app[data-theme="light"] .panel h3,.app[data-theme="light"] .settings-panel b,.app[data-theme="light"] .assignment-main h3{color:rgb(var(--ns-blue-22a))}
-.app[data-theme="light"] .panel p,.app[data-theme="light"] .stat small,.app[data-theme="light"] .settings-panel small,.app[data-theme="light"] .assignment-main p{color:rgb(var(--ns-blue-48b))}
+.app[data-theme="light"] .panel p,.app[data-theme="light"] .stat small,.app[data-theme="light"] .settings-panel small,.app[data-theme="light"] .assignment-main p,.app[data-theme="light"] .ai-ask small,.app[data-theme="light"] .ai-share small{color:rgb(var(--ns-blue-48b))}
 .app[data-theme="light"] .panel-head{border-color:rgb(var(--ns-blue-29b) / 0.12)}
 .app[data-theme="light"] .panel-head>span,.app[data-theme="light"] .panel-head>div+span{color:rgb(var(--ns-blue-54d))}
 .app[data-theme="light"] .priority,.app[data-theme="light"] .assignment-row,.app[data-theme="light"] .grade-record,.app[data-theme="light"] .calendar-item,.app[data-theme="light"] .calendar-day{border-color:rgb(var(--ns-blue-29b) / 0.11)}
