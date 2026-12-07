@@ -37,6 +37,7 @@
 These counts match the local qualification of `985989e` (QUALIFICATION-5.0.5.2.md). The Worker count adds the 8 new deployment-guard tests, so it is 64 instead of 56.
 
 **Also on this push:**
-- **The pull-request run of Workflow A** (PR #19 into `main`) on `468e096` was **cancelled**, because the documentation push `ac115d5` superseded it. A pull-request run re-runs on each push to the PR's branch.
+- **The pull-request runs of Workflow A** (PR #19 into `main`) on `468e096` and `ac115d5` were **cancelled**, because each later push superseded them. A pull-request run re-runs on each push to the PR's branch.
+- **The pull-request run on `7ff19a5` completed: success**, every step passed, with the same counts as above. Run: https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/47882874877.
 - **The two legacy 4.4 "test" checks** (the Phase 3 and Phase 4 workflows, which test the frozen 4.4 root application) failed, as they have on PR #19 since at least `b0979b7`, before this work. They do not gate the 5.0.5 deployment.
 - **Cloudflare "Workers Builds" preview builds** of the Workers `northstar-5-0` and `northstar-2-0` ran. These come from the owner's existing Cloudflare Git integration, not from this work. Their `modified_on` times were unchanged when checked on 2026-12-07.
