@@ -438,3 +438,36 @@ Phase 5.0.3 (Courses, Calendar & Resources) adds **no new storage key, database,
 | IndexedDB `northstar-5-provider-v1` (unchanged database and stores) | Overlays may now annotate `page`, `file` and `module-item` records (`resourceType`, `tags`, `confirmedAssignmentIds`, `rejectedAssignmentIds`, `personalNotes`, `bookmarked`); course overlays add `personalGoals`, `visibility`, `visibilityChangedAt`. Sync history now records the previous value of file and page identity fields (`displayName`, `providerUpdatedAt`, `sizeBytes`, `contentType`, `locked`, `hidden`, `lockedForUser`, `published`) — never contents | `applyOverlayOperation` (overlays), `validateOverlayPatch` (per-type allow-list `OVERLAY_ALLOWED_FIELDS`), sync history writer | Same overlay record shape; personal export/restore and removal of Canvas data treat the new overlays like the 5.0.1 ones |
 
 Not persisted: the calendar view, date, course filter and "include archived" choice live in the page URL (`/calendar?view=…`, `/resources?course=…`); nothing is written to browser storage for them.
+
+## 14. Phase 5.0.4 persistence — Dashboard Studio store (2026-12-04)
+
+Phase 5.0.4 adds **one new store** for dashboard layouts and preferences, owned by `apps/web/src/domain/dashboard-storage.ts` (registered as a persistence owner in `scripts/check-architecture.mjs`). It is **separate from the academic workspace**: no academic record is copied into it, and **no existing data is migrated** (a browser without it starts from the three mode templates). The academic workspace, provider store and attachment store are unchanged.
+
+| Store / key | Readers | Writers | Deleters | Data class / retention |
+|---|---|---|---|---|
+| localStorage `northstar-5-dashboard-v1` | `loadDashboardStore` (validated by `parseDashboardStore`; unknown widget types are kept, not dropped) | `saveDashboardStore`: revision check against another tab, backup rotation, write, read-back verification; on failure the previous text is put back and failure is reported | None (resetting a layout changes its contents, never removes the store) | Personal presentation data: layouts (widget instances and settings, including the student's own note, checklist and list text), preferences, up to 10 snapshots per layout. Device scoped, plaintext |
+| localStorage `northstar-5-dashboard-backup-v1` | `loadDashboardStore` (only when the main copy is unreadable) | `saveDashboardStore` (the previous good copy, before each write) | None | Previous good copy of the dashboard |
+| localStorage `northstar-5-dashboard-unreadable-v1` | `readUnreadableDashboardText` (Settings download) | `loadDashboardStore` (keeps unreadable stored text aside once, before anything else is written) | `discardUnreadableDashboardText`, only after the user confirms | Unreadable dashboard text, never deleted automatically |
+
+The helper functions `storage`, `parseText` and `safeGet` only wrap these reads and writes. The 5.0.3 additive academic fields are extended by two optional event fields, `location` and `reminderMinutes` (validated; no migration), and provider overlays gain calendar-event adjustment fields (see docs/5.0.4).
+
+## 15. Phase 5.0.5 persistence — archived workspaces (2026-12-06)
+
+Phase 5.0.5 adds **one new store** for the demo and personal workspaces (Addendum §10). It is owned by `apps/web/src/domain/workspace-kind.ts`, which is registered as a persistence owner in `scripts/check-architecture.mjs`. **No existing data is migrated or rewritten.**
+- The workspace kind is derived from the term already stored: a demo term means the demo workspace; anything else is personal.
+- Switching is always an explicit, confirmed user action in Settings.
+- The 5.0.5 AI features add **no** browser storage. Practice-check results are **not** persisted.
+- The AI usage ledger lives in the Worker's D1 database (`apps/worker/migrations/0002_ai_usage.sql`). It holds no academic content.
+
+| Store / key | Readers | Writers | Deleters | Data class / retention |
+|---|---|---|---|---|
+| localStorage `northstar-5-archived-workspaces-v1` | `loadArchivedWorkspaces` (entries validated; an unreadable archive is never written over); read-only in `readProtectedText` (`artifact-audit.ts`): files named by an archived workspace are never offered for removal | `startPersonalWorkspace` and `restoreArchivedWorkspace` (append only: the exact stored workspace text, before the workspace is replaced; identical text is not added twice) | **None.** Archived workspaces are never removed by the app | `{ id, archivedAt, kind: "demo" \| "personal", raw }[]`. Archived demo and personal workspaces; kept indefinitely; downloadable in Settings |
+
+**Need, backup and rollback** (required before a persisted-data change):
+
+| | |
+|---|---|
+| Need | Addendum §10: "Preserve the existing demo workspace by archiving it. Do not delete demo records." "New personal workspaces must start empty." |
+| Backup | The current workspace's exact stored text is archived **before** anything is replaced. If the archive cannot be read or written, nothing is replaced. Each entry is also downloadable as JSON |
+| Rollback | "Open" on an archived entry restores it, after archiving the current workspace. Older builds ignore the new key and read the workspace key as before |
+| Authorization | The owner's Addendum §10 decision (OWNER-DECISION-REGISTER-5.0.5.md); each switch is confirmed by the user |

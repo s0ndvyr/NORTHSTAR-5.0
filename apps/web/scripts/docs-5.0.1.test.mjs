@@ -14,6 +14,9 @@ const DOCS_502 = new URL("../../../docs/5.0.2/", import.meta.url);
 // 5.0.3 added overlay and derived rows (course lifecycle, resource library); the authoritative generated copy is
 // docs/5.0.3/FIELD-AUTHORITY-MATRIX-5.0.3.md. The 5.0.2 copy is kept unchanged as the 5.0.2 record.
 const DOCS_503 = new URL("../../../docs/5.0.3/", import.meta.url);
+// 5.0.4 added overlay rows (calendar-event adjustment) and derived rows; the authoritative generated copy is
+// docs/5.0.4/FIELD-AUTHORITY-MATRIX-5.0.4.md. The 5.0.3 copy is kept unchanged as the 5.0.3 record.
+const DOCS_504 = new URL("../../../docs/5.0.4/", import.meta.url);
 const START = "<!-- generated:start (scripts/docs-5.0.1.test.mjs) -->";
 const END = "<!-- generated:end -->";
 const cell = value => String(value).replaceAll("|", "\\|");
@@ -46,7 +49,14 @@ function check(file, table, base = DOCS) {
 }
 
 describe("Generated documentation matches the code (5.0.1 coverage; 5.0.3 field authority)", () => {
-  it("5.0.3 FIELD-AUTHORITY-MATRIX-5.0.3.md", () => check("FIELD-AUTHORITY-MATRIX-5.0.3.md", authorityTable(), DOCS_503));
+  it("5.0.4 FIELD-AUTHORITY-MATRIX-5.0.4.md", () => check("FIELD-AUTHORITY-MATRIX-5.0.4.md", authorityTable(), DOCS_504));
+  it("the 5.0.3 record is unchanged except for the rows 5.0.4 added", () => {
+    const text = readFileSync(new URL("FIELD-AUTHORITY-MATRIX-5.0.3.md", DOCS_503), "utf8");
+    const recorded = text.slice(text.indexOf(START) + START.length, text.indexOf(END)).trim().split("\n");
+    const current = authorityTable().split("\n");
+    for (const row of recorded) expect(current).toContain(row);
+    expect(current.length).toBeGreaterThan(recorded.length);
+  });
   it("the 5.0.2 record is unchanged except for the rows 5.0.3 added", () => {
     const text = readFileSync(new URL("FIELD-AUTHORITY-MATRIX-5.0.2.md", DOCS_502), "utf8");
     const recorded = text.slice(text.indexOf(START) + START.length, text.indexOf(END)).trim().split("\n");

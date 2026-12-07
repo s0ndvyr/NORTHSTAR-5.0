@@ -1,0 +1,18 @@
+# NORTHSTAR 5.0.4.2 negative controls, run 2026-12-05 against the 5.0.4.2 code (each defect injected alone, then reverted).
+# Domain controls: npx vitest run src/domain/ . Bundle controls: production build + the named Playwright journeys.
+
+NC-5042-1 | Replace moves the new card to the end instead of keeping its position | CAUGHT (3 failing): keeps the position and size when the new card supports them; nothing else changes; adapts the size when the new card does not support it, preferring the same width and no new gaps; as an edit it is an unsaved change that Undo-like discard reverts exactly
+NC-5042-2 | Replace ignores the replaced card's size (always the new card's default) | first run: NOT CAUGHT (0 failing tests): every replacement in the tests used a card whose default size equalled the kept size
+NC-5042-2 | test strengthened (dashboard-layouts.test.ts: large Course Overview -> Recorded Scores stays large; wide Coursework Status -> Note stays wide; J94 likewise) | rerun: CAUGHT by 'keeps the position and size when the new card supports them; nothing else changes'
+NC-5042-3 | Save as new leaves the unsaved changes on the original layout | CAUGHT (1 failing): Save as new makes an independent layout with a custom name; the original returns to its saved arrangement
+NC-5042-4 | Save keeps no restore point of the previous saved version | CAUGHT (1 failing): Save writes the changes to the layout and keeps the previous version as a restore point
+NC-5042-5 | Discard keeps no restore point of the discarded changes | CAUGHT (2 failing): Discard returns to the saved layout; the discarded changes are kept as a restore point; shows the original default and never changes or deletes another saved layout
+NC-5042-6 | Ticking a checklist item outside customizing creates unsaved changes | CAUGHT (1 failing): personal content ticked inside a card never creates unsaved changes and reaches both copies
+NC-5042-7 | Reset to Default overwrites the customized default instead of adding a new one | CAUGHT (2 failing): a layout saved from the 5.0.4 default order is kept as it is: Reset to Default adds the 5.0.4.2 default beside it; when the default layout was customized and saved, a fresh default layout is added and the customized one is kept
+NC-5042-8 | Stored unsaved changes are taken without validating their cards (untrusted input) | CAUGHT (1 failing): unsaved changes survive a reload (autosaved on the device) and are validated as untrusted input
+NC-5042-9 | Export includes unsaved changes | CAUGHT (1 failing): export contains saved layouts only; import never brings unsaved changes; duplicate copies the saved layout
+NC-5042-10 | An edit that returns to the saved arrangement still counts as unsaved changes | CAUGHT (1 failing): customizing changes only the unsaved copy; returning to the saved arrangement clears it
+NC-5042-11 (built bundle) | Library cards already on the layout dimmed with opacity .72 (the first 5.0.4.2 draft) | CAUGHT: J86 failed in all 4 viewports/themes (contrast 2.79-4.36:1 < 4.5:1)
+NC-5042-12 (built bundle) | Card menu closes on any scroll event of the page (the first 5.0.4.2 draft) | CAUGHT: 19 of 22 dashboard journeys failed (menu detached before its item could be chosen)
+
+Result: 12 of 12 caught (NC-5042-2 after the test was strengthened; the first result is kept above).

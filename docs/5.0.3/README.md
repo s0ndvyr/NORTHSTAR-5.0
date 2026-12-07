@@ -1,11 +1,11 @@
 # NORTHSTAR 5.0.3 — Courses, Calendar & Resources
 
-**Application version: 5.0.3** (Development preview). **Status: all Claude-owned work complete and re-qualified; ready for the owner's physical iPad verification and closure decision. NOT CLOSED.**
+**Application version: 5.0.3** (Development preview). **Status: FORMALLY CLOSED** (owner decision D-503-04, 2026-12-03 UTC). Owner acceptance, including the physical iPad checklist, is complete (owner-reported).
 
 - Qualified build: commit `3172c0fdb7b83f340a824e990a3cc88861f78ebd`, tree `e128625c3929be6181db83b37fe1fb83123628c5` — `qualify.sh`: all steps passed.
-- Owner decisions: **D-503-01 C (defer announcements)**, **D-503-02 A (concluded courses are history)**, **D-503-03 Week default** — recorded as approved. D-503-04 (closure) is the owner's.
+- Owner decisions: **D-503-01 C (defer announcements)**, **D-503-02 A (concluded courses are history)**, **D-503-03 Week default** — recorded as approved. **D-503-04 (formal closure): approved.**
 - The reviewed implementation `83f8a80` displayed the stale version 5.0.2; corrected to 5.0.3 with permanent safeguards ([versioning policy](../VERSIONING-POLICY.md)).
-- Physical iPad verification: **not yet performed** ([owner checklist](IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.3.md)). Nothing pushed or deployed. Start with the [closure report](PHASE-5.0.3-CLOSURE-REPORT.md).
+- Physical iPad verification: **completed by the owner** (owner-reported; not performed by Claude or an automated workflow; [checklist](IPAD-MANUAL-VERIFICATION-CHECKLIST-5.0.3.md)). No hosted deployment; nothing pushed. Phase 5.0.4 not started. Start with the [closure report](PHASE-5.0.3-CLOSURE-REPORT.md) §0.
 
 ## What 5.0.3 delivers
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AcademicEvent, AcademicSnapshot } from "./academic";
 import {
-  createAcademicEvent, createAssignment, createCourse, editEventOccurrence, initialSnapshot, isAcademicSnapshot, restoreEventOccurrence,
+  createAcademicEvent, createAssignment, deleteAcademicEvent, createCourse, editEventOccurrence, initialSnapshot, isAcademicSnapshot, restoreEventOccurrence,
   setCourseVisibility, skipEventOccurrence, updateAcademicEvent, updateAssignment, updateAssignmentStatus, type AcademicEventInput,
 } from "./academic-repository";
 import {
@@ -91,9 +91,9 @@ describe("recurring personal events (series, exceptions, one-occurrence edits)",
     expect(createAcademicEvent(snapshot, { ...input, recurrence: { frequency: "daily", interval: 1, count: 3, byWeekday: [1] } })).toBe(snapshot);
     expect(createAcademicEvent(snapshot, { ...input, recurrence: { frequency: "daily", interval: 1, count: 3, until: "2026-12-01" } })).toBe(snapshot);
     expect(createAcademicEvent(snapshot, { ...input, recurrence: undefined, exceptions: ["2026-11-02"] })).toBe(snapshot);
-    // Demo events are read-only, as before 5.0.3.
+    // 5.0.4 (universal event editing): a demo event is a local record and is edited in place; it keeps its id and origin.
     const demo = snapshot.events!.find(item => item.source === "demo")!;
-    expect(updateAcademicEvent(snapshot, demo.id, { title: "x" })).toBe(snapshot);
+    expect(updateAcademicEvent(snapshot, demo.id, { title: "x" }).events!.find(item => item.id === demo.id)).toMatchObject({ title: "x", source: "demo" });
   });
 
   it("all-day events keep their dates whatever the viewer's zone; timed all-day flags are validated", () => {
@@ -142,17 +142,32 @@ describe("assignment deadlines are projections (never copies)", () => {
     expect(buildCalendarItems(archived, { viewerTimeZone: NY, includeArchived: true }).filter(item => item.courseId === courseId)).toHaveLength(3);
   });
 
-  it("personal events are editable; demo and Canvas events are read-only", () => {
+  // 5.0.4 owner requirement (universal event editing, from the 5.0.3 iPad review): every calendar item has an editing
+  // pathway. Local events (yours and the demo's) are edited directly; deadlines go through their assignment; Canvas
+  // events take a personal adjustment (calendar-event-adjustment.test.ts). Before 5.0.4, demo events were read-only.
+  it("every item has an editing pathway: local events directly, deadlines through the assignment", () => {
     const items = buildCalendarItems(initialSnapshot(), { viewerTimeZone: NY });
-    expect(items.filter(item => item.source === "demo" && item.kind !== "deadline").every(item => item.readOnly)).toBe(true);
+    expect(items.length).toBeGreaterThan(0);
+    for (const entry of items) expect(["direct", "adjust", "assignment"]).toContain(entry.editPath);
+    const demo = items.filter(entry => entry.source === "demo" && entry.kind !== "deadline" && entry.kind !== "target");
+    expect(demo.length).toBeGreaterThan(0);
+    expect(demo.every(entry => !entry.readOnly && entry.editPath === "direct")).toBe(true);
+    expect(items.filter(entry => entry.kind === "deadline").every(entry => entry.editPath === "assignment" && entry.readOnly)).toBe(true);
     const withPersonal = createAcademicEvent(initialSnapshot(), { title: "Mine", kind: "personal", startsAt: "2026-12-03T15:00:00.000Z", endsAt: "2026-12-03T16:00:00.000Z", notes: "" });
-    expect(buildCalendarItems(withPersonal, { viewerTimeZone: NY }).find(item => item.title === "Mine")!.readOnly).toBe(false);
+    expect(buildCalendarItems(withPersonal, { viewerTimeZone: NY }).find(entry => entry.title === "Mine")).toMatchObject({ readOnly: false, editPath: "direct" });
+    // A demo event is edited in place (it is a local record), keeping its identity and origin; nothing is duplicated.
+    const demoEvent = initialSnapshot().events!.find(event => event.source === "demo")!;
+    const edited = updateAcademicEvent(initialSnapshot(), demoEvent.id, { title: "Renamed lecture", location: "Room 5", reminderMinutes: 15 });
+    expect(edited.events!.filter(event => event.id === demoEvent.id)).toEqual([expect.objectContaining({ title: "Renamed lecture", location: "Room 5", reminderMinutes: 15, source: "demo" })]);
+    expect(edited.events).toHaveLength(initialSnapshot().events!.length);
+    // Deleting stays limited to your own events: seeded demo events cannot be deleted (unchanged since 5.0.0).
+    expect(deleteAcademicEvent(edited, demoEvent.id)).toBe(edited);
   });
 });
 
 const item = (key: string, kind: CalendarItem["kind"], start: string, end: string, extra: Partial<CalendarItem> = {}): CalendarItem => ({
   key, sourceId: key, series: false, overridden: false, kind, title: key, start: Date.parse(start), end: Date.parse(end), allDay: false,
-  point: kind === "deadline" || kind === "target", source: "northstar", readOnly: false, priority: { deadline: 2, exam: 1, class: 3, institution: 4, "office-hours": 5, study: 6, personal: 7, reminder: 8, target: 9 }[kind],
+  point: kind === "deadline" || kind === "target", source: "northstar", readOnly: false, editPath: "direct", adjusted: false, adjustmentOutdated: false, priority: { deadline: 2, exam: 1, class: 3, institution: 4, "office-hours": 5, study: 6, personal: 7, reminder: 8, target: 9 }[kind],
   stateText: kind, finished: false, attention: false, notes: "", invalidRange: false, ...extra,
 });
 

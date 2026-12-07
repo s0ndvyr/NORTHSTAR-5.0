@@ -217,10 +217,29 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
     const zoneSource = record.fields.timeZone ?? courseZone;
     const zone = zoneSource && isTimeZone(zoneSource) ? zoneSource : undefined;
     const allDay = record.fields.allDay && zone ? { allDay: true, startDate: dateKeyOf(Date.parse(record.fields.startAt), zone), endDate: dateKeyOf(Math.max(Date.parse(record.fields.startAt), Date.parse(record.fields.endAt ?? record.fields.startAt) - 1), zone) } : {};
+    // 5.0.4 universal event editing: the student's personal adjustment (overlay) is shown; Canvas's values are kept in
+    // `adjustment.official`. A later Canvas change to an adjusted field is flagged, never applied over the adjustment.
+    const officialNotes = [record.fields.locationName, record.fields.descriptionText].filter(Boolean).join(" · ");
+    const official = { title: record.fields.title, startsAt: record.fields.startAt, endsAt: record.fields.endAt ?? record.fields.startAt, ...(record.fields.locationName ? { location: record.fields.locationName } : {}), notes: officialNotes };
+    const adjust = provider.overlays[record.id]?.entityType === "calendar-event" ? provider.overlays[record.id] : undefined;
+    const a = adjust?.fields;
+    const shown = { ...official };
+    const adjusted: string[] = [];
+    if (a?.eventTitle) { shown.title = a.eventTitle; adjusted.push("title"); }
+    if (a?.eventStartsAt) { shown.startsAt = a.eventStartsAt; adjusted.push("startsAt"); }
+    if (a?.eventEndsAt) { shown.endsAt = a.eventEndsAt; adjusted.push("endsAt"); }
+    if (Date.parse(shown.endsAt) < Date.parse(shown.startsAt)) shown.endsAt = shown.startsAt;
+    if (a?.eventLocation) { shown.location = a.eventLocation; adjusted.push("location"); }
+    if (a?.personalNotes) { shown.notes = a.personalNotes; adjusted.push("notes"); }
+    if (typeof a?.reminderMinutes === "number") adjusted.push("reminderMinutes");
+    const officialField: Record<string, string> = { title: "title", startsAt: "startAt", endsAt: "endAt", location: "locationName", notes: "descriptionText" };
+    const changedSince = Boolean(adjust) && adjusted.some(field => { const at = (record.fieldChangedAt as Record<string, string | undefined>)[officialField[field] ?? ""]; return at !== undefined && at > adjust!.updatedAt; });
     events.push({
-      id: record.id, title: record.fields.title, kind: "institution", startsAt: record.fields.startAt, endsAt: record.fields.endAt ?? record.fields.startAt,
-      courseId, notes: [record.fields.locationName, record.fields.descriptionText].filter(Boolean).join(" · "), source: "canvas", updatedAt: record.updatedAt,
-      ...(zone ? { timeZone: zone } : {}), ...allDay,
+      id: record.id, title: shown.title, kind: "institution", startsAt: shown.startsAt, endsAt: shown.endsAt,
+      courseId, notes: shown.notes, source: "canvas", updatedAt: record.updatedAt,
+      ...(shown.location ? { location: shown.location } : {}), ...(typeof a?.reminderMinutes === "number" ? { reminderMinutes: a.reminderMinutes } : {}),
+      ...(zone ? { timeZone: zone } : {}), ...(adjusted.some(field => field === "startsAt" || field === "endsAt") ? {} : allDay),
+      ...(adjusted.length ? { adjustment: { fields: adjusted, official, updatedAt: adjust!.updatedAt, canvasChangedSince: changedSince } } : {}),
     });
     info("calendar-event", record);
   }

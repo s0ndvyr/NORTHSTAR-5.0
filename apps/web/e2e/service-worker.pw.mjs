@@ -53,7 +53,7 @@ test("each build registers its own worker; a new deployment replaces the old cac
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   await context.setOffline(false);
 });
 

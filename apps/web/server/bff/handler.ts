@@ -5,6 +5,7 @@ import { FIXTURE_SCENARIOS, type FixtureScenario } from "../fixtures/canvas-fixt
 import { canvasScopesFor, canvasUrlFor, nextLinkFrom, validateNextLink } from "./canvas-allowlist";
 import { gateOf, type BffConfig } from "./config";
 import { openJson, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
+import { createMemorySessionStore, type BffSessionRecord, type BffSessionStore } from "./session-store";
 
 /**
  * NORTHSTAR backend-for-frontend (NS-SEC-002, NS-SEC-003, NS-CAI-009, CAI-DEC-02): the narrowly scoped server-side
@@ -22,27 +23,26 @@ import { openJson, randomToken, redact, sealJson, signValue, verifyValue } from 
  * Controls: exact route and method allowlist; custom-header CSRF defence and Origin/Sec-Fetch-Site checks; HttpOnly
  * session cookie; sealed tokens; refresh before expiry and once after a 401; one upstream request per session at a
  * time; bounded upstream time and response size; next links validated and signed; no-store responses; redacted logs.
+ *
+ * Sessions live in a BffSessionStore (session-store.ts): in memory for development and preview, D1 in the 5.0.5 Worker.
+ * The handler reads a record, changes it and writes it back; it keeps no session state of its own.
  */
 export const SESSION_COOKIE = "northstar_bff_session";
 const OAUTH_STATE_TTL_MS = 10 * 60_000;
 const TOKEN_REFRESH_MARGIN_MS = 120_000;
 
 interface SealedTokens { accessToken: string; refreshToken: string | null; expiresAt: number }
-interface SessionRecord {
-  id: string;
-  createdAt: number;
-  oauthState: { value: string; createdAt: number } | null;
-  sealedTokens: string | null;
-  user: { externalId: string; name: string | null } | null;
-  connectedAt: string | null;
-  needsReauthorization: boolean;
-  queue: Promise<unknown>;
-}
+type SessionRecord = BffSessionRecord;
 
 export interface BffHandler {
   (request: Request): Promise<Response>;
   /** Number of sessions held (tests). */
-  sessionCount(): number;
+  sessionCount(): Promise<number>;
+}
+
+export interface BffHandlerOptions {
+  /** Where sessions are kept. Defaults to memory (development, preview, tests). */
+  sessionStore?: BffSessionStore;
 }
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
@@ -82,24 +82,26 @@ function numberHeader(response: Response, name: string): number | null {
   return response.headers.has(name) && Number.isFinite(value) ? value : null;
 }
 
-export function createBffHandler(config: BffConfig): BffHandler {
-  const sessions = new Map<string, SessionRecord>();
+export function createBffHandler(config: BffConfig, options: BffHandlerOptions = {}): BffHandler {
+  const sessions = options.sessionStore ?? createMemorySessionStore();
+  /** One upstream request per session at a time, within this process or isolate. */
+  const queues = new Map<string, Promise<unknown>>();
 
   const cookie = (value: string, maxAge: number) =>
     [SESSION_COOKIE + "=" + value, "Path=" + BFF_BASE_PATH, "HttpOnly", "SameSite=Lax", "Max-Age=" + maxAge, config.cookieSecure ? "Secure" : ""].filter(Boolean).join("; ");
 
-  function session(request: Request): SessionRecord | null {
+  async function session(request: Request): Promise<SessionRecord | null> {
     const id = readCookie(request, SESSION_COOKIE);
     if (!id || !/^[A-Za-z0-9_-]{20,100}$/.test(id)) return null;
-    const record = sessions.get(id);
+    const record = await sessions.get(id);
     if (!record) return null;
-    if (config.now().getTime() - record.createdAt > config.sessionMaxAgeSeconds * 1000) { sessions.delete(id); return null; }
+    if (config.now().getTime() - record.createdAt > config.sessionMaxAgeSeconds * 1000) { await sessions.delete(id); return null; }
     return record;
   }
 
-  function newSession(): SessionRecord {
-    const record: SessionRecord = { id: randomToken(32), createdAt: config.now().getTime(), oauthState: null, sealedTokens: null, user: null, connectedAt: null, needsReauthorization: false, queue: Promise.resolve() };
-    sessions.set(record.id, record);
+  async function newSession(): Promise<SessionRecord> {
+    const record: SessionRecord = { id: randomToken(32), createdAt: config.now().getTime(), oauthState: null, sealedTokens: null, user: null, connectedAt: null, needsReauthorization: false };
+    await sessions.put(record);
     return record;
   }
 
@@ -151,6 +153,7 @@ export function createBffHandler(config: BffConfig): BffHandler {
     const tokens: SealedTokens = { accessToken: body.access_token as string, refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : previousRefresh, expiresAt: config.now().getTime() + expiresIn * 1000 };
     record.sealedTokens = await sealJson(config.keys.seal, tokens);
     record.needsReauthorization = false;
+    await sessions.put(record);
     return tokens;
   }
 
@@ -161,9 +164,10 @@ export function createBffHandler(config: BffConfig): BffHandler {
     return storeTokens(record, result.body, tokens.refreshToken);
   }
 
-  function requireReauthorization(record: SessionRecord) {
+  async function requireReauthorization(record: SessionRecord) {
     record.sealedTokens = null;
     record.needsReauthorization = true;
+    await sessions.put(record);
   }
 
   async function read(record: SessionRecord, url: URL): Promise<Response> {
@@ -195,7 +199,7 @@ export function createBffHandler(config: BffConfig): BffHandler {
     let tokens: SealedTokens = sealed;
     if (tokens.expiresAt - TOKEN_REFRESH_MARGIN_MS <= config.now().getTime()) {
       const refreshed = await refresh(record, tokens);
-      if (!refreshed) { requireReauthorization(record); return errorResponse("unauthorized", 401, "Canvas authorization expired"); }
+      if (!refreshed) { await requireReauthorization(record); return errorResponse("unauthorized", 401, "Canvas authorization expired"); }
       tokens = refreshed;
     }
     let response: Response;
@@ -212,7 +216,7 @@ export function createBffHandler(config: BffConfig): BffHandler {
         attemptedRefresh = true;
         const refreshed = await refresh(record, tokens);
         if (refreshed) { tokens = refreshed; continue; }
-        requireReauthorization(record);
+        await requireReauthorization(record);
       }
       break;
     }
@@ -224,7 +228,7 @@ export function createBffHandler(config: BffConfig): BffHandler {
       const text = (await response.text().catch(() => "")).slice(0, 2000);
       let errorClass: ProviderErrorClass;
       let status: number;
-      if (response.status === 401) { requireReauthorization(record); errorClass = "unauthorized"; status = 401; }
+      if (response.status === 401) { await requireReauthorization(record); errorClass = "unauthorized"; status = 401; }
       else if (response.status === 429 || (response.status === 403 && /rate limit exceeded/i.test(text))) { errorClass = "rate-limited"; status = 429; }
       else if (response.status === 403) { errorClass = "forbidden"; status = 403; }
       else if (response.status === 404) { errorClass = "not-found"; status = 404; }
@@ -262,15 +266,16 @@ export function createBffHandler(config: BffConfig): BffHandler {
 
     if (route === "/connection" && method === "GET") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
-      return jsonResponse(statusOf(session(request)));
+      return jsonResponse(statusOf(await session(request)));
     }
 
     if (route === "/oauth/start" && method === "GET") {
       const site = request.headers.get("sec-fetch-site");
       if (site && site !== "same-origin" && site !== "none") return errorResponse("invalid-request", 403, "Authorization must start from NORTHSTAR");
       if (!gate.open) return redirect("/integrations/canvas?canvas=gate-closed");
-      const record = session(request) ?? newSession();
+      const record = (await session(request)) ?? (await newSession());
       record.oauthState = { value: randomToken(24), createdAt: config.now().getTime() };
+      await sessions.put(record);
       const authorize = new URL("/login/oauth2/auth", config.tenantOrigin);
       authorize.searchParams.set("client_id", config.clientId);
       authorize.searchParams.set("response_type", "code");
@@ -289,7 +294,7 @@ export function createBffHandler(config: BffConfig): BffHandler {
     }
 
     if (route === "/oauth/callback" && method === "GET") {
-      const record = session(request);
+      const record = await session(request);
       const state = url.searchParams.get("state");
       const pending = record?.oauthState;
       if (!record || !pending || !state || state !== pending.value || config.now().getTime() - pending.createdAt > OAUTH_STATE_TTL_MS) {
@@ -297,6 +302,7 @@ export function createBffHandler(config: BffConfig): BffHandler {
         return redirect("/integrations/canvas?canvas=error");
       }
       record.oauthState = null;
+      await sessions.put(record);
       if (url.searchParams.get("error")) return redirect("/integrations/canvas?canvas=denied");
       const code = url.searchParams.get("code");
       if (!code || code.length > 512) return redirect("/integrations/canvas?canvas=error");
@@ -305,26 +311,26 @@ export function createBffHandler(config: BffConfig): BffHandler {
       catch { return redirect("/integrations/canvas?canvas=error"); }
       if (!result.ok) { config.log({ at: config.now().toISOString(), route: "oauth-callback", status: result.status, errorClass: "unauthorized" }); return redirect("/integrations/canvas?canvas=error"); }
       // Session fixation defence: the authorized session gets a new identifier.
-      sessions.delete(record.id);
-      const fresh = newSession();
-      await storeTokens(fresh, result.body, null);
+      await sessions.delete(record.id);
+      const fresh = await newSession();
       const user = result.body.user as Record<string, unknown> | undefined;
       fresh.user = user && (typeof user.id === "string" || typeof user.id === "number") ? { externalId: String(user.id), name: typeof user.name === "string" ? user.name.slice(0, 120) : null } : null;
       fresh.connectedAt = config.now().toISOString();
+      await storeTokens(fresh, result.body, null);
       config.log({ at: config.now().toISOString(), route: "oauth-callback", status: 302 });
       return redirect("/integrations/canvas?canvas=connected", { "set-cookie": cookie(fresh.id, config.sessionMaxAgeSeconds) });
     }
 
     if (route === "/disconnect" && method === "POST") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
-      const record = session(request);
+      const record = await session(request);
       if (record?.sealedTokens) {
         const tokens = await openJson<SealedTokens>(config.keys.seal, record.sealedTokens);
         if (tokens) {
           try { await upstream(new URL("/login/oauth2/token", config.tenantOrigin), { method: "DELETE", headers: { authorization: "Bearer " + tokens.accessToken } }); } catch { /* best effort; the token is forgotten either way */ }
         }
       }
-      if (record) sessions.delete(record.id);
+      if (record) { await sessions.delete(record.id); queues.delete(record.id); }
       config.log({ at: config.now().toISOString(), route: "disconnect", status: 200 });
       return jsonResponse(statusOf(null), 200, { "set-cookie": cookie("", 0) });
     }
@@ -332,11 +338,19 @@ export function createBffHandler(config: BffConfig): BffHandler {
     if (route === "/provider/read" && method === "GET") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
       if (!gate.open) return errorResponse("gate-closed", 403, gate.reason);
-      const record = session(request);
-      if (!record || !record.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
-      // One upstream request per session at a time (Canvas throttling guidance: sequential reads).
-      const run = record.queue.then(() => read(record, url));
-      record.queue = run.catch(() => undefined);
+      const current = await session(request);
+      if (!current || !current.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
+      // One upstream request per session at a time (Canvas throttling guidance: sequential reads). The record is read
+      // again inside the queue, so a refresh made by the previous read is seen.
+      const id = current.id;
+      const run = (queues.get(id) ?? Promise.resolve()).then(async () => {
+        const record = await sessions.get(id);
+        if (!record || !record.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
+        return read(record, url);
+      });
+      const settled = run.catch(() => undefined);
+      queues.set(id, settled);
+      void settled.then(() => { if (queues.get(id) === settled) queues.delete(id); });
       try { return await run; } catch (error) {
         config.log({ at: config.now().toISOString(), route: "read", status: 500, errorClass: redact(String(error)) });
         return errorResponse("server-error", 500, "The bridge could not complete the read");
@@ -356,6 +370,6 @@ export function createBffHandler(config: BffConfig): BffHandler {
   }
 
   const handler = (async (request: Request) => handle(request)) as BffHandler;
-  handler.sessionCount = () => sessions.size;
+  handler.sessionCount = () => sessions.count();
   return handler;
 }

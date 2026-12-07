@@ -13,6 +13,9 @@ QUALIFY_GENERATED_OUTPUTS=(
   "apps/web/playwright-report/index.html"  # Playwright HTML reporter
   "apps/web/qualification-0000000.log"     # this script's own log
   "apps/web/node_modules/.package-lock.json"
+  "apps/worker/node_modules/.package-lock.json"
+  "apps/worker/.wrangler/local-qualification.env" # Worker local qualification (test-only secrets)
+  "apps/worker/src/worker-configuration.d.ts"     # wrangler types
 )
 
 # True when the given `node --version` string has the required major version.

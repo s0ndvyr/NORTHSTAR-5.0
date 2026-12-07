@@ -30,7 +30,8 @@ export interface BffKeys { seal: CryptoKey; sign: CryptoKey }
 export async function deriveKeys(secret: Uint8Array): Promise<BffKeys> {
   if (secret.byteLength < 32) throw new Error("NORTHSTAR_BFF_SECRET must be at least 32 bytes of random data");
   const base = await crypto.subtle.importKey("raw", secret as BufferSource, "HKDF", false, ["deriveKey"]);
-  const derive = (info: string, algorithm: AesKeyGenParams | HmacKeyGenParams, usages: KeyUsage[]) =>
+  // Parameter types taken from the runtime's own declaration (DOM and Workers name them differently).
+  const derive = (info: string, algorithm: Parameters<typeof crypto.subtle.deriveKey>[2], usages: Parameters<typeof crypto.subtle.deriveKey>[4]) =>
     crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: encoder.encode("northstar-bff-v1"), info: encoder.encode(info) }, base, algorithm, false, usages);
   return {
     seal: await derive("token-seal", { name: "AES-GCM", length: 256 }, ["encrypt", "decrypt"]),

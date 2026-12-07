@@ -102,7 +102,7 @@ describe("BFF security boundary (NS-SEC-002, NS-SEC-003, NS-CAI-009)", () => {
     expect(harness.config.fixture!.log).toContain("DELETE /login/oauth2/token");
     expect(harness.cookie()).toBeNull();
     expect((await harness.browserFetch(read("courses"), { headers })).status).toBe(401);
-    expect(harness.handler.sessionCount()).toBe(0);
+    expect(await harness.handler.sessionCount()).toBe(0);
   });
 
   it("logs no secrets, bodies or tokens", async () => {

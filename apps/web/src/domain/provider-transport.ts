@@ -1,3 +1,4 @@
+import { parseAiAnswer, parseAiStatus, type AiAnswer, type AiRequestBody, type AiServerStatus } from "./ai-contract";
 import { BFF_BASE_PATH, BFF_HEADER, parseBffError, parseConnectionStatus, parseReadResponse, type BffConnectionStatus } from "./bff-contract";
 import type { ProviderReadRequest } from "./canvas-resources";
 import type { ProviderTransport, TransportResult } from "./provider-sync";
@@ -33,7 +34,29 @@ async function json(response: Response): Promise<unknown> {
   try { return await response.json(); } catch { return undefined; }
 }
 
-export type BridgeProbe = { available: true; status: BffConnectionStatus } | { available: false; reason: "no-bridge" | "offline" | "invalid-response" };
+/**
+ * "owner-sign-in": the NORTHSTAR server (the 5.0.5 Worker) needs its owner to sign in first.
+ * "not-configured": the server answered, but Canvas is not configured there (message says why).
+ */
+export type BridgeProbe =
+  | { available: true; status: BffConnectionStatus }
+  | { available: false; reason: "no-bridge" | "offline" | "invalid-response" | "owner-sign-in" | "not-configured"; message?: string };
+
+/**
+ * AI availability as the app shows it. "no-server": this host has no NORTHSTAR server (static hosting, development
+ * without the Worker); "owner-sign-in": the server needs its owner first; "server": the server's own report.
+ */
+export type AiAvailability =
+  | { kind: "server"; status: AiServerStatus }
+  | { kind: "no-server" | "owner-sign-in" | "offline" | "invalid-response" };
+
+export type AiResult = { ok: true; answer: AiAnswer } | { ok: false; reason: string; message: string };
+
+/** Owner sign-in on the NORTHSTAR server. null: this host has no owner sign-in (development and preview). */
+export interface ServerOwner { configured: boolean; authenticated: boolean }
+
+const errorOf = (body: unknown): { class?: unknown; message?: unknown } =>
+  typeof body === "object" && body !== null && typeof (body as { error?: unknown }).error === "object" && (body as { error: unknown }).error !== null ? (body as { error: { class?: unknown; message?: unknown } }).error : {};
 
 export function createBffClient(fetcher: FetchLike = (input, init) => fetch(input, init)) {
   const transport: ProviderTransport = {
@@ -73,12 +96,58 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
       try { response = await call(fetcher, "/connection"); } catch { return { available: false, reason: "offline" }; }
       const body = await json(response);
       if (body === undefined || response.status === 404) return { available: false, reason: "no-bridge" };
+      if (response.status === 401 && errorOf(body).class === "owner-auth-required") return { available: false, reason: "owner-sign-in" };
+      const unavailable = response.status === 503 ? parseBffError(body) : null;
+      if (unavailable?.class === "bridge-unavailable") return { available: false, reason: "not-configured", message: unavailable.message };
       const status = parseConnectionStatus(body);
       return status ? { available: true, status } : { available: false, reason: "invalid-response" };
     },
     /** Revokes the provider authorization server-side. NORTHSTAR-owned data is untouched. */
     async disconnect(): Promise<boolean> {
       try { const response = await call(fetcher, "/disconnect", { method: "POST" }); return response.ok; } catch { return false; }
+    },
+    async serverOwner(): Promise<ServerOwner | null> {
+      try {
+        const response = await call(fetcher, "/owner/session");
+        const body = await json(response) as Partial<ServerOwner> | undefined;
+        return response.ok && body && typeof body.configured === "boolean" && typeof body.authenticated === "boolean" ? { configured: body.configured, authenticated: body.authenticated } : null;
+      } catch { return null; }
+    },
+    /** Owner passphrase sign-in to the NORTHSTAR server. The passphrase goes only to the same-origin server. */
+    async ownerLogin(passphrase: string): Promise<{ ok: boolean; message: string }> {
+      try {
+        const response = await call(fetcher, "/owner/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passphrase }) });
+        if (response.ok) return { ok: true, message: "Signed in to this NORTHSTAR server." };
+        const message = errorOf(await json(response)).message;
+        return { ok: false, message: typeof message === "string" ? message.slice(0, 200) : "Sign-in did not succeed (status " + response.status + ")." };
+      } catch { return { ok: false, message: "The NORTHSTAR server could not be reached." }; }
+    },
+    async ownerLogout(): Promise<boolean> {
+      try { return (await call(fetcher, "/owner/logout", { method: "POST" })).ok; } catch { return false; }
+    },
+    async aiStatus(): Promise<AiAvailability> {
+      let response: Response;
+      try { response = await call(fetcher, "/ai/status"); } catch { return { kind: "offline" }; }
+      const body = await json(response);
+      if (body === undefined || response.status === 404) return { kind: "no-server" };
+      if (response.status === 401) return { kind: "owner-sign-in" };
+      const status = response.ok ? parseAiStatus(body) : null;
+      return status ? { kind: "server", status } : { kind: "invalid-response" };
+    },
+    /** One grounded AI request. Only the fields the user chose are sent (AiRequestBody); never a credential. */
+    async aiRespond(request: AiRequestBody, signal?: AbortSignal): Promise<AiResult> {
+      let response: Response;
+      try {
+        response = await call(fetcher, "/ai/respond", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) }, signal);
+      } catch { return { ok: false, reason: "network", message: "The NORTHSTAR server could not be reached." }; }
+      const body = await json(response);
+      if (response.ok) {
+        const answer = parseAiAnswer(body);
+        return answer ? { ok: true, answer } : { ok: false, reason: "invalid-response", message: "The server returned an answer NORTHSTAR could not read." };
+      }
+      const error = errorOf(body) as { reason?: unknown; class?: unknown; message?: unknown };
+      const reason = typeof error.reason === "string" ? error.reason : typeof error.class === "string" ? error.class : "status-" + response.status;
+      return { ok: false, reason, message: typeof error.message === "string" ? error.message.slice(0, 300) : "AI is unavailable (status " + response.status + ")." };
     },
     /** Same-origin path the browser navigates to (top level) to begin authorization; the BFF redirects onward. */
     authorizationStartPath(): string { return BFF_BASE_PATH + "/oauth/start"; },

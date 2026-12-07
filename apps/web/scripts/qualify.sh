@@ -7,6 +7,8 @@
 # the run if they fail. After that every step runs even if an earlier one fails, and the final RESULT line is PASSED
 # only if every step passed. Nothing is skipped silently: a step that cannot run is a FAIL.
 set -uo pipefail
+# Wrangler runs only locally here (Worker tests, dry run, local journeys); its anonymous usage telemetry stays off.
+export WRANGLER_SEND_METRICS=false
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$SCRIPT")/.."
 # shellcheck source=qualify-lib.sh
@@ -96,6 +98,13 @@ step "Install ephemeral Playwright test runner" npm install --no-save --package-
 # --with-deps installs Chromium's operating-system libraries too (apt, via sudo in a Codespace), exactly as CI does.
 step "Install Chromium and its system dependencies" npx playwright install --with-deps chromium
 step "Browser qualification (default build; only the CSP journey skips without a policy, as in CI)" npx playwright test
+# Phase 5.0.5: the separate northstar-505 Worker (apps/worker) in the LOCAL Cloudflare runtime only (workerd, local D1).
+# No Cloudflare account is used and nothing is deployed: `deploy --dry-run` bundles and validates without uploading.
+step "Worker: install dependencies from lockfile" npm --prefix ../worker ci --no-audit --no-fund
+step "Worker: typecheck" npm --prefix ../worker run typecheck
+step "Worker: bundle and validate the configuration (wrangler deploy --dry-run; nothing is uploaded)" npm --prefix ../worker run build
+step "Worker: tests in the local Cloudflare runtime" npm --prefix ../worker test
+step "Worker: browser journeys (the default build served by the Worker, local runtime)" npx playwright test -c playwright.worker.config.mjs
 step "Build with the opt-in CSP" env NORTHSTAR_CSP=enforce npm run build
 step "Browser qualification (CSP enforced)" npx playwright test
 # Phase 5.0.2 (O-2): the owner authorized the saved-data upgrade (D-502-01, 2026-12-02), so the default and CSP builds

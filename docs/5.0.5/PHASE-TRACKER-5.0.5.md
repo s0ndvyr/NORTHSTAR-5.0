@@ -1,0 +1,32 @@
+# Phase 5.0.5 — Phase Tracker
+
+Thirteen separate statuses (Addendum §13). A status is marked only with evidence. "—" means not applicable. **Gated** means it is blocked by an owner or external action.
+
+| Status | Meaning |
+|---|---|
+| Implemented | Code committed on the branch |
+| Automated tests passed | Unit tests and browser journeys in a qualified build |
+| Local integration tested | Components exercised together locally (app + BFF + fixture, or app + Worker runtime) |
+| Worker locally qualified | The `northstar-505` Worker passes its test suite in the local Cloudflare runtime |
+| Real provider verified | Actual Workers AI inference on the owner's account, owner-authorized |
+| Zero-spend account configuration verified | The owner-recorded verification of the Cloudflare account (Addendum §8) |
+| Canvas authorization obtained | Written NSX-027 authorization recorded |
+| Real Canvas connection verified | Owner-run connection and sync against the real account |
+| Owner tested | Owner-reported testing |
+| iPad Safari/PWA tested | On the physical iPad |
+| Security reviewed | Review document completed for the build |
+| Deployed | The Worker deployed with owner authorization |
+| Formally accepted | Owner sign-off |
+
+Status as of 2026-12-06: **work packages 1–8 complete as far as Claude can take them locally.** Everything still open is gated on the owner: deployment, the zero-spend verification, live model tests, NSX-027, owner and iPad testing, and acceptance.
+
+| Work package | Impl. | Auto tests | Local integ. | Worker local | Real provider | Zero-spend verified | Canvas auth | Real Canvas | Owner tested | iPad | Security | Deployed | Accepted |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| WP-1 5.0.4 closure (docs) | Yes (`c3e3b5c`) | — | — | — | — | — | — | — | — | — | — | — | 5.0.4 closed |
+| WP-2 Phase records, version 5.0.5, SEEK materials | Yes (`5bc8e2c`) | — | — | — | — | — | — | — | — | — | — | — | No |
+| WP-3 5.0.5 Worker | Yes (`6643da9`, `e0878cd`; review fixes `8599812`) | Yes (qualify.sh `e0878cd`, and again on `8599812`: ALL STEPS PASSED) | Yes (J99–J103: app + Worker + local D1 + simulated provider) | Yes (26 tests in workerd at WP-3; 51 Worker tests in total on `8599812`) | — | — | — | — | No | No | Yes (SECURITY-AND-PRIVACY-REVIEW-5.0.5.md; SR-01 fixed) | **No (not authorized)** | No |
+| WP-4 Canvas (fixtures) and authorization | Yes (in the Worker, `6643da9`: modes off / simulated (local only) / canvas, NSX-027 gate, allowlist unchanged) | Yes (Worker tests "Canvas BFF in the Worker (AC-05)") | Yes (J99–J103, simulated provider, labelled) | Yes | — | — | **No (SEEK; request prepared)** | **No (gated)** | No | No | Yes (review: allowlist and 4.4 Worker unchanged since `c3e3b5c`) | No | No |
+| WP-5 AI foundation (registry, $0 policy, privacy, usage) | Yes (`195cd96`; review fixes `8599812`) | Yes (qualify.sh `195cd96`: ALL STEPS PASSED; Vitest 458; Worker 48 incl. 22 AI) | Yes (Worker AI routes in workerd with local D1 and a test-only fake model; the app UI in WP-6, J108) | Yes (AI routes closed by default; ledger, cap, atomic reservation) | **No (gated: G-2, G-3, no qualified model, test authorization)** | **No (gated: owner)** | — | — | No | No | Yes (review; SR-02, SR-03 fixed) | No | No |
+| WP-6 Grounded assistance, practice, workspaces, dashboard | Yes (`f36bf3d`; contrast fix `3fdc77e`) | Yes (qualify.sh `3fdc77e`: ALL STEPS PASSED; Vitest 470; journeys J104–J107. The first run on `f36bf3d` **failed** on light-theme contrast 3.01:1, fixed in `3fdc77e`) | Yes (J108: app + Worker AI routes in the local runtime) | Yes (J108) | **No (gated: no live AI)** | — | — | — | No | No | Yes (review) | No | No |
+| WP-7 Security, reliability, qualification | Yes (`8599812`: SR-01–SR-04 fixed with tests) | Yes (qualify.sh `8599812`: ALL STEPS PASSED; Worker 51) | Yes (J99–J103, J108) | Yes (51 tests in workerd) | — | — | — | — | No | No | Yes (SECURITY-AND-PRIVACY-REVIEW-5.0.5.md: Claude's documented review, not an independent audit) | No | No |
+| WP-8 Deployment and live-verification instructions | Yes (LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md, `8599812`; **not run**) | — | — | — | — | — | — | — | — | — | — | **No (not authorized)** | No |

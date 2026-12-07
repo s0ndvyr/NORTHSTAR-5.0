@@ -15,7 +15,7 @@ test("enforced Content-Security-Policy causes no violations across every workspa
   const violations = async () => page.evaluate(() => window.__cspViolations);
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Make today/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   for (const name of ["Assignments", "Courses", "Calendar", "Study Lab", "Gradebook", "Review Center", "Resources", "AI Workspace"]) {
     await nav.getByRole("link", { name: new RegExp("^" + name) }).click();

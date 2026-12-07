@@ -21,6 +21,37 @@
       "recorded": "2026-12-02",
       "note": "Phase 5.0.3 build: the reviewed 5.0.3 implementation (83f8a80) with the corrected version identity and the version safeguards. Frozen for qualification and owner verification.",
       "frozenOn": "2026-12-02"
+    },
+    {
+      "version": "5.0.4",
+      "fingerprint": "sha256:a69a19e897484ec03b1f331ea3c54b8887feb69f3b78d350ec97aad89a7f9bc6",
+      "frozen": true,
+      "recorded": "2026-12-04",
+      "note": "Phase 5.0.4 initial build (Dashboard Studio & Personalization)",
+      "frozenOn": "2026-12-04"
+    },
+    {
+      "version": "5.0.4.1",
+      "fingerprint": "sha256:b2176b42ea196c8152a17b6e10d76de65dcf4bba0124c5c155edaf6741c95c27",
+      "frozen": true,
+      "recorded": "2026-12-04",
+      "note": "",
+      "frozenOn": "2026-12-04"
+    },
+    {
+      "version": "5.0.4.2",
+      "fingerprint": "sha256:4f46c2a2eaccb5c019700e2b7ae5ba001a70af5578e077c6a0f60e8058929328",
+      "frozen": true,
+      "recorded": "2026-12-05",
+      "note": "",
+      "frozenOn": "2026-12-05"
+    },
+    {
+      "version": "5.0.5",
+      "fingerprint": "sha256:c89f443552e9e911a0fe0aefff7589737bbc81eb4a390061da2ba2a0a4d8b115",
+      "frozen": false,
+      "recorded": "2026-12-06",
+      "note": ""
     }
   ]
 }

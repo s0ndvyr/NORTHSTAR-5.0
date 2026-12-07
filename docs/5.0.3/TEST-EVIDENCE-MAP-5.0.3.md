@@ -101,6 +101,18 @@ Journey-level negative controls are built into J70 (dashboard item visible befor
 
 ## 7. Not tested here
 
-- Physical iPad, Safari on iPadOS, real touch and Apple Pencil, VoiceOver (owner checklist).
+- Physical iPad, Safari on iPadOS, real touch and Apple Pencil, VoiceOver: **performed by the owner** (owner-reported acceptance, 2026-12-03); not automated evidence and not performed by Claude.
 - Real Canvas data (NSX-027).
 - Canvas announcements (not implemented, D-503-01).
+
+## 8. Evidence status at formal closure (2026-12-03 UTC)
+
+| Evidence | Status |
+|---|---|
+| `qualify.sh` on `3172c0f` (version 5.0.3) | Verified from the log in `evidence/` (all steps passed) |
+| HEAD `a2982f1` versus `3172c0f` | Documentation-only difference (`git diff --name-only 3172c0f a2982f1 -- . ':!docs'` is empty); ledger fingerprint `sha256:a2851adc…` matches at both |
+| GitHub Actions | **None for 5.0.3**: the branch and commits are not on GitHub (read-only `git ls-remote`; Actions runs for `3172c0f` and `a2982f1`: 0). Not a failure; nothing was pushed, by instruction |
+| Hosted deployment | **None for 5.0.3** (the latest repository deployments are GitHub Pages of `82017f4`, 4.4 `main`, 2026-11-24) |
+| Owner's Codespace preview | Owner-operated; its commit is not observable from the development environment |
+| Physical iPad acceptance | Owner-reported; per-item results not supplied |
+| Lint | No lint step exists in the project; not claimed |

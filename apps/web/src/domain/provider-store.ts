@@ -83,7 +83,7 @@ export interface ProviderConnection {
 }
 
 /** 5.0.3: Canvas pages, files and module items carry personal library overlays (resource type, tags, relationships). */
-export type OverlayEntityType = "assignment" | "course" | "page" | "file" | "module-item";
+export type OverlayEntityType = "assignment" | "course" | "page" | "file" | "module-item" | "calendar-event";
 /** 5.0.2: "completed" is the student's own marker (NS-DATA-008); it never implies a Canvas submission. */
 export type PersonalPlanningStatus = "not_started" | "in_progress" | "completed" | "missing";
 export type OverlayPriority = "low" | "normal" | "high" | "urgent";
@@ -108,6 +108,12 @@ export interface OverlayFields {
   confirmedAssignmentIds?: string[];
   rejectedAssignmentIds?: string[];
   bookmarked?: boolean;
+  // ---- 5.0.4 calendar-event personal adjustment (null clears a field, returning to Canvas's value) ----
+  eventTitle?: string | null;
+  eventStartsAt?: string | null;
+  eventEndsAt?: string | null;
+  eventLocation?: string | null;
+  reminderMinutes?: number | null;
 }
 
 /**
@@ -391,7 +397,7 @@ export function commitScope(previous: ProviderState, commit: ScopeCommit, now: s
 
 // ---------------------------------------------------------------- overlays (NORTHSTAR-owned)
 
-const OVERLAY_ENTITY_TYPES: OverlayEntityType[] = ["assignment", "course", "page", "file", "module-item"];
+const OVERLAY_ENTITY_TYPES: OverlayEntityType[] = ["assignment", "course", "page", "file", "module-item", "calendar-event"];
 const RESOURCE_TYPE_VALUES = ["lecture", "reading", "slides", "document", "video", "link", "dataset", "reference"];
 const PRIORITIES: OverlayPriority[] = ["low", "normal", "high", "urgent"];
 const PLANNING_STATUSES: PersonalPlanningStatus[] = ["not_started", "in_progress", "completed", "missing"];
@@ -407,6 +413,8 @@ export const OVERLAY_ALLOWED_FIELDS: Readonly<Record<OverlayEntityType, readonly
   assignment: ["priority", "personalStatus", "personalNotes", "estimatedMinutes", "personalTargetAt"],
   course: ["personalLabel", "color", "personalNotes", "personalGoals", "visibility", "visibilityChangedAt"],
   page: RESOURCE_OVERLAY_FIELDS, file: RESOURCE_OVERLAY_FIELDS, "module-item": RESOURCE_OVERLAY_FIELDS,
+  // 5.0.4 universal event editing: a personal adjustment of an official calendar event (Canvas is never written).
+  "calendar-event": ["eventTitle", "eventStartsAt", "eventEndsAt", "eventLocation", "personalNotes", "reminderMinutes"],
 };
 
 export function validateOverlayPatch(entityType: OverlayEntityType, patch: Record<string, unknown>): { ok: true; value: OverlayFields } | { ok: false; reason: string } {
@@ -431,6 +439,11 @@ export function validateOverlayPatch(entityType: OverlayEntityType, patch: Recor
       case "confirmedAssignmentIds":
       case "rejectedAssignmentIds": if (!Array.isArray(raw) || raw.length > 100 || !raw.every(id => typeof id === "string" && id.length > 0 && id.length <= 64)) return { ok: false, reason: "invalid relationship" }; value[key] = [...new Set(raw as string[])]; break;
       case "bookmarked": if (typeof raw !== "boolean") return { ok: false, reason: "invalid bookmark" }; value.bookmarked = raw; break;
+      case "eventTitle": if (raw !== null && (typeof raw !== "string" || !raw.trim() || raw.length > 200)) return { ok: false, reason: "invalid title" }; value.eventTitle = raw === null ? null : (raw as string).trim(); break;
+      case "eventLocation": if (raw !== null && (typeof raw !== "string" || raw.length > 200)) return { ok: false, reason: "invalid location" }; value.eventLocation = raw === null ? null : (raw as string).trim(); break;
+      case "eventStartsAt":
+      case "eventEndsAt": if (raw !== null && (typeof raw !== "string" || !Number.isFinite(Date.parse(raw)))) return { ok: false, reason: "invalid time" }; value[key] = raw === null ? null : new Date(Date.parse(raw as string)).toISOString(); break;
+      case "reminderMinutes": if (raw !== null && !(typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw <= 10080)) return { ok: false, reason: "invalid reminder" }; value.reminderMinutes = raw as number | null; break;
     }
   }
   return { ok: true, value };

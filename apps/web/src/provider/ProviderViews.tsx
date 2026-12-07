@@ -226,7 +226,7 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
   const connected = connection?.state === "connected" && status?.state === "connected";
   const name = simulated ? "Simulated provider" : "Canvas";
   const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-  const notice = { connected: "Authorization complete. The first read-only synchronization has started.", denied: "Authorization was declined. Nothing was connected.", error: "Authorization did not complete. Nothing was connected.", "gate-closed": "Canvas authorization is gated (NSX-027). Nothing was requested from Canvas." }[params.get("canvas") ?? ""] ?? "";
+  const notice = { connected: "Authorization complete. The first read-only synchronization has started.", denied: "Authorization was declined. Nothing was connected.", error: "Authorization did not complete. Nothing was connected.", "gate-closed": "Canvas authorization is gated (NSX-027). Nothing was requested from Canvas.", "owner-sign-in": "Sign in to this NORTHSTAR server first. Nothing was requested from Canvas.", unavailable: "Canvas is not configured on this NORTHSTAR server. Nothing was requested from Canvas." }[params.get("canvas") ?? ""] ?? "";
   const checkpoints = Object.values(state.checkpoints).sort((a, b) => a.scopeKey.localeCompare(b.scopeKey));
   const runs = [...state.runs].reverse().slice(0, 5);
   const pending = state.operations.filter(operation => operation.state === "pending-reconciliation");
@@ -234,7 +234,7 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
     <div className="page-intro"><NavLink className="text-link" to="/settings"><ArrowLeft size={13}/> Settings</NavLink><div className="eyebrow"><i/> INSTITUTION INTEGRATION</div><h1>Canvas<em>.</em></h1><p>Read-only academic data from Canvas, with source, freshness and conflicts visible. NORTHSTAR is an independent organizer, not part of Canvas.</p></div>
     {notice && !provider.storageProblem && <p className="editor-hint" role="status">{notice}</p>}
     {simulated && <div className="ai-demo-banner"><ShieldCheck size={16}/><span><b>SIMULATED PROVIDER — NOT CANVAS</b><small>Deterministic test data for development. It is not your institution, and no real Canvas account is contacted.</small></span></div>}
-    {!connected ? <div className="ai-demo-banner"><BookOpen size={16}/><span><b>NOT CONNECTED</b><small>No Canvas URL, credentials or provider operations are configured for this browser. {!bridge?.available ? "This build has no NORTHSTAR bridge, so this page does not contact Canvas." : provider.storageProblem ? "Connecting is paused until the stored Canvas data below has been recovered." : status?.gate.open ? "Connecting opens " + name + " to authorize read-only access." : status?.gate.reason}</small></span></div> : null}
+    {!connected ? <div className="ai-demo-banner"><BookOpen size={16}/><span><b>NOT CONNECTED</b><small>No Canvas URL, credentials or provider operations are configured for this browser. {bridge && !bridge.available && bridge.reason === "owner-sign-in" ? "This NORTHSTAR server is protected: its owner signs in below before any Canvas feature is available." : bridge && !bridge.available && bridge.reason === "not-configured" ? (bridge.message ?? "Canvas is not configured on this NORTHSTAR server.") + " No request was made to Canvas." : !bridge?.available ? "This build has no NORTHSTAR bridge, so this page does not contact Canvas." : provider.storageProblem ? "Connecting is paused until the stored Canvas data below has been recovered." : status?.gate.open ? "Connecting opens " + name + " to authorize read-only access." : status?.gate.reason}</small></span></div> : null}
     <section className="panel canvas-status-panel">
       <div className="canvas-status-head"><div><span className="eyebrow">CONNECTION STATUS</span><h3>{connected ? "Connected · " + (connection?.tenantScope ?? "") : connection?.state === "needs-reauthorization" ? "Authorization expired or revoked" : bridge === null ? "Checking status" : "Not configured"}</h3><p>{connected ? (connection?.userName ? "Signed in as " + connection.userName + ". " : "") + "Last successful sync " + when(latestSuccessfulSync(state)) + "." : connection ? "Cached " + name + " data stays readable and is marked stale. Your personal data is kept." : "No institution data has been requested."}</p></div><span className="canvas-status-pill"><i/> {connected ? (simulated ? "SIMULATED" : "CONNECTED") : "NOT CONFIGURED"}</span></div>
       <div className="canvas-capabilities"><div><b>Course reads</b><span>{connected ? "Enabled (read-only)" : "Unavailable"}</span></div><div><b>Assignment reads</b><span>{connected ? "Enabled (read-only)" : "Unavailable"}</span></div><div><b>Grade reads</b><span>{connected ? "Enabled when visible to you" : "Unavailable"}</span></div><div><b>Provider write operations</b><span>Excluded from current 5.0 scope</span></div></div>
@@ -242,10 +242,12 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
         {!connected && !provider.storageProblem && bridge?.available && status?.gate.open && <button className="primary-action" onClick={provider.connect}>{connection?.state === "needs-reauthorization" ? "Reauthorize " + name : "Connect " + name}</button>}
         {connected && <button className="primary-action" disabled={Boolean(provider.syncing)} onClick={() => void provider.refresh("manual")}><RefreshCw size={13}/> {provider.syncing ? "Synchronizing… " + provider.syncing.pagesRead + " pages" : "Refresh now"}</button>}
         {connected && <label className="filter-control">Automatic refresh<select aria-label="Automatic refresh" value={state.settings.autoRefreshMinutes} onChange={event => void provider.setSettings({ autoRefreshMinutes: Number(event.target.value) as 0 | 15 | 30 | 60 | 180 })}><option value={0}>Manual only</option><option value={15}>When opened, if older than 15 min</option><option value={30}>When opened, if older than 30 min</option><option value={60}>When opened, if older than 1 hour</option><option value={180}>When opened, if older than 3 hours</option></select></label>}
-        <span className="editor-hint">{!provider.online ? "You are offline: cached data is shown and refreshes wait for the network." : bridge === null ? "Checking the local bridge…" : bridge.available ? "Bridge available · " + (status?.mode === "simulated" ? "simulated mode" : "Canvas mode") : "No bridge in this build · no network request to Canvas was made"}</span>
+        <span className="editor-hint">{!provider.online ? "You are offline: cached data is shown and refreshes wait for the network." : bridge === null ? "Checking the local bridge…" : bridge.available ? "Bridge available · " + (status?.mode === "simulated" ? "simulated mode" : "Canvas mode") : bridge.reason === "owner-sign-in" ? "NORTHSTAR server · owner sign-in required" : bridge.reason === "not-configured" ? "NORTHSTAR server · Canvas not configured" : "No bridge in this build · no network request to Canvas was made"}</span>
+        {provider.serverOwner?.authenticated && <button className="quiet-action" onClick={() => void provider.ownerLogout()}>Sign out of this server</button>}
       </div>
       {provider.storageMessage && <p className="form-error" role="alert">{provider.storageMessage}</p>}
     </section>
+    {provider.serverOwner && !provider.serverOwner.authenticated && <ServerSignIn configured={provider.serverOwner.configured}/>}
     {provider.storageProblem && <DeviceDataPanel orphaned={0}/>}
     {connection && <ConflictReview conflicts={index.openConflicts}/>}
     {connection && <section className="panel" aria-label="Synchronization detail"><div className="panel-head"><div><span className="eyebrow">SYNCHRONIZATION</span><h3>Scopes and recent runs</h3></div><span>{pending.length} personal edits pending a check</span></div>
@@ -258,4 +260,29 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
     {!provider.storageProblem && (connection || Object.keys(state.overlays).length > 0 || Object.keys(state.records).length > 0) && <DeviceDataPanel orphaned={index.orphanedOverlays.length}/>}
     {(connection || Object.keys(state.records).length > 0) && <section className="panel"><span className="eyebrow">DISCONNECT</span><h3>Disconnect {name}</h3><p className="editor-hint">Disconnecting revokes the authorization. Your personal notes, plans, drafts and flashcards are always kept.</p><div className="editor-actions"><button className="quiet-action" onClick={() => void provider.disconnect(false)}>Disconnect and keep cached data</button><button className="quiet-action danger-action" onClick={() => { if (window.confirm("Disconnect and remove cached " + name + " records from this device? Your personal notes and plans are kept.")) void provider.disconnect(true); }}>Disconnect and remove cached records</button><button className="quiet-action danger-action" onClick={() => { if (window.confirm("Remove all " + name + " data from this device? Official " + name + " records, sync history and the connection are removed. Your personal plans and notes for " + name + " items are kept and reattach if you connect again.")) void provider.removeAllProviderData(); }}>Remove all {name} data</button></div></section>}
   </div>;
+}
+
+/** Owner sign-in on the 5.0.5 NORTHSTAR server (Worker). Shown only where the server has owner sign-in. */
+function ServerSignIn({ configured }: { configured: boolean }) {
+  const provider = useProvider();
+  const [passphrase, setPassphrase] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!passphrase || busy) return;
+    setBusy(true);
+    const result = await provider.ownerLogin(passphrase);
+    setBusy(false);
+    setPassphrase("");
+    setMessage(result.ok ? "" : result.message);
+  };
+  return <section className="panel" aria-label="Server sign-in"><span className="eyebrow">NORTHSTAR SERVER</span><h3>Owner sign-in</h3>
+    {configured ? <form className="editor-actions" onSubmit={event => void submit(event)}>
+      <label className="filter-control">Owner passphrase<input type="password" autoComplete="current-password" value={passphrase} maxLength={512} onChange={event => setPassphrase(event.target.value)}/></label>
+      <button className="primary-action" type="submit" disabled={busy || !passphrase}>{busy ? "Signing in…" : "Sign in"}</button>
+    </form> : <p className="editor-hint">Owner sign-in is not configured on this server, so its Canvas and AI features stay closed.</p>}
+    {message && <p className="form-error" role="alert">{message}</p>}
+    <p className="editor-hint">Your passphrase is sent only to this NORTHSTAR server and is never stored in the browser. Everything kept on this device works without signing in.</p>
+  </section>;
 }

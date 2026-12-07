@@ -81,6 +81,9 @@ test("J47 connect the simulated provider: canonical Canvas records appear once i
   await expect(page.locator(".course-card", { hasText: "Cell Biology" })).toContainText("Dr. Ada Lin");
   await expect(page.locator(".course-card", { hasText: "Modern World History" })).toHaveCount(1); // official name, not the nickname
   await page.goto("/calendar");
+  // The fixture puts this event tomorrow at 19:00 and calendar weeks start on Sunday, so on a Saturday it is in next
+  // week's view (5.0.4.2: J47 failed on Saturday 2026-12-05 on the untouched 5.0.4.1 build for this reason alone).
+  if (await page.evaluate(() => new Date().getDay() === 6)) await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByText("Lab Section — Room 214")).toBeVisible();
   await expect(page.getByText("Cancelled Seminar")).toHaveCount(0);
   await page.goto("/gradebook");

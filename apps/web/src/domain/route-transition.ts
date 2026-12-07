@@ -6,6 +6,10 @@
  * frame and the leaving page jumped to -5px for the 0.18s exit fade. Those jumps are motion. When the user asks for
  * reduced motion the transition therefore contains no transform at all, only an opacity fade (not motion under
  * WCAG 2.3.3).
+ *
+ * 5.0.4: framer-motion was removed (126 KiB raw of the 800 KiB bundle budget, used only here). App.tsx applies the
+ * `initial` → `animate` values as a CSS enter animation (`.route-enter` in dashboard-504.css) with the same duration;
+ * the leaving page is removed at once (no exit fade), so the new route is never rendered twice (R-501-05).
  */
 export interface RouteTransition {
   initial: { opacity: number; y?: number };

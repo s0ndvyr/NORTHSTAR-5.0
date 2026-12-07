@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createBffClient, type BridgeProbe } from "../domain/provider-transport";
+import { createBffClient, type BridgeProbe, type ServerOwner } from "../domain/provider-transport";
 import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
   applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
@@ -22,6 +22,10 @@ export interface ProviderController {
   ready: boolean;
   state: ProviderState;
   bridge: BridgeProbe | null;
+  /** Owner sign-in on the NORTHSTAR server; null where the host has none (development and preview). */
+  serverOwner: ServerOwner | null;
+  ownerLogin(passphrase: string): Promise<{ ok: boolean; message: string }>;
+  ownerLogout(): Promise<void>;
   online: boolean;
   syncing: SyncRun | null;
   storageMessage: string;
@@ -92,6 +96,7 @@ export function useProviderStore(): ProviderController {
   const [state, setState] = useState<ProviderState>(() => emptyProviderState());
   const [ready, setReady] = useState(false);
   const [bridge, setBridge] = useState<BridgeProbe | null>(null);
+  const [serverOwner, setServerOwner] = useState<ServerOwner | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   const [syncing, setSyncing] = useState<SyncRun | null>(null);
   const [storageMessage, setStorageMessage] = useState("");
@@ -195,7 +200,8 @@ export function useProviderStore(): ProviderController {
   }, [persistence]);
 
   const probe = useCallback(async (): Promise<BridgeProbe> => {
-    const result = await client.probe();
+    const [result, owner] = await Promise.all([client.probe(), client.serverOwner()]);
+    setServerOwner(previous => (JSON.stringify(previous) === JSON.stringify(owner) ? previous : owner));
     // Re-render only when the bridge answer changed (route transitions should not be disturbed by an unchanged probe).
     setBridge(previous => (JSON.stringify(previous) === JSON.stringify(result) ? previous : result));
     if (result.available) {
@@ -296,6 +302,17 @@ export function useProviderStore(): ProviderController {
     await probe();
   }, [client, update, announce, probe]);
 
+  const ownerLogin = useCallback(async (passphrase: string) => {
+    const result = await client.ownerLogin(passphrase);
+    await probe();
+    return result;
+  }, [client, probe]);
+
+  const ownerLogout = useCallback(async () => {
+    await client.ownerLogout();
+    await probe();
+  }, [client, probe]);
+
   const readPage = useCallback(async (courseExternalId: string, slug: string) => {
     const result = await readPageBody(environment(), courseExternalId, slug).catch(() => null);
     return result?.status ?? "failed";
@@ -334,7 +351,7 @@ export function useProviderStore(): ProviderController {
   }, [update, announce]);
 
   return {
-    ready, state, bridge, online, syncing, storageMessage, durable: persistence.durable, storage, storageProblem,
+    ready, state, bridge, serverOwner, ownerLogin, ownerLogout, online, syncing, storageMessage, durable: persistence.durable, storage, storageProblem,
     removePersonalCanvasData, startNewProviderStore, inspectRaw: inspectRawProviderData,
     exportPersonal: () => JSON.stringify(createProviderPersonalExport(state, new Date().toISOString()), null, 2),
     previewRestore: raw => previewProviderPersonalRestore(state, raw),
