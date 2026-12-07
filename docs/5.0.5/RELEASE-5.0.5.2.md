@@ -102,8 +102,8 @@ Full qualification: `985989e`, **ALL STEPS PASSED** (`evidence/QUALIFICATION-5.0
 
 ## 5. Remaining owner actions, in order
 
-1. **Deploy the qualified 5.0.5.2 commit `985989ef4b6e2ab66fbf56cb8fdd3a9006390c6c` from the Codespace**, using `wrangler login`. The exact commands are in LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md §2, "Stage A from a Codespace".
-2. **Set the owner passphrase hash** (same guide, §2 step 3).
+1. **Superseded (2026-12-07):** deploy through GitHub Actions instead of a Codespace terminal. Set up the GitHub environment `northstar-505` once, then approve the deployment run (IPAD-FIRST-WORKFLOW-5.0.5.md, Part A). The application code deployed is 5.0.5.2, unchanged from `985989e`.
+2. **Set the owner passphrase** as the environment secret `NORTHSTAR_OWNER_PASSPHRASE` (same document, Part C). The deployment stores only its hash.
 3. **Tell Claude.** Claude then, from its environment:
    - sets `NORTHSTAR_BFF_SECRET` without displaying it;
    - runs the live checks A-1 to A-8;

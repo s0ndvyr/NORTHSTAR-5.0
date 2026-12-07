@@ -33,6 +33,7 @@
 | SECURITY-AND-PRIVACY-REVIEW-5.0.5.md | WP-7 review: method, findings fixed (SR-01–SR-04), controls verified, residual risks (AC-15) |
 | LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md | WP-8: the staged, gated deployment and live-verification steps; Stage A authorized, first deploy from the owner's Codespace |
 | RELEASE-5.0.5.2.md | 5.0.5.2: server status, development backend, how the app reaches its server in each environment, the deployment attempt and its root cause, remaining owner actions |
+| IPAD-FIRST-WORKFLOW-5.0.5.md | The iPad-first workflow: one-time GitHub set-up, the qualification and deployment workflows, owner sign-in without a terminal, the owner acceptance report, iPad testing steps, Codespace without a terminal, what Canvas and AI still need |
 | evidence/ | Qualification evidence, added per work package |
 
 Every planned document is now present. What remains is owner-gated: see the live gates above and the tracker.

@@ -5,7 +5,7 @@
 - Stages B, C and D still need their own gates (§0).
 - The D1 database `northstar-505` exists, with migrations 0001 and 0002 applied.
 - The first deploy from Claude's environment failed at the static-file upload (RELEASE-5.0.5.2.md §3). It left an empty `northstar-505` Worker object, with no version and no deployment.
-- The first deploy is therefore run by the owner from a Codespace: §2, "Stage A from a Codespace".
+- **Deployments now run from GitHub Actions** (workflow "NORTHSTAR 505 — Qualify and deploy"), after qualification and the owner's approval, with no terminal: IPAD-FIRST-WORKFLOW-5.0.5.md. §2 "Stage A from a Codespace" remains a manual fallback only.
 - Claude has not changed DNS, any route or domain, or the frozen 4.4 `northstar-bridge` Worker.
 
 ## 0. Gates
