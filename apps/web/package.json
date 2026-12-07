@@ -1,13 +1,14 @@
 {
   "name": "@northstar/web",
   "private": true,
-  "version": "5.0.5.1",
+  "version": "5.0.5.2",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
   },
   "scripts": {
     "dev": "vite",
+    "dev:server": "node scripts/dev-with-server.mjs",
     "build": "tsc -b tsconfig.json tsconfig.server.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty tsconfig.json tsconfig.server.json",

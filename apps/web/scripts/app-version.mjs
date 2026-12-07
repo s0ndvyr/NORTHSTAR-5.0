@@ -186,7 +186,7 @@ function setPackageVersion(next) {
     if (!existsSync(path)) continue;
     const json = JSON.parse(readFileSync(path, "utf8"));
     json.version = next;
-    if (name === "package-lock.json" && json.packages?.[""]) json.packages[""].version = next;
+    if (name.endsWith("package-lock.json") && json.packages?.[""]) json.packages[""].version = next; // both lockfiles (fixed in 5.0.5.2)
     writeFileSync(path, JSON.stringify(json, null, 2) + "\n");
   }
 }

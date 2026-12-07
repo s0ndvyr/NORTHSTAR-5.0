@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { describeAiAvailability } from "../../domain/ai-contract";
 import { canvasFreshness, type WidgetContext } from "../../domain/dashboard-data";
 import { createBffClient, type AiAvailability } from "../../domain/provider-transport";
+import { useServerStatus } from "../ServerStatus";
 import { workspaceKind } from "../../domain/workspace-kind";
 import { useProvider } from "../../provider/useProviderStore";
 
@@ -11,13 +12,15 @@ const FRESHNESS: Record<string, string> = { "never-synced": "connected, not sync
 
 /**
  * Dashboard "Connections & AI" (5.0.5, AC-12): which workspace is open, the Canvas connection state and AI availability,
- * each as reported by the app and the server, never assumed. Practice readiness links to the Study Lab self-check.
+ * each as reported by the app and the server, never assumed. 5.0.5.2: the NORTHSTAR server itself (GET /health, owner session). Practice readiness links to the Study Lab self-check.
  */
 export function ServicesCard({ ctx }: { ctx: WidgetContext }) {
   const provider = useProvider();
   const client = useMemo(() => createBffClient(), []);
   const [ai, setAi] = useState<AiAvailability | null>(null);
   useEffect(() => { let live = true; void client.aiStatus().then(value => { if (live) setAi(value); }); return () => { live = false; }; }, [client]);
+  const server = useServerStatus();
+  const serverState = server.view;
   const connection = provider.state.connection;
   const freshness = canvasFreshness(ctx.index, ctx.now);
   const canvas = connection?.state === "connected"
@@ -28,6 +31,7 @@ export function ServicesCard({ ctx }: { ctx: WidgetContext }) {
   const aiState = describeAiAvailability(ai);
   const cards = (ctx.fullView.studyCards ?? []).length;
   return <ul className="dash-list" aria-label="Connections and AI">
+    <li className={"dash-row" + (serverState.attention ? " is-attention" : "")} data-server-state={server.kind}><span><b>{serverState.title}</b><small>{serverState.detail}</small></span><NavLink to="/integrations/canvas">Server <ArrowUpRight size={12}/></NavLink></li>
     <li className="dash-row"><span><b>{workspaceKind(ctx.fullView) === "demo" ? "Demo workspace" : "Personal workspace"}</b><small>{workspaceKind(ctx.fullView) === "demo" ? "Illustrative data" : "Your own records"}</small></span><NavLink to="/settings">Settings <ArrowUpRight size={12}/></NavLink></li>
     <li className="dash-row"><span><b>{canvas}</b><small>Read-only connection</small></span><NavLink to="/integrations/canvas">Canvas <ArrowUpRight size={12}/></NavLink></li>
     <li className={"dash-row" + (aiState.live ? "" : " is-attention")}><span><b>{aiState.title}</b><small>{aiState.lines[0] ?? ""}</small></span><NavLink to="/ai">AI <ArrowUpRight size={12}/></NavLink></li>

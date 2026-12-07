@@ -86,3 +86,20 @@ describe("AI calls (5.0.5 Worker AI routes)", () => {
     expect(await server({}).client.aiRespond(body)).toMatchObject({ ok: false, reason: "status-404" });
   });
 });
+
+describe("server health (5.0.5.2): connected only on the server's own identity", () => {
+  it("reads the Worker's identity; a static host, a 404, an error status or a malformed answer is never 'connected'", async () => {
+    const worker = server({ "/api/northstar/v1/health": { status: 200, body: { worker: "northstar-505", version: "5.0.5.2", ok: true } } });
+    expect(await worker.client.health()).toEqual({ kind: "connected", worker: "northstar-505", version: "5.0.5.2" });
+    expect(worker.calls[0].init.credentials).toBe("same-origin");
+    expect(await server({}).client.health()).toEqual({ kind: "no-server" });
+    expect(await server({ "/api/northstar/v1/health": { status: 404, body: error("invalid-request", "Not found") } }).client.health()).toEqual({ kind: "no-server" });
+    expect(await server({ "/api/northstar/v1/health": { status: 500, body: { worker: "northstar-505", version: "5.0.5.2", ok: true } } }).client.health()).toEqual({ kind: "invalid-response" });
+    expect(await server({ "/api/northstar/v1/health": { status: 200, body: { worker: "northstar-505", version: "5.0.5.2", ok: false } } }).client.health()).toEqual({ kind: "invalid-response" });
+    expect(await server({ "/api/northstar/v1/health": { status: 200, body: { worker: "<b>x</b>", version: "5.0.5.2", ok: true } } }).client.health()).toEqual({ kind: "invalid-response" });
+  });
+  it("a network failure is 'offline'", async () => {
+    const client = createBffClient(async () => { throw new TypeError("Failed to fetch"); });
+    expect(await client.health()).toEqual({ kind: "offline" });
+  });
+});

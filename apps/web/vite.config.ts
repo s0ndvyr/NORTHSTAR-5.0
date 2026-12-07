@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { injectCspMeta, northstarCspDirectives, serializeCsp } from "./src/domain/content-security-policy";
 import { resolveBuildIdentity } from "./src/domain/build-info";
 import { northstarBffPlugin } from "./server/vite-plugin";
+import { forwardedOrigin, parseDevBackend } from "./server/dev-backend";
+import { BFF_BASE_PATH } from "./src/domain/bff-contract";
 import { VITE_CHUNK_WARNING_KB } from "./scripts/bundle-budget.mjs";
 import { assertAppVersion } from "./scripts/app-version.mjs";
 
@@ -36,9 +38,40 @@ function northstarCsp(): Plugin {
   };
 }
 
+/**
+ * Development backend (5.0.5.2, server/dev-backend.ts): with NORTHSTAR_DEV_BACKEND (set by `npm run dev:server`) the dev
+ * server forwards the NORTHSTAR API path, and only that path, to the LOCAL Worker. Only a loopback address is accepted.
+ */
+function northstarDevBackend(): Plugin {
+  const backend = parseDevBackend(process.env.NORTHSTAR_DEV_BACKEND);
+  return {
+    name: "northstar-dev-backend",
+    apply: "serve",
+    config() {
+      if (!backend) return;
+      if (process.env.NORTHSTAR_BFF) throw new Error("Set NORTHSTAR_BFF or NORTHSTAR_DEV_BACKEND, not both.");
+      return {
+        server: {
+          // As on the deployed Worker: no CORS. Vite's development default would echo localhost origins.
+          cors: false,
+          proxy: {
+            [BFF_BASE_PATH]: {
+              target: backend.origin, changeOrigin: true, ws: false,
+              configure: proxy => proxy.on("proxyReq", (proxyRequest, request) => {
+                const origin = forwardedOrigin(request.headers, backend);
+                if (origin) proxyRequest.setHeader("origin", origin);
+              }),
+            },
+          },
+        },
+      };
+    },
+  };
+}
+
 export default defineConfig({
   // The BFF is mounted on dev/preview only when NORTHSTAR_BFF is set (server/vite-plugin.ts); builds never contain it.
-  plugins: [react(), northstarCsp(), northstarBffPlugin(process.env)],
+  plugins: [react(), northstarCsp(), northstarBffPlugin(process.env), northstarDevBackend()],
   // Root base: BrowserRouter routes are absolute, so a relative base never supported sub-path hosting, and it made the
   // built index.html request ./assets/... from deep links such as /assignments/:id (blank page; SW registered at the wrong path).
   base: "/",

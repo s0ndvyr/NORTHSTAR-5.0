@@ -33,6 +33,24 @@ describe("the committed (deployable) configuration keeps Canvas and AI off (Stag
   });
 });
 
+describe("development tooling never targets the deployed Worker or its database (5.0.5.2)", () => {
+  // The development backend (scripts/dev-server.sh) and local qualification run the Worker in the LOCAL runtime only.
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
+  const scripts = ["dev-server.sh", "local-qualification-server.sh"].map(name => readFileSync(new URL("../scripts/" + name, import.meta.url), "utf8"));
+  it("no package script or development script uses --remote, and every wrangler dev and migration call is --local", () => {
+    for (const text of [...Object.values(pkg.scripts), ...scripts]) expect(text).not.toMatch(/--remote\b/);
+    for (const text of scripts) {
+      const calls = text.match(/wrangler (?:dev|d1 migrations apply)[^\n]*/g) ?? [];
+      expect(calls.length).toBeGreaterThan(0);
+      for (const call of calls) expect(call).toMatch(/--local\b/);
+    }
+  });
+  it("development secrets never go to .dev.vars, which this test harness reads", () => {
+    expect(scripts[0]).toMatch(/wrangler dev [^\n]*--env-file \.wrangler\/dev-server\.env/);
+    expect(readFileSync(new URL("../scripts/dev-vars.mjs", import.meta.url), "utf8")).not.toMatch(/new URL\("\.\.\/\.dev\.vars"/);
+  });
+});
+
 describe("northstar-505 Worker: app, health and security headers (AC-02)", () => {
   let worker: Started;
   beforeAll(async () => { worker = await startWorker(); });

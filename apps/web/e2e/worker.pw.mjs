@@ -28,6 +28,11 @@ test("J99 the Worker serves the app with security headers; local features work w
   await expect(page.locator(".sync-indicator")).toHaveCount(0);
   await page.goto("/assignments");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // 5.0.5.2: the server's state is shown from its own answers (GET /health, owner session), always in Settings.
+  await page.goto("/settings");
+  const server = page.getByRole("region", { name: "NORTHSTAR server connected" });
+  await expect(server).toHaveAttribute("data-server-state", "connected");
+  await expect(server).toContainText("Version " + VERSION + " · sign in for Canvas and AI");
 });
 
 test("J100 Canvas page on the Worker: owner sign-in required, nothing contacted, wrong passphrase refused", async ({ page }) => {

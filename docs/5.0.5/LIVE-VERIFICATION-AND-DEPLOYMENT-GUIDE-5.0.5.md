@@ -1,12 +1,12 @@
 # Phase 5.0.5 — Live Verification and Deployment Guide (WP-8)
 
-**DEPLOYMENT IS NOT AUTHORIZED.** This guide is prepared for the owner (Addendum §4). Nothing in it has been run against a Cloudflare account, and no stage below may start before its gate is met.
-- Claude has not deployed.
-- Claude has not created any Cloudflare resource.
-- Claude has not changed DNS.
-- Claude has not touched the frozen 4.4 `northstar-bridge` Worker.
-
-Approval to build the Worker is not approval to deploy it.
+**Status (2026-12-07):**
+- **Stage A is authorized** (OWNER-DECISION-REGISTER-5.0.5.md).
+- Stages B, C and D still need their own gates (§0).
+- The D1 database `northstar-505` exists, with migrations 0001 and 0002 applied.
+- The first deploy from Claude's environment failed at the static-file upload (RELEASE-5.0.5.2.md §3). It left an empty `northstar-505` Worker object, with no version and no deployment.
+- The first deploy is therefore run by the owner from a Codespace: §2, "Stage A from a Codespace".
+- Claude has not changed DNS, any route or domain, or the frozen 4.4 `northstar-bridge` Worker.
 
 ## 0. Gates
 
@@ -26,31 +26,46 @@ Stages are independent after A. Each one can be stopped by removing what it adde
 
 ## 1. Before stage A (on the owner's computer or Codespace)
 
-1. Check out the exact accepted commit and run `bash apps/web/scripts/qualify.sh`. Continue only on `RESULT: ALL STEPS PASSED`.
+1. Use the exact qualified commit (RELEASE-5.0.5.2.md, evidence/QUALIFICATION-5.0.5.2.md). Its log must end with `RESULT: ALL STEPS PASSED`.
 2. `cd apps/worker && npx wrangler login`. This is the owner's own account session.
+   - In a browser Codespace, the final redirect to `localhost:8976/…` may fail to load. If it does, copy that whole address and run `curl "<address>"` in a second terminal.
 3. `npx wrangler whoami`. Confirm it is the intended account. Do not share the output.
+
+**Why not Claude's environment for the first deploy.** That environment injects the API token into every request to `api.cloudflare.com`, which overwrites the upload token that the static-file upload needs (RELEASE-5.0.5.2.md §3). Afterwards, calls that use the API token work from there: secrets, D1, settings and listings, and deploys whose static files are unchanged.
 
 ## 2. Stage A: deploy the Worker with Canvas and AI off
 
-1. **Create the D1 database:**
-   - `npx wrangler d1 create northstar-505`.
-   - Copy the printed `database_id` into `apps/worker/wrangler.jsonc` under `d1_databases[0]` as `"database_id": "<id>"`. The id identifies a resource; it is not a secret.
-   - Commit that one-line change with the deployment decision.
-2. **Apply the migrations:** `npx wrangler d1 migrations apply northstar-505 --remote`. This creates the tables from `0001_initial.sql` and `0002_ai_usage.sql`.
-3. **Make the owner passphrase hash:**
-   - Run `npm run owner:hash`. It reads the passphrase without echo; use at least 12 characters (longer is better; see review RR-01).
-   - Then `npx wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH` and paste the printed line at the prompt. No `\$` escaping is needed with `secret put`; escaping is needed only in `.dev.vars`.
-4. **Create the server secret:**
-   - Generate 32 random bytes in base64url on the owner's computer, for example `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
-   - `npx wrangler secret put NORTHSTAR_BFF_SECRET` and paste it.
-   - Keep no other copy. Changing it later invalidates sealed Canvas tokens and audit client tags.
-5. **Set the public origin:**
-   - In `wrangler.jsonc` set `"NORTHSTAR_PUBLIC_ORIGIN": "https://northstar-505.<your-subdomain>.workers.dev"`, the address `wrangler deploy` reports.
-   - Leave `NORTHSTAR_BFF_MODE` `"off"` and every AI variable `""`.
-   - `keep_vars` is `false`, so the file is the source of truth: variables edited in the dashboard are replaced on the next deploy.
-6. **Build and deploy:**
-   - `cd apps/web && npm ci && npm run build`. This is the default build, the one the Worker journeys qualify.
-   - Then `cd ../worker && npm ci && npx wrangler deploy`.
+**Already done (2026-12-07):**
+- the D1 database `northstar-505` was created, and its id is committed in `apps/worker/wrangler.jsonc`;
+- migrations 0001 and 0002 were applied remotely;
+- `NORTHSTAR_PUBLIC_ORIGIN` is `https://northstar-505.s0ndvyr.workers.dev`.
+
+`NORTHSTAR_BFF_MODE` stays `"off"` and every AI variable stays `""`. `keep_vars` is `false`, so the file is the source of truth: variables edited in the dashboard are replaced on the next deploy.
+
+### Stage A from a Codespace
+
+Replace `<commit>` with the qualified 5.0.5.2 commit.
+
+```
+cd /workspaces/NORTHSTAR-2.0
+git fetch origin claude/northstar-5-0-1-impl-re525z
+git worktree add --detach /workspaces/ns-505-deploy <commit>
+cd /workspaces/ns-505-deploy
+git rev-parse HEAD                 # must print <commit>
+git status --short                 # must print nothing
+cd apps/web && npm ci && npm run version:status && npm run build      # default build: no NORTHSTAR_CSP, no NORTHSTAR_O2_GATE
+cd ../worker && npm ci
+npx wrangler login                 # see §1 for the Codespaces redirect
+npx wrangler deploy --dry-run      # only env.DB, env.ASSETS, BFF_MODE "off", PUBLIC_ORIGIN, every other NORTHSTAR_ variable ""
+npx wrangler deploy --message "NORTHSTAR 5.0.5.2 Stage A"
+```
+
+3. **Owner passphrase hash** (same terminal, in `apps/worker`):
+   - Run `npm run owner:hash`. It reads the passphrase twice without echo; use at least 12 characters (longer is better; see review RR-01).
+   - Then `npx wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH`, paste the printed line at the prompt, and run `clear`.
+   - No `\$` escaping is needed with `secret put`. Escaping is needed only in files passed with `--env-file`. wrangler 4.171 reads `.dev.vars` without expansion.
+   - Or use the dashboard: Workers & Pages → `northstar-505` → Settings → Variables and Secrets → Add, type **Secret**.
+4. **Server secret** `NORTHSTAR_BFF_SECRET`: Claude sets it from its environment (it works there), piped to `wrangler secret put` and never displayed. If you set it yourself, generate 32 random bytes in base64url (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`) and keep no other copy. Changing it later invalidates sealed Canvas tokens and audit client tags.
 
 ### Stage A live verification (the owner, on the deployed address)
 
@@ -58,9 +73,9 @@ Record each as passed or failed, with the date, in the tracker. Do not paste coo
 
 | # | Check | Expected |
 |---|---|---|
-| A-1 | Open `https://…/api/northstar/v1/health` | `{"worker":"northstar-505","version":"5.0.5",…,"ok":true}` |
+| A-1 | Open `https://…/api/northstar/v1/health` | `{"worker":"northstar-505","version":"<the deployed version, 5.0.5.2>","ok":true}` |
 | A-2 | Response headers on `/` (browser developer tools) | `x-frame-options: DENY`, `strict-transport-security`, `referrer-policy: no-referrer`, the CSP |
-| A-3 | Open the app | NORTHSTAR 5.0.5 loads and the device's own data works without signing in |
+| A-3 | Open the app; then Settings | NORTHSTAR loads and the device's own data works without signing in. Settings → "NORTHSTAR server connected · Version … · sign in for Canvas and AI" (5.0.5.2) |
 | A-4 | The Canvas page (`/integrations/canvas`) or the AI Workspace (`/ai`), signed out | "Sign in to this NORTHSTAR server"; nothing reaches Canvas or a model |
 | A-5 | Sign in with a wrong passphrase 5 times | The 6th attempt is refused for about 15 minutes (429), even with the right passphrase |
 | A-6 | Sign in correctly (after the window) | Signed in. Canvas says it is not configured. AI is off with its reasons and "0 of 9,000 Neurons used" |

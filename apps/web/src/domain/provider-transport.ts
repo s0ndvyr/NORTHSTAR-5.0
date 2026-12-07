@@ -55,6 +55,16 @@ export type AiResult = { ok: true; answer: AiAnswer } | { ok: false; reason: str
 /** Owner sign-in on the NORTHSTAR server. null: this host has no owner sign-in (development and preview). */
 export interface ServerOwner { configured: boolean; authenticated: boolean }
 
+/**
+ * The NORTHSTAR server (the northstar-505 Worker) as this app reached it, from GET /health (5.0.5.2). "connected" only
+ * when the server answered with its own well-formed identity; a static host's HTML, a 404 or anything malformed is not.
+ */
+export type ServerHealth =
+  | { kind: "connected"; worker: string; version: string }
+  | { kind: "no-server" | "offline" | "invalid-response" };
+
+const HEALTH_FIELD = /^[A-Za-z0-9.@_-]{1,64}$/;
+
 const errorOf = (body: unknown): { class?: unknown; message?: unknown } =>
   typeof body === "object" && body !== null && typeof (body as { error?: unknown }).error === "object" && (body as { error: unknown }).error !== null ? (body as { error: { class?: unknown; message?: unknown } }).error : {};
 
@@ -91,6 +101,17 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
 
   return {
     transport,
+    /** Whether this address has a NORTHSTAR server at all, and which version it runs. Public; reveals no data. */
+    async health(): Promise<ServerHealth> {
+      let response: Response;
+      try { response = await call(fetcher, "/health"); } catch { return { kind: "offline" }; }
+      const body = await json(response) as { worker?: unknown; version?: unknown; ok?: unknown } | undefined;
+      if (body === undefined || response.status === 404) return { kind: "no-server" };
+      if (!response.ok || body === null || typeof body !== "object" || body.ok !== true) return { kind: "invalid-response" };
+      const { worker, version } = body;
+      return typeof worker === "string" && typeof version === "string" && HEALTH_FIELD.test(worker) && HEALTH_FIELD.test(version)
+        ? { kind: "connected", worker, version } : { kind: "invalid-response" };
+    },
     async probe(): Promise<BridgeProbe> {
       let response: Response;
       try { response = await call(fetcher, "/connection"); } catch { return { available: false, reason: "offline" }; }

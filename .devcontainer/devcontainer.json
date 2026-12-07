@@ -9,7 +9,8 @@
     "5173": { "label": "NORTHSTAR 5.0 dev server (npm run dev)", "onAutoForward": "notify" },
     "4173": { "label": "NORTHSTAR 5.0 production preview (npm run preview / Playwright)", "onAutoForward": "silent" }
   },
-  "postCreateCommand": "cd apps/web && npm ci --no-audit --no-fund",
+  // apps/worker too (5.0.5.2): `npm run dev:server` runs the Worker in the local Cloudflare runtime as the development backend.
+  "postCreateCommand": "cd apps/web && npm ci --no-audit --no-fund && cd ../worker && npm ci --no-audit --no-fund",
   "customizations": {
     "codespaces": { "openFiles": ["docs/5.0.0/CODESPACES-IPAD-SETUP-GUIDE.md"] },
     "vscode": { "settings": { "terminal.integrated.cwd": "${containerWorkspaceFolder}/apps/web" } }
