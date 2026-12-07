@@ -26,6 +26,8 @@
     {
       "binding": "DB",
       "database_name": "northstar-505",
+      // Created by `wrangler d1 create northstar-505` on 2026-12-07 (Stage A). An identifier, not a secret.
+      "database_id": "3bf7063f-3945-45c9-a9c9-d1e6c8c78968",
       "migrations_dir": "migrations"
     }
   ],
