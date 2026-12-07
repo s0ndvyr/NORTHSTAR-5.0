@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { APPROVED, parseJsonc, stageAProblems } from "../scripts/deploy-guard.mjs";
+
+// The GitHub Actions deployment path (5.0.5 iPad-first workflow, docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md). These tests
+// read the committed files only; nothing here contacts Cloudflare or GitHub.
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const deployWorkflow = read("../../../.github/workflows/northstar-505-deploy.yml");
+const qualificationWorkflow = read("../../../.github/workflows/northstar-web-qualification.yml");
+const config = parseJsonc(read("../wrangler.jsonc")) as Record<string, unknown>;
+
+describe("pre-deployment guard (scripts/deploy-guard.mjs)", () => {
+  it("accepts the committed Stage A configuration of northstar-505", () => {
+    expect(stageAProblems(config)).toEqual([]);
+    expect(config.name).toBe(APPROVED.name);
+  });
+  it("refuses another Worker, a route or domain, an extra binding, an AI binding and any Canvas or AI switch", () => {
+    const variant = (change: (c: Record<string, any>) => void) => { const c = structuredClone(config) as Record<string, any>; change(c); return stageAProblems(c); };
+    expect(variant(c => { c.name = "northstar-bridge"; })).not.toEqual([]);
+    expect(variant(c => { c.routes = [{ pattern: "example.com/*" }]; })).not.toEqual([]);
+    expect(variant(c => { c.ai = { binding: "AI" }; })).not.toEqual([]);
+    expect(variant(c => { c.kv_namespaces = [{ binding: "KV", id: "x" }]; })).not.toEqual([]);
+    expect(variant(c => { c.d1_databases[0].database_id = "00000000-0000-0000-0000-000000000000"; })).not.toEqual([]);
+    expect(variant(c => { c.workers_dev = false; })).not.toEqual([]);
+    expect(variant(c => { c.vars.NORTHSTAR_BFF_MODE = "canvas"; })).not.toEqual([]);
+    expect(variant(c => { c.vars.NORTHSTAR_CANVAS_ORIGIN = "https://school.instructure.com"; })).not.toEqual([]);
+    expect(variant(c => { c.vars.NORTHSTAR_AI_ZERO_SPEND_VERIFICATION = "Z-1..Z-6"; })).not.toEqual([]);
+    expect(variant(c => { c.vars.NORTHSTAR_AI_MODEL = "@cf/some/model"; })).not.toEqual([]);
+  });
+  it("reads JSON with comments without breaking URLs inside strings", () => {
+    expect(parseJsonc('{ // note\n "a": "https://x.example/y", /* block */ "b": [1,], }')).toEqual({ a: "https://x.example/y", b: [1] });
+  });
+});
+
+describe("deployment workflow (.github/workflows/northstar-505-deploy.yml)", () => {
+  const deployJob = deployWorkflow.slice(deployWorkflow.indexOf("\n  deploy:"));
+  it("deploys only after qualification and the owner-approval check, in the protected environment northstar-505", () => {
+    expect(deployWorkflow).toMatch(/qualification:\n\s+name: Qualification\n\s+uses: \.\/\.github\/workflows\/northstar-web-qualification\.yml/);
+    expect(deployJob).toMatch(/needs: \[qualification, approval-gate\]/);
+    expect(deployJob).toMatch(/environment:\n\s+name: northstar-505\n\s+url: https:\/\/northstar-505\.s0ndvyr\.workers\.dev/);
+    expect(deployWorkflow).toMatch(/protection_rules/);
+    expect(deployWorkflow).toMatch(/required_reviewers/);
+    expect(deployJob).toMatch(/if: github\.ref == 'refs\/heads\/claude\/northstar-5-0-1-impl-re525z'/);
+    expect(deployJob).toMatch(/cancel-in-progress: false/);
+  });
+  it("runs only the approved Cloudflare operations: the database is read, never migrated, queried or deleted", () => {
+    const wrangler = deployWorkflow.match(/wrangler [^\n|"]+/g) ?? [];
+    const allowed = [/^wrangler d1 migrations list DB --remote( 2>&1)?\s*$/, /^wrangler deploy --message $/, /^wrangler secret list --format json\s*$/,
+      /^wrangler secret put NORTHSTAR_BFF_SECRET\s*$/, /^wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH\s*$/];
+    expect(wrangler.length).toBeGreaterThanOrEqual(5);
+    for (const call of wrangler) expect(allowed.some(pattern => pattern.test(call)), call).toBe(true);
+    expect(deployWorkflow).not.toMatch(/d1 execute|migrations apply[^\n]*--remote|wrangler delete|secret delete|--name\b/);
+    expect(deployWorkflow).not.toMatch(/NORTHSTAR_CANVAS_CLIENT_SECRET|NORTHSTAR_AI_/);
+  });
+  it("never prints a credential: secrets go to wrangler through standard input, and the guard and report scripts print no secret", () => {
+    expect(deployWorkflow).not.toMatch(/echo[^\n]*\$\{?(CLOUDFLARE_API_TOKEN|NORTHSTAR_OWNER_PASSPHRASE)\b/);
+    expect(deployWorkflow).toMatch(/::add-mask::\$hash/);
+    expect(deployWorkflow).toMatch(/::add-mask::\$secret/);
+    expect(deployWorkflow).toMatch(/permissions:\n\s+contents: read/);
+  });
+  it("the qualification workflow has no access to any secret and deploys nothing", () => {
+    expect(qualificationWorkflow).not.toMatch(/secrets\./);
+    expect(qualificationWorkflow).not.toMatch(/--remote\b/);
+    expect(qualificationWorkflow).not.toMatch(/wrangler deploy(?! --dry-run)|npx wrangler deploy\b(?!.*dry)/);
+    expect(qualificationWorkflow).toMatch(/workflow_call:/);
+  });
+});
+
+describe("live checks (scripts/live-check.mjs)", () => {
+  const text = read("../scripts/live-check.mjs");
+  it("never signs in: the only passphrase it sends is a fixed, deliberately wrong one", () => {
+    const passphrases = text.match(/passphrase: [^}]+/g) ?? [];
+    expect(passphrases).toEqual(['passphrase: "deliberately wrong live-check value" ']);
+    expect(text).not.toMatch(/process\.env/);
+  });
+});

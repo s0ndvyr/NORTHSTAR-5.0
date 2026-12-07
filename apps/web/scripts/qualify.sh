@@ -102,6 +102,10 @@ step "Browser qualification (default build; only the CSP journey skips without a
 # No Cloudflare account is used and nothing is deployed: `deploy --dry-run` bundles and validates without uploading.
 step "Worker: install dependencies from lockfile" npm --prefix ../worker ci --no-audit --no-fund
 step "Worker: typecheck" npm --prefix ../worker run typecheck
+step "Worker: production dependency audit" npm --prefix ../worker audit --omit=dev --audit-level=high
+D1_CHECK="$(mktemp -d)"
+migrations_check() { (cd ../worker && npx wrangler d1 migrations apply DB --local --persist-to "$D1_CHECK" && npx wrangler d1 migrations list DB --local --persist-to "$D1_CHECK" | tee /dev/stderr | grep -q "No migrations to apply"); }
+step "Worker: D1 migrations apply in order to an empty LOCAL database (never the deployed one)" migrations_check
 step "Worker: bundle and validate the configuration (wrangler deploy --dry-run; nothing is uploaded)" npm --prefix ../worker run build
 step "Worker: tests in the local Cloudflare runtime" npm --prefix ../worker test
 step "Worker: browser journeys (the default build served by the Worker, local runtime)" npx playwright test -c playwright.worker.config.mjs
