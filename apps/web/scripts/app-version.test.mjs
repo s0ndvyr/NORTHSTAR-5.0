@@ -66,6 +66,10 @@ describe("negative controls (in-memory)", () => {
     expect(problems({ ledger: { versions: [...ok.ledger.versions, { version: "5.0.3.1", fingerprint: "sha256:d", frozen: true }] } }).join(" ")).toMatch(/older version must never come back/);
     expect(problems({ ledger: { versions: [...ok.ledger.versions, { version: "5.0.3.1", fingerprint: "sha256:b", frozen: false }] }, versions: { packageJson: "5.0.3.1", lockRoot: "5.0.3.1", lockPackage: "5.0.3.1" } }).join(" ")).toMatch(/same application code/);
   });
+  it("the Worker's package version must equal the application version (5.0.5.1: no mixed-version metadata)", () => {
+    expect(problems({ versions: { ...ok.versions, worker: ["5.0.3", "5.0.3", "5.0.3"] } })).toEqual([]);
+    expect(problems({ versions: { ...ok.versions, worker: ["5.0.2", "5.0.3", "5.0.3"] } }).join(" ")).toMatch(/The Worker .* says 5\.0\.2/);
+  });
   it("a malformed version is refused", () => expect(problems({ versions: { packageJson: "5.0.3.0", lockRoot: "5.0.3.0", lockPackage: "5.0.3.0" } }).join(" ")).toMatch(/not a NORTHSTAR application version/));
 });
 
@@ -85,6 +89,15 @@ describe("application-code fingerprint", () => {
     expect(isApplicationCodePath("server/test-support.ts")).toBe(false);
     expect(isApplicationCodePath("server/bff/handler.ts")).toBe(true);
     expect(isApplicationCodePath("public/sw.js")).toBe(true);
+  });
+  it("the server (the northstar-505 Worker) counts: its code, migrations and deployment configuration, not its tests or generated types", () => {
+    const before = fingerprintFiles(base);
+    expect(fingerprintFiles({ ...base, "../worker/src/index.ts": "worker" })).not.toBe(before);
+    expect(fingerprintFiles({ ...base, "../worker/wrangler.jsonc": "{}" })).not.toBe(before);
+    expect(fingerprintFiles({ ...base, "../worker/migrations/0003.sql": "--" })).not.toBe(before);
+    expect(fingerprintFiles({ ...base, "../worker/test/x.test.ts": "t", "../worker/scripts/s.mjs": "s", "../worker/src/worker-configuration.d.ts": "generated" })).toBe(before);
+    const workerPkg = version => ({ ...base, "../worker/package.json": JSON.stringify({ name: "@northstar/worker", version, dependencies: { b: "1" } }) });
+    expect(fingerprintFiles(workerPkg("5.0.5"))).toBe(fingerprintFiles(workerPkg("5.0.5.1")));
   });
   it("the ledger records 5.0.2 and 5.0.3 as different application code", () => {
     const ledger = readLedger();

@@ -11,4 +11,4 @@ mkdir -p "$STATE"
 node scripts/local-qualification-env.mjs > "$STATE.env"
 CI=1 npx wrangler d1 migrations apply DB --local --persist-to "$STATE" >/dev/null
 exec npx wrangler dev --local --persist-to "$STATE" --ip 127.0.0.1 --port "${PORT:-8788}" --env-file "$STATE.env" \
-  --var NORTHSTAR_BFF_MODE:simulated --show-interactive-dev-session=false
+  --var NORTHSTAR_BFF_MODE:simulated --var "NORTHSTAR_PUBLIC_ORIGIN:http://127.0.0.1:${PORT:-8788}" --show-interactive-dev-session=false

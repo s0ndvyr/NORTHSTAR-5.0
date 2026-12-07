@@ -65,16 +65,22 @@ export function assertAppVersion(value, where = "apps/web/package.json") {
 // What counts as application code: everything that changes the built or served application. Tests, journeys, tooling
 // scripts, documents and the ledger itself do not. package.json and package-lock.json count without their own version
 // fields (so a version bump alone does not change the fingerprint, and a dependency change does).
-const CODE_DIRS = ["src/", "server/", "public/"];
-const CODE_FILES = new Set(["index.html", "vite.config.ts", "tsconfig.json", "tsconfig.server.json", "tsconfig.node.json", "package.json", "package-lock.json"]);
+// Since 5.0.5 the application also has a server: the `northstar-505` Worker (apps/worker). Its served code, migrations
+// and deployment configuration count too (paths "../worker/…", relative to apps/web); its tests and scripts do not, and
+// worker-configuration.d.ts is generated. Added in 5.0.5.1, when the Worker changed for deployment while the web code
+// did not: before that, a server change could not register as an application change.
+const CODE_DIRS = ["src/", "server/", "public/", "../worker/src/", "../worker/migrations/"];
+const CODE_FILES = new Set(["index.html", "vite.config.ts", "tsconfig.json", "tsconfig.server.json", "tsconfig.node.json", "package.json", "package-lock.json",
+  "../worker/wrangler.jsonc", "../worker/package.json", "../worker/package-lock.json", "../worker/tsconfig.json"]);
 export function isApplicationCodePath(path) {
-  if (/\.test\.(ts|tsx|mjs|js)$/.test(path) || path === "server/test-support.ts") return false;
+  if (/\.test\.(ts|tsx|mjs|js)$/.test(path) || path === "server/test-support.ts" || path === "../worker/src/worker-configuration.d.ts") return false;
   return CODE_FILES.has(path) || CODE_DIRS.some(dir => path.startsWith(dir));
 }
 function normalize(path, text) {
   const unix = text.replace(/\r\n/g, "\n");
-  if (path === "package.json") { const json = JSON.parse(unix); delete json.version; return JSON.stringify(json); }
-  if (path === "package-lock.json") {
+  const name = path.replace(/^\.\.\/worker\//, "");
+  if (name === "package.json") { const json = JSON.parse(unix); delete json.version; return JSON.stringify(json); }
+  if (name === "package-lock.json") {
     const json = JSON.parse(unix);
     delete json.version;
     if (json.packages && json.packages[""]) delete json.packages[""].version;
@@ -111,8 +117,8 @@ export function workingTreeFiles() {
 export function commitFiles(commit) {
   const run = args => execFileSync("git", ["-C", REPO_DIR, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   const files = {};
-  for (const path of run(["ls-tree", "-r", "--name-only", commit, "--", "apps/web"]).split("\n").filter(Boolean)) {
-    const rel = path.slice("apps/web/".length);
+  for (const path of run(["ls-tree", "-r", "--name-only", commit, "--", "apps/web", "apps/worker"]).split("\n").filter(Boolean)) {
+    const rel = path.startsWith("apps/worker/") ? "../worker/" + path.slice("apps/worker/".length) : path.slice("apps/web/".length);
     if (isApplicationCodePath(rel)) files[rel] = run(["show", commit + ":" + path]);
   }
   return files;
@@ -124,7 +130,13 @@ export function commitFiles(commit) {
 export function readPackageVersions() {
   const pkg = JSON.parse(readFileSync(join(APP_DIR, "package.json"), "utf8"));
   const lock = JSON.parse(readFileSync(join(APP_DIR, "package-lock.json"), "utf8"));
-  return { packageJson: pkg.version, lockRoot: lock.version, lockPackage: lock.packages?.[""]?.version };
+  const versions = { packageJson: pkg.version, lockRoot: lock.version, lockPackage: lock.packages?.[""]?.version };
+  const workerDir = join(APP_DIR, "..", "worker");
+  if (existsSync(join(workerDir, "package.json"))) {
+    const workerLock = existsSync(join(workerDir, "package-lock.json")) ? JSON.parse(readFileSync(join(workerDir, "package-lock.json"), "utf8")) : {};
+    versions.worker = [JSON.parse(readFileSync(join(workerDir, "package.json"), "utf8")).version, workerLock.version, workerLock.packages?.[""]?.version];
+  }
+  return versions;
 }
 export function readLedger() { return JSON.parse(readFileSync(LEDGER_PATH, "utf8")); }
 function writeLedger(ledger) { writeFileSync(LEDGER_PATH, JSON.stringify(ledger, null, 2) + "\n"); }
@@ -140,6 +152,7 @@ export function versionProblems({ versions = readPackageVersions(), ledger = rea
   const current = versions.packageJson;
   if (!parseAppVersion(current)) return [`package.json version "${current}" is not a NORTHSTAR application version (5.0.3 or 5.0.3.1).`];
   if (versions.lockRoot !== current || versions.lockPackage !== current) problems.push(`package-lock.json says ${versions.lockRoot}/${versions.lockPackage} but package.json says ${current}: run npm install (or npm run version:bump) so they agree.`);
+  if (versions.worker && versions.worker.some(version => version !== current)) problems.push(`The Worker (apps/worker package.json and package-lock.json) says ${versions.worker.join("/")} but the application is ${current}: npm run version:bump sets both; they must agree.`);
   if (phaseFolder && compareAppVersions(phaseOfVersion(current), phaseFolder) < 0) problems.push(`The newest phase is ${phaseFolder} (docs/${phaseFolder}) but the application still says ${current}. The first build of a phase is the phase number: set it to ${phaseFolder}.`);
   const entries = ledger.versions ?? [];
   const seen = new Set();
@@ -168,8 +181,9 @@ export function versionProblems({ versions = readPackageVersions(), ledger = rea
 // Command line
 // ---------------------------------------------------------------------------------------------------------------------
 function setPackageVersion(next) {
-  for (const name of ["package.json", "package-lock.json"]) {
+  for (const name of ["package.json", "package-lock.json", "../worker/package.json", "../worker/package-lock.json"]) {
     const path = join(APP_DIR, name);
+    if (!existsSync(path)) continue;
     const json = JSON.parse(readFileSync(path, "utf8"));
     json.version = next;
     if (name === "package-lock.json" && json.packages?.[""]) json.packages[""].version = next;

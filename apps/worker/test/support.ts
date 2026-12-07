@@ -11,12 +11,15 @@ export const PASSPHRASE = "correct horse battery staple 505";
 export const BFF_SECRET = Buffer.alloc(32, 9).toString("base64url");
 export const APP = { "x-northstar-bff": "1" };
 
+/** Local runs answer on the harness's own address, never the deployed public origin committed in wrangler.jsonc. */
+const LOCAL_VARS = { NORTHSTAR_PUBLIC_ORIGIN: "" };
+
 export interface Started { server: TestHarness; origin: string; db(): Promise<D1Database> }
 
 export async function startWorker(options: { vars?: Record<string, string>; secrets?: Record<string, string> } = {}): Promise<Started> {
   const secrets = { NORTHSTAR_OWNER_PASSPHRASE_HASH: await hashPassphrase(PASSPHRASE), NORTHSTAR_BFF_SECRET: BFF_SECRET, ...options.secrets };
   for (const [key, value] of Object.entries(secrets)) if (value === "") delete (secrets as Record<string, string>)[key];
-  const server = createTestHarness({ root: ROOT, workers: [{ configPath: "./wrangler.jsonc", vars: options.vars ?? {}, secrets }] });
+  const server = createTestHarness({ root: ROOT, workers: [{ configPath: "./wrangler.jsonc", vars: { ...LOCAL_VARS, ...options.vars }, secrets }] });
   const { url } = await server.listen();
   await server.getWorker().applyD1Migrations("DB");
   const db = async () => ((await server.getWorker().getEnv()) as { DB: D1Database }).DB;

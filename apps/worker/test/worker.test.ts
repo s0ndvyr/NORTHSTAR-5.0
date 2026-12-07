@@ -6,6 +6,33 @@ import { hashPassphrase } from "../scripts/hash-passphrase.mjs";
 const API = "/api/northstar/v1";
 const WEB_VERSION = (JSON.parse(readFileSync(new URL("../../web/package.json", import.meta.url), "utf8")) as { version: string }).version;
 
+describe("the committed (deployable) configuration keeps Canvas and AI off (Stage A, 5.0.5.1)", () => {
+  // wrangler.jsonc is what `wrangler deploy` uploads. Stage A authorizes the Worker with Canvas and AI OFF: this fails if
+  // any later-stage switch is ever committed (Stages B-D need their own owner authorizations).
+  const text = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1")) as { name: string; vars: Record<string, string>; ai?: unknown; workers_dev: boolean; routes?: unknown; route?: unknown; assets: { binding: string; run_worker_first: boolean }; d1_databases: { binding: string; database_name: string }[] };
+
+  it("is the separate northstar-505 Worker on workers.dev only, with its own D1 database and the app assets", () => {
+    expect(config.name).toBe("northstar-505");
+    expect(config.workers_dev).toBe(true);
+    expect(config.routes).toBeUndefined();
+    expect(config.route).toBeUndefined();
+    expect(config.assets).toMatchObject({ binding: "ASSETS", run_worker_first: true });
+    expect(config.d1_databases).toEqual([expect.objectContaining({ binding: "DB", database_name: "northstar-505" })]);
+  });
+
+  it("has no AI binding and every Canvas and AI switch empty or off", () => {
+    expect(config.ai).toBeUndefined();
+    expect(config.vars.NORTHSTAR_BFF_MODE).toBe("off");
+    for (const name of ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD",
+      "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION", "NORTHSTAR_AI_MODEL", "NORTHSTAR_AI_DAILY_NEURON_CAP", "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION"]) expect(config.vars[name], name).toBe("");
+  });
+
+  it("names no secret value", () => {
+    expect(text).not.toMatch(/pbkdf2-sha256\$|NORTHSTAR_(OWNER_PASSPHRASE_HASH|BFF_SECRET|CANVAS_CLIENT_SECRET)"\s*:/);
+  });
+});
+
 describe("northstar-505 Worker: app, health and security headers (AC-02)", () => {
   let worker: Started;
   beforeAll(async () => { worker = await startWorker(); });
@@ -31,7 +58,7 @@ describe("northstar-505 Worker: app, health and security headers (AC-02)", () =>
   it("health is public, carries no data and reports the application version", async () => {
     const response = await worker.server.fetch(API + "/health");
     expect(await response.json()).toEqual({ worker: "northstar-505", version: WEB_VERSION, ok: true });
-    expect(WEB_VERSION).toBe("5.0.5");
+    expect(WEB_VERSION).toBe("5.0.5.1");
   });
 
   it("unknown API paths are 404, including unknown AI paths", async () => {

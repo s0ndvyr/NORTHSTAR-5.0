@@ -1,9 +1,9 @@
 {
   "name": "@northstar/worker",
   "private": true,
-  "version": "5.0.5",
+  "version": "5.0.5.1",
   "type": "module",
-  "description": "NORTHSTAR 5.0.5 Worker (northstar-505): serves the app, the Canvas BFF and AI routes. Local qualification only; deployment requires owner authorization.",
+  "description": "NORTHSTAR Worker northstar-505 (application 5.0.5.1): serves the app, the Canvas BFF and AI routes. Stage A deployment authorized by the owner; Canvas and AI off.",
   "engines": {
     "node": ">=20.19.0"
   },

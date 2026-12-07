@@ -1,10 +1,13 @@
 {
-  // NORTHSTAR 5.0.5 Worker. A separate Worker with its own configuration (Addendum §4). It is NOT the frozen 4.4
-  // `northstar-bridge` Worker (repository root wrangler.jsonc), and shares no configuration, credential or route with it.
+  // NORTHSTAR Worker `northstar-505` (application 5.0.5.1). A separate Worker with its own configuration (Addendum §4).
+  // It is NOT the frozen 4.4 `northstar-bridge` Worker (repository root wrangler.jsonc), and shares no configuration,
+  // credential or route with it.
   //
-  // DEPLOYMENT IS NOT AUTHORIZED. This file is used for local qualification only (`wrangler dev --local`, the test
-  // harness, `wrangler deploy --dry-run`). docs/5.0.5/LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md lists what must
-  // be added at deployment (the D1 database id, the AI binding) after the owner authorizes it.
+  // STAGE A ONLY (owner authorization of 2026-12-07, docs/5.0.5/OWNER-DECISION-REGISTER-5.0.5.md): this file is what
+  // `wrangler deploy` uploads. Canvas stays off and there is no AI binding; a test (apps/worker/test/worker.test.ts)
+  // fails if a later-stage switch is committed. Stages B-D need their own authorizations
+  // (docs/5.0.5/LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md). Local runs (tests, `wrangler dev --local`) override
+  // NORTHSTAR_PUBLIC_ORIGIN with their own local address.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "northstar-505",
   "main": "src/index.ts",
@@ -30,7 +33,7 @@
     // "off" (default): Canvas routes answer unavailable. "simulated": the fixture provider, accepted only on a
     // 127.0.0.1/localhost origin. "canvas": the real tenant; the NSX-027 gate stays closed without the record below.
     "NORTHSTAR_BFF_MODE": "off",
-    "NORTHSTAR_PUBLIC_ORIGIN": "",
+    "NORTHSTAR_PUBLIC_ORIGIN": "https://northstar-505.s0ndvyr.workers.dev",
     "NORTHSTAR_CANVAS_ORIGIN": "",
     "NORTHSTAR_CANVAS_CLIENT_ID": "",
     "NORTHSTAR_CANVAS_RESOURCES": "",
