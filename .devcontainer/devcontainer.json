@@ -2,17 +2,31 @@
   // NORTHSTAR 5.0 development container for GitHub Codespaces (opened from Safari on iPad).
   // Node 22 matches CI (actions/setup-node node-version "22") and package.json engines (>=20.19.0).
   // Nothing here touches the frozen 4.4 application, its GitHub Pages workflow or the canvas-bridge Worker.
+  //
+  // iPad-first (5.0.5 workflow, docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md): no terminal is needed.
+  //   - The app starts by itself (postStartCommand) on ONE forwarded port, 5173, labelled "NORTHSTAR app". The local
+  //     Worker behind it (127.0.0.1:8787) is reached through that same address and is not forwarded.
+  //   - The development owner passphrase is the Codespaces secret NORTHSTAR_DEV_OWNER_PASSPHRASE (GitHub > Settings >
+  //     Codespaces > Secrets), never a hidden terminal prompt. It is a DEVELOPMENT passphrase, not the production one.
   "name": "NORTHSTAR 5.0 (apps/web)",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
-  "forwardPorts": [5173, 4173],
+  "forwardPorts": [5173],
   "portsAttributes": {
-    "5173": { "label": "NORTHSTAR 5.0 dev server (npm run dev)", "onAutoForward": "notify" },
-    "4173": { "label": "NORTHSTAR 5.0 production preview (npm run preview / Playwright)", "onAutoForward": "silent" }
+    "5173": { "label": "NORTHSTAR app (open this one)", "onAutoForward": "notify" },
+    "8787": { "label": "local Worker (internal; use the NORTHSTAR app port)", "onAutoForward": "ignore" },
+    "4173": { "label": "production preview (tests only)", "onAutoForward": "ignore" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "secrets": {
+    "NORTHSTAR_DEV_OWNER_PASSPHRASE": {
+      "description": "Optional. A DEVELOPMENT passphrase (12+ characters, not your production one) for signing in to the local development server in this codespace."
+    }
   },
   // apps/worker too (5.0.5.2): `npm run dev:server` runs the Worker in the local Cloudflare runtime as the development backend.
   "postCreateCommand": "cd apps/web && npm ci --no-audit --no-fund && cd ../worker && npm ci --no-audit --no-fund",
+  "postStartCommand": "bash apps/web/scripts/codespace-start.sh",
   "customizations": {
-    "codespaces": { "openFiles": ["docs/5.0.0/CODESPACES-IPAD-SETUP-GUIDE.md"] },
+    "codespaces": { "openFiles": ["docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md"] },
     "vscode": { "settings": { "terminal.integrated.cwd": "${containerWorkspaceFolder}/apps/web" } }
   }
 }

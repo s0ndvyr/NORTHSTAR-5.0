@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Produces the value of the Worker secret NORTHSTAR_OWNER_PASSPHRASE_HASH on the owner's own computer.
-// The passphrase is read from the terminal without echo (or from standard input when piped) and is never written
+// Produces the value of the Worker secret NORTHSTAR_OWNER_PASSPHRASE_HASH. Used by the deploy workflow (passphrase from
+// the GitHub environment secret NORTHSTAR_OWNER_PASSPHRASE, piped) and by the development backend (Codespaces secret
+// NORTHSTAR_DEV_OWNER_PASSPHRASE, scripts/dev-vars.mjs), so no hidden terminal prompt is needed; `npm run owner:hash`
+// still works on a computer. The passphrase is read from the terminal without echo (or from standard input when piped) and is never written
 // anywhere; only the PBKDF2-SHA-256 hash is printed. Put the printed line into the Worker's secret store
 // (`wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH`, only once deployment is authorized). Never into chat or Git.
 import { webcrypto as crypto } from "node:crypto";
@@ -15,6 +17,14 @@ export async function hashPassphrase(passphrase, salt = crypto.getRandomValues(n
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveBits"]);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: ITERATIONS }, key, 256));
   return `pbkdf2-sha256$${ITERATIONS}$${b64url(salt)}$${b64url(bits)}`;
+}
+
+/** Whether `passphrase` is the one behind `stored` (a hash made above; "\\$" escapes as in --env-file are accepted). */
+export async function matchesHash(passphrase, stored) {
+  const value = String(stored ?? "").replaceAll("\\$", "$");
+  const match = /^pbkdf2-sha256\$(\d+)\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/.exec(value);
+  if (!match || Number(match[1]) !== ITERATIONS) return false;
+  return (await hashPassphrase(passphrase, new Uint8Array(Buffer.from(match[2], "base64url")))) === value;
 }
 
 function readHidden(prompt) {
