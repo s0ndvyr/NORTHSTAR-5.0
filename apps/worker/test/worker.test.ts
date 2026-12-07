@@ -76,7 +76,9 @@ describe("northstar-505 Worker: app, health and security headers (AC-02)", () =>
   it("health is public, carries no data and reports the application version", async () => {
     const response = await worker.server.fetch(API + "/health");
     expect(await response.json()).toEqual({ worker: "northstar-505", version: WEB_VERSION, ok: true });
-    expect(WEB_VERSION).toBe("5.0.5.1");
+    // One version source (docs/VERSIONING-POLICY.md): the Worker's own package must carry the application version it
+    // reports. A literal here went stale at the 5.0.5.2 bump (qualification of ab16147 failed on it).
+    expect((JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version).toBe(WEB_VERSION);
   });
 
   it("unknown API paths are 404, including unknown AI paths", async () => {
