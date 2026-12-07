@@ -27,6 +27,10 @@ The decisions below quote the owner. **No decision ID was supplied by the owner*
 | Addendum §11 | Missing planning archive | **Use the master assignment and repository requirements as authority** | "Do not fabricate missing decisions or claim that the absent detailed archive has been recovered. Record this documentation limitation in the phase record." | PHASE-5.0.5-SCOPE-AND-BASELINE.md §2 |
 | Addendum §12 | Sequence | **As listed (1–9)** | "Do not reopen completed phases or redesign working 5.0.4 features without a documented defect or approved scope change." | Work packages follow §12 |
 | Addendum §13 | Status reporting | **13 separate statuses** | "Never mark a status complete without evidence." | PHASE-TRACKER-5.0.5.md |
+| 5.0.5.1 master (2026-12-07) §1 | Release identity | **NORTHSTAR 5.0.5.1**; the Worker keeps the name `northstar-505` | "The target release is: NORTHSTAR 5.0.5.1" "Do not treat this as a simple folder rename or cosmetic version-number change." "The existing approved Cloudflare Worker is named northstar-505. Keep this infrastructure identity" | Version bumped with the project tool; see RELEASE-5.0.5.1.md |
+| 5.0.5.1 master §2, §9 | GitHub | **Push the implementation branch authorized** | "Pushing the authorized NORTHSTAR implementation branch to GitHub." "Do not force-push, overwrite unrelated branches, or merge into the default branch" | The owner's GitHub commit `b0979b7` was merged (no force-push); branch pushed |
+| 5.0.5.1 master §2, §10–§12 | Deployment | **Stage A authorized: the `northstar-505` Worker with its own D1 database on its workers.dev address; Canvas and AI off** | "Cloudflare authorization covers Stage A only." "Canvas must remain disabled throughout Stage A." "AI must remain disabled throughout Stage A." "No AI binding added to the Worker." "Do not configure a Canvas client secret." "Do not change DNS." "Do not configure a custom domain." | Stage A carried out as recorded in RELEASE-5.0.5.1.md. A Worker test fails if any later-stage switch is committed |
+| 5.0.5.1 master §15 | Stages B, C, D | **Not authorized** | "The following stages remain separate and are NOT authorized by this prompt" | Gates unchanged: zero-spend verification, live model tests, model activation, NSX-027 |
 
 ## 2. Standing decisions 5.0.5 relies on (unchanged)
 
@@ -48,5 +52,5 @@ The decisions below quote the owner. **No decision ID was supplied by the owner*
 | Record the written Canvas authorization (NSX-027) and a school-issued developer key | Any live Canvas access (Addendum §2) |
 | Verify the Cloudflare account configuration for strict $0 (Addendum §8 checklist, ZERO-SPEND-VERIFICATION-5.0.5.md) | Any live inference |
 | Authorize live model-qualification tests | Entering any model into the production allowlist (Addendum §9) |
-| Authorize deployment of the `northstar-505` Worker | Use from the iPad without a Codespace (Addendum §4) |
-| Authorize pushing the branch to GitHub | Any push |
+| ~~Authorize deployment of the `northstar-505` Worker~~ | Granted for Stage A on 2026-12-07 (above) |
+| ~~Authorize pushing the branch to GitHub~~ | Granted for the implementation branch on 2026-12-07 (above) |
