@@ -26,7 +26,7 @@ Stages are independent after A. Each one can be stopped by removing what it adde
 
 ## 1. Before stage A (on the owner's computer or Codespace)
 
-1. Use the exact qualified commit (RELEASE-5.0.5.2.md, evidence/QUALIFICATION-5.0.5.2.md). Its log must end with `RESULT: ALL STEPS PASSED`.
+1. Use the exact qualified commit: **`985989ef4b6e2ab66fbf56cb8fdd3a9006390c6c`** (5.0.5.2; evidence/QUALIFICATION-5.0.5.2.md). Its log must end with `RESULT: ALL STEPS PASSED`.
 2. `cd apps/worker && npx wrangler login`. This is the owner's own account session.
    - In a browser Codespace, the final redirect to `localhost:8976/…` may fail to load. If it does, copy that whole address and run `curl "<address>"` in a second terminal.
 3. `npx wrangler whoami`. Confirm it is the intended account. Do not share the output.
@@ -44,7 +44,7 @@ Stages are independent after A. Each one can be stopped by removing what it adde
 
 ### Stage A from a Codespace
 
-Replace `<commit>` with the qualified 5.0.5.2 commit.
+`<commit>` is the qualified 5.0.5.2 commit, `985989ef4b6e2ab66fbf56cb8fdd3a9006390c6c`.
 
 ```
 cd /workspaces/NORTHSTAR-2.0

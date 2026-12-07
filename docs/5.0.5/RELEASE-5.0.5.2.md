@@ -70,7 +70,7 @@ All of this was on 2026-12-07 in Claude's container. The development passphrase 
 - Settings then showed "signed in", and the AI page said "AI is unavailable" with the server's reasons.
 - No page errors.
 
-The full qualification of the 5.0.5.2 commit is in `evidence/QUALIFICATION-5.0.5.2.md`.
+Full qualification: `985989e`, **ALL STEPS PASSED** (`evidence/QUALIFICATION-5.0.5.2.md`). The code commit `ab16147` failed one stale-literal test first, fixed in `985989e`.
 
 ## 3. Deployment of `northstar-505`: what happened, and the root cause
 
@@ -102,7 +102,7 @@ The full qualification of the 5.0.5.2 commit is in `evidence/QUALIFICATION-5.0.5
 
 ## 5. Remaining owner actions, in order
 
-1. **Deploy the qualified 5.0.5.2 commit from the Codespace**, using `wrangler login`. The exact commands are in LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md §2, "Stage A from a Codespace".
+1. **Deploy the qualified 5.0.5.2 commit `985989ef4b6e2ab66fbf56cb8fdd3a9006390c6c` from the Codespace**, using `wrangler login`. The exact commands are in LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md §2, "Stage A from a Codespace".
 2. **Set the owner passphrase hash** (same guide, §2 step 3).
 3. **Tell Claude.** Claude then, from its environment:
    - sets `NORTHSTAR_BFF_SECRET` without displaying it;
