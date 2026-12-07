@@ -109,8 +109,11 @@ describe("recurring personal events (series, exceptions, one-occurrence edits)",
   });
 });
 
+// The demo seed's assignments and events are dated relative to the real current date (demo-data.ts), so they must not
+// share this fixture with fixed dates: on 2026-12-07 the demo "Problem set 08" (due in three days) fell on 2026-12-10
+// and made the heavy-day count 4. The fixture keeps the seed's term and courses and drops only the clock-relative items.
 function world(): AcademicSnapshot {
-  let snapshot = createCourse(initialSnapshot(), { code: "CAL 101", name: "Calendar Lab", instructor: "Dr. Time", color: "blue", progress: 0 });
+  let snapshot = createCourse({ ...initialSnapshot(), assignments: [], events: [] }, { code: "CAL 101", name: "Calendar Lab", instructor: "Dr. Time", color: "blue", progress: 0 });
   const courseId = snapshot.courses.find(course => course.code === "CAL 101")!.id;
   for (const [title, dueAt] of [["Essay A", "2026-12-10T22:00:00.000Z"], ["Essay B", "2026-12-10T23:00:00.000Z"], ["Essay C", "2026-12-10T23:30:00.000Z"]] as const) {
     snapshot = createAssignment(snapshot, { courseId, title, description: "", dueAt, pointsPossible: 10, priority: "normal", estimatedMinutes: 30, personalNotes: "" });
