@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 // 5.0.5 local integration journeys (J99–J103): the built application served by the northstar-505 Worker in the LOCAL
 // Cloudflare runtime (playwright.worker.config.mjs → apps/worker/scripts/local-qualification-server.sh). Owner
@@ -6,6 +7,8 @@ import { test, expect } from "@playwright/test";
 // never Canvas. The passphrase is the published local-qualification test value, not the owner's.
 const PASSPHRASE = "northstar local qualification only";
 const BFF = "/api/northstar/v1";
+// The one version source (docs/VERSIONING-POLICY.md): never a second literal in a journey.
+const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 async function signIn(page, passphrase = PASSPHRASE) {
   const panel = page.getByRole("region", { name: "Server sign-in" });
@@ -21,7 +24,7 @@ test("J99 the Worker serves the app with security headers; local features work w
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
   // Without a server sign-in there is no bridge, so no sync indicator; the local workspace works.
-  await expect(page.getByRole("link", { name: "NORTHSTAR 5.0.5 • Preview" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "NORTHSTAR " + VERSION + " • Preview" })).toBeVisible();
   await expect(page.locator(".sync-indicator")).toHaveCount(0);
   await page.goto("/assignments");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
