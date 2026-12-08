@@ -37,10 +37,18 @@ row("Build", outcome("build") === "success" ? "TESTED" : outcome("build") === "s
 const stage = steps.guard?.outputs?.stage ?? "A";
 row("Deployment target and configuration", outcome("guard") === "success" ? "TESTED" : outcome("guard") === "skipped" ? "NOT YET TESTED" : "BLOCKED", outcome("guard") === "success" ? "northstar-505, D1 northstar-505, workers.dev only, no AI binding, " + (stage === "D" ? "Stage D: Canvas read-only with the NSX-027 record" : "Stage A: Canvas off") : "the configuration check did not pass; see its error annotation");
 const canvasSecret = outcome("canvas-secret");
+const canvasAuth = steps.guard?.outputs?.canvas_auth ?? "";
+const credentialKey = outcome("credential-key");
+if (canvasAuth === "personal-token") row("Canvas token encryption key", credentialKey === "success" ? "DEPLOYED" : credentialKey === "skipped" ? "NOT YET TESTED" : "FAILED",
+  credentialKey === "success" ? (env.CREDENTIAL_KEY_ACTION === "created" ? "created now (random, never displayed, stored only as a Worker secret)" : "already present, kept") : `step: ${credentialKey}`);
 if (canvasSecret === "failure") actions.push("Stage D needs the Canvas developer key's secret: add it as the secret **NORTHSTAR_CANVAS_CLIENT_SECRET** of the GitHub environment **northstar-505** (docs/5.0.5/CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md), then re-run this workflow.");
 const d1 = outcome("d1");
-row("Database (D1 northstar-505) migrations", d1 === "success" ? "TESTED" : d1 === "skipped" ? "NOT YET TESTED" : "BLOCKED", d1 === "success" ? "read-only check: no unapplied migration on the deployed database" : d1 === "skipped" ? "not reached" : "unapplied migrations or the database could not be read; a migration needs the owner's authorization, so nothing was deployed");
-if (d1 === "failure") actions.push("The deployed database needs a migration (or could not be read). Migrations change the deployed database and need your explicit authorization: tell Claude.");
+const d1Apply = outcome("d1-apply");
+row("Database (D1 northstar-505) migrations", d1 === "success" && d1Apply !== "failure" ? (d1Apply === "success" ? "DEPLOYED" : "TESTED") : d1 === "skipped" ? "NOT YET TESTED" : "BLOCKED",
+  d1Apply === "success" ? `owner-approved additive migration(s) applied: ${env.D1_MIGRATIONS_APPLIED || "see the step log"}; nothing remains pending`
+  : d1Apply === "failure" ? "the approved migration did not complete; nothing was deployed (see the step log)"
+  : d1 === "success" ? "read-only check: no unapplied migration on the deployed database" : d1 === "skipped" ? "not reached" : "unapplied migrations, or the database could not be read; nothing was deployed (see the step's error annotation for what to approve)");
+if (d1 === "failure") actions.push("The deployed database needs a migration (or could not be read). The error annotation of the database step names the migration and the exact approval value; additive migrations only. Tell Claude if anything is unclear.");
 const dep = outcome("deploy");
 row("Deployment", dep === "success" ? "DEPLOYED" : dep === "skipped" ? (tokenMissing ? "BLOCKED" : "NOT YET TESTED") : "FAILED", dep === "success" ? `uploaded and deployed by wrangler from this commit to ${url}` : dep === "skipped" ? "not attempted" : "wrangler deploy failed; see the Deploy step's log");
 row("Server secret NORTHSTAR_BFF_SECRET", outcome("bff-secret") === "success" ? "DEPLOYED" : outcome("bff-secret") === "skipped" ? "NOT YET TESTED" : "FAILED", outcome("bff-secret") === "success" ? (env.BFF_SECRET_ACTION === "created" ? "created now (random, never displayed)" : "already present, kept") : `step: ${outcome("bff-secret")}`);
@@ -65,7 +73,8 @@ if (live) {
   row("Live checks", dep === "success" ? "FAILED" : "NOT YET TESTED", dep === "success" ? "the live checks did not produce results" : "nothing was deployed in this run");
 }
 if (workers) row("Other Cloudflare Workers", /CHANGED /.test(workers) ? "FAILED" : "LIVE VERIFIED", /CHANGED /.test(workers) ? workers.split("\n").filter(l => l.startsWith("CHANGED")).join(", ") : "unchanged before and after this deployment: " + workers.split("\n").filter(l => l.startsWith("unchanged")).map(l => l.slice(10)).join(", "));
-if (stage === "D") row("Canvas", dep === "success" ? "OWNER ACTION REQUIRED" : canvasSecret === "failure" ? "OWNER ACTION REQUIRED" : "NOT YET TESTED", dep === "success" ? "Stage D deployed: the read-only connection is configured. It is NOT verified until you sign in, choose Connect Canvas on the Canvas page and a real sync succeeds (CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md, Part E). This run never contacts Canvas" : "not deployed in this run");
+if (stage === "D" && canvasAuth === "personal-token") row("Canvas", dep === "success" ? "OWNER ACTION REQUIRED" : "NOT YET TESTED", dep === "success" ? "Stage D deployed with personal-token authentication. Nothing is connected until you sign in, open the Canvas page and enter your token there (never in GitHub or a chat), and it is NOT verified until a real sync succeeds (docs/5.0.5.4/OWNER-CONNECTION-GUIDE-5.0.5.4.md). This run never contacts Canvas" : "not deployed in this run");
+else if (stage === "D") row("Canvas", dep === "success" ? "OWNER ACTION REQUIRED" : canvasSecret === "failure" ? "OWNER ACTION REQUIRED" : "NOT YET TESTED", dep === "success" ? "Stage D deployed: the read-only connection is configured. It is NOT verified until you sign in, choose Connect Canvas on the Canvas page and a real sync succeeds (CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md, Part E). This run never contacts Canvas" : "not deployed in this run");
 else row("Canvas", "BLOCKED", "IMPLEMENTED and TESTED with the simulated provider only; not connected. Needs the NSX-027 written authorization and a school-issued developer key. Stage A keeps it off");
 row("AI", "OWNER ACTION REQUIRED", "IMPLEMENTED and TESTED with a fake model only; unavailable (no binding, no zero-spend verification, no qualified model). Needs the zero-spend checklist Z-1 to Z-6");
 row("iPad Safari and installed PWA", "NOT YET TESTED", "only the owner can test a physical iPad; see the iPad testing steps in docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md");

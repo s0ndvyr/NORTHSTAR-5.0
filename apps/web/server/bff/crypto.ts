@@ -99,3 +99,65 @@ export function redact(text: string): string {
     .replace(/[A-Za-z0-9_-]{32,}/g, "[redacted]")
     .slice(0, 500);
 }
+
+/*
+ * Canvas personal-token encryption (NORTHSTAR 5.0.5.4, docs/5.0.5.4/CREDENTIAL-SECURITY-5.0.5.4.md).
+ *
+ * - AES-256-GCM, 96-bit random nonce per encryption, 128-bit authentication tag (verified on every open).
+ * - A dedicated key, separate from the token-seal and cursor-sign keys above and from the stored ciphertext: it is
+ *   derived (HKDF-SHA-256) from a Worker secret NORTHSTAR_CREDENTIAL_KEY_G<n>, while the ciphertext is in D1.
+ * - Versioned envelope: "nscred1.<keyId>.<nonce>.<ciphertext+tag>". keyId is an HKDF output that identifies the key
+ *   generation without revealing anything about the key.
+ * - Additional authenticated data binds the ciphertext to its account and Canvas host: an envelope copied to another
+ *   account, or presented for another host, fails authentication instead of decrypting.
+ * - Rotation: the keyring holds the current generation and, when configured, the previous one. An envelope sealed with
+ *   the previous key still opens, and the caller re-seals it with the current key (lazy re-encryption).
+ */
+export const CREDENTIAL_ENVELOPE_VERSION = "nscred1";
+export interface CredentialKey { id: string; generation: number; key: CryptoKey }
+export interface CredentialKeyring { current: CredentialKey; previous: CredentialKey | null }
+export type CredentialOpenResult =
+  | { ok: true; plaintext: string; keyId: string; needsRotation: boolean }
+  | { ok: false; reason: "malformed" | "unknown-key" | "authentication-failed" };
+
+export async function deriveCredentialKey(secret: Uint8Array, generation: number): Promise<CredentialKey> {
+  if (secret.byteLength < 32) throw new Error("A credential key must be at least 32 bytes of random data");
+  if (!Number.isInteger(generation) || generation < 1 || generation > 99) throw new Error("Credential key generation must be 1-99");
+  const base = await crypto.subtle.importKey("raw", secret as BufferSource, "HKDF", false, ["deriveKey", "deriveBits"]);
+  const params = (info: string) => ({ name: "HKDF", hash: "SHA-256", salt: encoder.encode("northstar-credential-v1"), info: encoder.encode(info) });
+  const key = await crypto.subtle.deriveKey(params("canvas-personal-token-aes-gcm"), base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const id = base64url(new Uint8Array(await crypto.subtle.deriveBits(params("canvas-personal-token-key-id"), base, 48)));
+  return { id, generation, key };
+}
+
+export async function credentialKeyring(current: { secret: Uint8Array; generation: number }, previous?: { secret: Uint8Array; generation: number } | null): Promise<CredentialKeyring> {
+  const ring: CredentialKeyring = { current: await deriveCredentialKey(current.secret, current.generation), previous: previous ? await deriveCredentialKey(previous.secret, previous.generation) : null };
+  if (ring.previous && ring.previous.id === ring.current.id) throw new Error("The previous credential key is the same key as the current one");
+  return ring;
+}
+
+const credentialAad = (keyId: string, aad: string) => encoder.encode(CREDENTIAL_ENVELOPE_VERSION + "|" + keyId + "|" + aad);
+
+export async function sealCredential(ring: CredentialKeyring, plaintext: string, aad: string): Promise<string> {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const { id, key } = ring.current;
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: credentialAad(id, aad), tagLength: 128 }, key, encoder.encode(plaintext)));
+  return [CREDENTIAL_ENVELOPE_VERSION, id, base64url(nonce), base64url(ciphertext)].join(".");
+}
+
+export async function openCredential(ring: CredentialKeyring, envelope: string, aad: string): Promise<CredentialOpenResult> {
+  const parts = typeof envelope === "string" ? envelope.split(".") : [];
+  if (parts.length !== 4 || parts[0] !== CREDENTIAL_ENVELOPE_VERSION || envelope.length > 4096) return { ok: false, reason: "malformed" };
+  const [, keyId, nonceText, ciphertextText] = parts;
+  const match = [ring.current, ring.previous].find(candidate => candidate && candidate.id === keyId);
+  if (!match) return { ok: false, reason: "unknown-key" };
+  let nonce: Uint8Array, ciphertext: Uint8Array;
+  try { nonce = fromBase64url(nonceText); ciphertext = fromBase64url(ciphertextText); } catch { return { ok: false, reason: "malformed" }; }
+  if (nonce.length !== 12 || ciphertext.length < 17) return { ok: false, reason: "malformed" };
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce as BufferSource, additionalData: credentialAad(keyId, aad), tagLength: 128 }, match.key, ciphertext as BufferSource);
+    return { ok: true, plaintext: decoder.decode(plain), keyId, needsRotation: match !== ring.current };
+  } catch {
+    return { ok: false, reason: "authentication-failed" };
+  }
+}

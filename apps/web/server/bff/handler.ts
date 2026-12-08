@@ -4,8 +4,9 @@ import type { ProviderErrorClass } from "../../src/domain/provider-store";
 import { FIXTURE_SCENARIOS, type FixtureScenario } from "../fixtures/canvas-fixture-data";
 import { canvasScopesFor, canvasUrlFor, nextLinkFrom, validateNextLink } from "./canvas-allowlist";
 import { gateOf, type BffConfig } from "./config";
-import { constantTimeEqual, openJson, pkceChallenge, pkceVerifier, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
+import { constantTimeEqual, openCredential, openJson, pkceChallenge, sealCredential, pkceVerifier, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
 import { createMemorySessionStore, type BffSessionRecord, type BffSessionStore } from "./session-store";
+import { createMemoryCredentialStore, normalizeInstitutionOrigin, plausibleToken, type CanvasCredentialRecord, type CredentialStore } from "./credential-store";
 
 /**
  * NORTHSTAR backend-for-frontend (NS-SEC-002, NS-SEC-003, NS-CAI-009, CAI-DEC-02): the narrowly scoped server-side
@@ -42,6 +43,17 @@ type RefreshResult = { kind: "renewed"; tokens: SealedTokens } | { kind: "reject
 
 type SessionRecord = BffSessionRecord;
 
+/** How a read authenticates to Canvas: an OAuth browser session, or the account's personal token (5.0.5.4). */
+interface ReadAuth {
+  /** Binds pagination cursors to the session or account that obtained them. */
+  binding: string;
+  credential(): Promise<{ ok: true; token: string } | { ok: false; response: Response }>;
+  /** After a 401: a renewed token to retry with, a response to return, or null (the authorization has ended). */
+  afterUnauthorized(): Promise<{ retry: string } | { response: Response } | null>;
+  /** Canvas refused the credential for good (401). */
+  invalidate(): Promise<void>;
+}
+
 export interface BffHandler {
   (request: Request): Promise<Response>;
   /** Number of sessions held (tests). */
@@ -51,7 +63,20 @@ export interface BffHandler {
 export interface BffHandlerOptions {
   /** Where sessions are kept. Defaults to memory (development, preview, tests). */
   sessionStore?: BffSessionStore;
+  /** 5.0.5.4 personal-token mode: where encrypted credentials are kept. Defaults to memory. */
+  credentialStore?: CredentialStore;
+  /**
+   * 5.0.5.4: the NORTHSTAR account a request belongs to, or null (refused). The Worker has one account, the owner, and
+   * authenticates it before the handler runs. Development, preview and tests default to one local account.
+   */
+  accountOf?: (request: Request) => string | null;
 }
+
+/** 5.0.5.4: failed token validations allowed per account per window before attempts are refused (in addition to the Worker's own limit). */
+const CREDENTIAL_FAILURE_LIMIT = 5;
+const CREDENTIAL_FAILURE_WINDOW_MS = 15 * 60_000;
+const MAX_CREDENTIAL_BODY = 4096;
+const MAX_PROFILE_BYTES = 65_536;
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
@@ -61,6 +86,25 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
 
 function errorResponse(errorClass: ProviderErrorClass, status: number, message: string, upstreamStatus: number | null = null, retryAfterMs: number | null = null): Response {
   return jsonResponse({ error: { class: errorClass, status: upstreamStatus, retryAfterMs, message } }, status);
+}
+
+/** Reads at most `max` bytes of a body; null when it is longer (the rest is not read). */
+async function readCapped(response: Response, max: number): Promise<string | null> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { await reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(bytes);
 }
 
 function redirect(location: string, headers: Record<string, string> = {}): Response {
@@ -92,6 +136,9 @@ function numberHeader(response: Response, name: string): number | null {
 
 export function createBffHandler(config: BffConfig, options: BffHandlerOptions = {}): BffHandler {
   const sessions = options.sessionStore ?? createMemorySessionStore();
+  const credentials = options.credentialStore ?? createMemoryCredentialStore();
+  const accountOf = options.accountOf ?? (() => "local-owner");
+  const credentialFailures = new Map<string, number[]>();
   /** One upstream request per session at a time, within this process or isolate. */
   const queues = new Map<string, Promise<unknown>>();
 
@@ -125,7 +172,130 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       state: connected ? "connected" : record?.needsReauthorization ? "needs-reauthorization" : "disconnected",
       tenantScope: config.tenantScope, tenantOrigin: config.tenantOrigin, user: connected ? record!.user : null,
       grantedResources: connected ? config.enabledResources : [], connectedAt: connected ? record!.connectedAt : null,
+      authMode: "oauth", credential: null,
     };
+  }
+
+  // ---- 5.0.5.4 personal-token mode (owner decision D-5054-01) ------------------------------------------------------
+
+  /** The ciphertext is bound to its account and to the Canvas host it was validated against. */
+  const credentialAad = (accountId: string, tenantOrigin: string) => "canvas-personal-token|" + accountId + "|" + tenantOrigin;
+  const credentialEvent = (outcome: string, status: number) => config.log({ at: config.now().toISOString(), route: "credential", status, errorClass: outcome });
+  const credentialError = (errorClass: string, status: number, message: string, retryAfterMs: number | null = null) =>
+    jsonResponse({ error: { class: errorClass, status: null, retryAfterMs, message } }, status);
+
+  function tokenStatus(record: CanvasCredentialRecord | null): BffConnectionStatus {
+    const connected = record?.state === "active" && record.tenantOrigin === config.tenantOrigin;
+    return {
+      bridge: "northstar-bff", contractVersion: BFF_CONTRACT_VERSION, mode: config.mode, gate: gateOf(config),
+      state: connected ? "connected" : record ? "needs-reauthorization" : "disconnected",
+      tenantScope: config.tenantScope, tenantOrigin: config.tenantOrigin, user: connected ? record!.user : null,
+      grantedResources: connected ? config.enabledResources : [], connectedAt: connected ? record!.savedAt : null,
+      authMode: "personal-token",
+      credential: record ? { state: connected ? "active" : record.state === "active" ? "unreadable" : record.state, savedAt: record.savedAt, validatedAt: record.validatedAt, stateChangedAt: record.stateChangedAt } : null,
+    };
+  }
+
+  /** Failed validations in the current window for this account (development/preview limiter; the Worker adds a durable one). */
+  function recentFailures(accountId: string): number[] {
+    const now = config.now().getTime();
+    const list = (credentialFailures.get(accountId) ?? []).filter(at => now - at < CREDENTIAL_FAILURE_WINDOW_MS);
+    credentialFailures.set(accountId, list);
+    return list;
+  }
+
+  /** The account's personal token, opened server-side for one read. The token never leaves this function's caller. */
+  function tokenAuth(accountId: string): ReadAuth {
+    return {
+      binding: ("acct-" + accountId).slice(0, 16),
+      async credential() {
+        const record = await credentials.get(accountId);
+        if (!record || record.state !== "active" || !record.envelope) return { ok: false, response: errorResponse("unauthorized", 401, "Connect Canvas with a personal access token first") };
+        // The token is sent only to the host it was validated against; a changed server configuration never redirects it.
+        if (record.tenantOrigin !== config.tenantOrigin) return { ok: false, response: errorResponse("unauthorized", 401, "The saved token belongs to a different Canvas address; connect again") };
+        const opened = await openCredential(config.credentialKeys!, record.envelope, credentialAad(accountId, record.tenantOrigin));
+        if (!opened.ok) {
+          record.state = "unreadable";
+          record.stateChangedAt = config.now().toISOString();
+          await credentials.put(record);
+          credentialEvent("decrypt-failed:" + opened.reason, 500);
+          return { ok: false, response: errorResponse("unauthorized", 401, "The saved Canvas token could not be decrypted; connect again") };
+        }
+        if (opened.needsRotation) {
+          // Lazy re-encryption after a key rotation: the next read finds it under the current key.
+          record.envelope = await sealCredential(config.credentialKeys!, opened.plaintext, credentialAad(accountId, record.tenantOrigin));
+          await credentials.put(record);
+          credentialEvent("re-encrypted", 200);
+        }
+        return { ok: true, token: opened.plaintext };
+      },
+      // A personal token cannot be refreshed.
+      async afterUnauthorized() { return null; },
+      async invalidate() {
+        const record = await credentials.get(accountId);
+        if (!record) return;
+        // Canvas refused the token for good: erase the ciphertext, keep only what the owner needs to see why.
+        record.envelope = null;
+        record.state = "invalid";
+        record.stateChangedAt = config.now().toISOString();
+        await credentials.put(record);
+        credentialEvent("revoked-detected", 401);
+      },
+    };
+  }
+
+  /** POST /credential: validate a personal token with Canvas, then store it encrypted. Returns the status, never the token. */
+  async function saveCredential(request: Request): Promise<Response> {
+    if (!trustedAppRequest(request)) return credentialError("invalid-request", 403, "Request not accepted");
+    if (!gateOf(config).open) return credentialError("gate-closed", 403, gateOf(config).reason);
+    const accountId = accountOf(request);
+    if (!accountId) return credentialError("owner-auth-required", 401, "Sign in to this NORTHSTAR server first");
+    if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) return credentialError("invalid-request", 415, "JSON required");
+    const text = await request.text();
+    if (text.length > MAX_CREDENTIAL_BODY) return credentialError("invalid-request", 413, "Request too large");
+    let body: { institution?: unknown; token?: unknown };
+    try { body = JSON.parse(text) as typeof body; } catch { return credentialError("invalid-request", 400, "JSON required"); }
+    if (typeof body !== "object" || body === null) return credentialError("invalid-request", 400, "JSON required");
+    const origin = normalizeInstitutionOrigin(body.institution);
+    if (!origin) return credentialError("institution-invalid", 400, "Enter your school's Canvas address");
+    // SSRF boundary: the token is only ever sent to the one Canvas host this server is configured for.
+    if (origin !== config.tenantOrigin) { credentialEvent("institution-refused", 400); return credentialError("institution-not-allowed", 400, "This server is configured for " + config.tenantScope + " only"); }
+    if (!plausibleToken(body.token)) return credentialError("token-format", 400, "That is not a Canvas access token");
+    const token = body.token;
+    if (recentFailures(accountId).length >= CREDENTIAL_FAILURE_LIMIT) { credentialEvent("rate-limited", 429); return credentialError("rate-limited", 429, "Too many attempts", CREDENTIAL_FAILURE_WINDOW_MS); }
+    const failed = (errorClass: string, status: number, message: string, outcome: string) => {
+      recentFailures(accountId).push(config.now().getTime());
+      credentialEvent(outcome, status);
+      return credentialError(errorClass, status, message);
+    };
+    let response: Response;
+    try {
+      response = await upstream(new URL("/api/v1/users/self/profile", config.tenantOrigin), { method: "GET", headers: { authorization: "Bearer " + token, accept: "application/json+canvas-string-ids, application/json" } });
+    } catch (error) {
+      const timeout = error instanceof DOMException && error.name === "AbortError";
+      credentialEvent(timeout ? "validation-timeout" : "validation-network", 504);
+      return credentialError(timeout ? "canvas-unavailable" : "network", 504, "Canvas could not be reached; nothing was saved");
+    }
+    if (response.status === 401) return failed("token-rejected", 401, "Canvas did not accept this token", "validation-failed");
+    if (response.status === 403) return failed("token-forbidden", 403, "Canvas refused the profile read for this token", "validation-forbidden");
+    if (!response.ok) { credentialEvent("validation-unavailable", 502); return credentialError("canvas-unavailable", 502, "Canvas could not check the token; nothing was saved"); }
+    const profileText = /json/i.test(response.headers.get("content-type") ?? "") ? await readCapped(response, MAX_PROFILE_BYTES) : null;
+    let profile: unknown = null;
+    try { profile = profileText === null ? null : JSON.parse(profileText.replace(/^while\(1\);/, "")); } catch { profile = null; }
+    const id = typeof profile === "object" && profile !== null ? (profile as Record<string, unknown>).id : undefined;
+    if (!(typeof id === "string" && /^[0-9]{1,24}$/.test(id)) && !(typeof id === "number" && Number.isSafeInteger(id) && id > 0)) { credentialEvent("validation-schema", 502); return credentialError("schema", 502, "Canvas answered with an unexpected profile; nothing was saved"); }
+    const rawName = (profile as Record<string, unknown>).name;
+    const name = typeof rawName === "string" ? rawName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 120) || null : null;
+    const now = config.now().toISOString();
+    const existing = await credentials.get(accountId);
+    const record: CanvasCredentialRecord = {
+      accountId, tenantOrigin: config.tenantOrigin, envelope: await sealCredential(config.credentialKeys!, token, credentialAad(accountId, config.tenantOrigin)),
+      user: { externalId: String(id), name }, savedAt: now, validatedAt: now, state: "active", stateChangedAt: now,
+    };
+    await credentials.put(record);
+    credentialFailures.delete(accountId);
+    credentialEvent(existing ? "replaced" : "connected", 200);
+    return jsonResponse(tokenStatus(record));
   }
 
   /** Requests from the app itself: custom header present, and (when the browser sends them) same-origin signals. */
@@ -207,7 +377,40 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     await sessions.put(record);
   }
 
-  async function read(record: SessionRecord, url: URL): Promise<Response> {
+  /** OAuth credentials of a browser session: sealed tokens with refresh (5.0.1-5.0.5.3). */
+  function oauthAuth(record: SessionRecord): ReadAuth {
+    let tokens: SealedTokens | null = null;
+    const renewalUnavailable = (status: number) => {
+      config.log({ at: config.now().toISOString(), route: "read", status, errorClass: "server-error" });
+      return errorResponse("server-error", 503, "Canvas could not renew the authorization right now; it is kept and the read will be retried", status || null);
+    };
+    return {
+      binding: record.id.slice(0, 16),
+      async credential() {
+        const sealed = record.sealedTokens ? await openJson<SealedTokens>(config.keys.seal, record.sealedTokens) : null;
+        if (!sealed) return { ok: false, response: errorResponse("unauthorized", 401, "Canvas authorization is required") };
+        tokens = sealed;
+        if (tokens.expiresAt - TOKEN_REFRESH_MARGIN_MS <= config.now().getTime()) {
+          const refreshed = await refresh(record, tokens);
+          if (refreshed.kind === "rejected") { await requireReauthorization(record); return { ok: false, response: errorResponse("unauthorized", 401, "Canvas authorization expired") }; }
+          // Still inside its lifetime: read with the current token. Already expired: a retryable error, tokens kept.
+          if (refreshed.kind === "unavailable" && tokens.expiresAt <= config.now().getTime()) return { ok: false, response: renewalUnavailable(refreshed.status) };
+          if (refreshed.kind === "renewed") tokens = refreshed.tokens;
+        }
+        return { ok: true, token: tokens.accessToken };
+      },
+      async afterUnauthorized() {
+        if (!tokens) return null;
+        const refreshed = await refresh(record, tokens);
+        if (refreshed.kind === "renewed") { tokens = refreshed.tokens; return { retry: tokens.accessToken }; }
+        if (refreshed.kind === "unavailable") return { response: renewalUnavailable(refreshed.status) };
+        return null;
+      },
+      invalidate: () => requireReauthorization(record),
+    };
+  }
+
+  async function read(auth: ReadAuth, url: URL): Promise<Response> {
     const started = Date.now();
     const raw = {
       resource: url.searchParams.get("resource"),
@@ -227,29 +430,18 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     const cursor = url.searchParams.get("cursor");
     if (cursor) {
       const payload = await verifyValue<{ u: string; s: string; k: string }>(config.keys.sign, cursor);
-      const next = payload && payload.s === record.id.slice(0, 16) && payload.k === scopeKeyOf(readRequest) ? validateNextLink(payload.u, base) : null;
+      const next = payload && payload.s === auth.binding && payload.k === scopeKeyOf(readRequest) ? validateNextLink(payload.u, base) : null;
       if (!next) return errorResponse("cursor-rejected", 409, "The pagination cursor is not valid for this read");
       target = next;
     }
-    const sealed = record.sealedTokens ? await openJson<SealedTokens>(config.keys.seal, record.sealedTokens) : null;
-    if (!sealed) return errorResponse("unauthorized", 401, "Canvas authorization is required");
-    let tokens: SealedTokens = sealed;
-    const renewalUnavailable = (status: number) => {
-      config.log({ at: config.now().toISOString(), route: "read", resource: readRequest.resource, status, errorClass: "server-error", durationMs: Date.now() - started });
-      return errorResponse("server-error", 503, "Canvas could not renew the authorization right now; it is kept and the read will be retried", status || null);
-    };
-    if (tokens.expiresAt - TOKEN_REFRESH_MARGIN_MS <= config.now().getTime()) {
-      const refreshed = await refresh(record, tokens);
-      if (refreshed.kind === "rejected") { await requireReauthorization(record); return errorResponse("unauthorized", 401, "Canvas authorization expired"); }
-      // Still inside its lifetime: read with the current token. Already expired: a retryable error, tokens kept.
-      if (refreshed.kind === "unavailable" && tokens.expiresAt <= config.now().getTime()) return renewalUnavailable(refreshed.status);
-      if (refreshed.kind === "renewed") tokens = refreshed.tokens;
-    }
+    const credential = await auth.credential();
+    if (!credential.ok) return credential.response;
+    let token = credential.token;
     let response: Response;
     let attemptedRefresh = false;
     for (;;) {
       try {
-        response = await upstream(target, { method: "GET", headers: { authorization: "Bearer " + tokens.accessToken, accept: "application/json+canvas-string-ids, application/json" } });
+        response = await upstream(target, { method: "GET", headers: { authorization: "Bearer " + token, accept: "application/json+canvas-string-ids, application/json" } });
       } catch (error) {
         const timeout = error instanceof DOMException && error.name === "AbortError";
         config.log({ at: config.now().toISOString(), route: "read", resource: readRequest.resource, status: 0, errorClass: timeout ? "timeout" : "network", durationMs: Date.now() - started });
@@ -257,9 +449,9 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       }
       if (response.status === 401 && !attemptedRefresh) {
         attemptedRefresh = true;
-        const refreshed = await refresh(record, tokens);
-        if (refreshed.kind === "renewed") { tokens = refreshed.tokens; continue; }
-        if (refreshed.kind === "unavailable") return renewalUnavailable(refreshed.status);
+        const next = await auth.afterUnauthorized();
+        if (next && "retry" in next) { token = next.retry; continue; }
+        if (next) return next.response;
       }
       break;
     }
@@ -271,7 +463,7 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       const text = (await response.text().catch(() => "")).slice(0, 2000);
       let errorClass: ProviderErrorClass;
       let status: number;
-      if (response.status === 401) { await requireReauthorization(record); errorClass = "unauthorized"; status = 401; }
+      if (response.status === 401) { await auth.invalidate(); errorClass = "unauthorized"; status = 401; }
       else if (response.status === 429 || (response.status === 403 && /rate limit exceeded/i.test(text))) { errorClass = "rate-limited"; status = 429; }
       else if (response.status === 403) { errorClass = "forbidden"; status = 403; }
       else if (response.status === 404) { errorClass = "not-found"; status = 404; }
@@ -291,7 +483,7 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     if (nextRaw) {
       const validNext = validateNextLink(nextRaw, base);
       if (!validNext) { log(response.status, "schema"); return errorResponse("schema", 502, "Canvas returned a pagination link outside the allowed endpoint"); }
-      next = await signValue(config.keys.sign, { u: validNext.href, s: record.id.slice(0, 16), k: scopeKeyOf(readRequest) });
+      next = await signValue(config.keys.sign, { u: validNext.href, s: auth.binding, k: scopeKeyOf(readRequest) });
     }
     log(response.status);
     const body: BffReadResponse = { contractVersion: BFF_CONTRACT_VERSION, resource: readRequest.resource, items, next, rate: { cost, remaining } };
@@ -309,8 +501,20 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
 
     if (route === "/connection" && method === "GET") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
+      if (config.authMode === "personal-token") {
+        const accountId = accountOf(request);
+        return jsonResponse(tokenStatus(accountId ? await credentials.get(accountId) : null));
+      }
       return jsonResponse(statusOf(await session(request)));
     }
+
+    if (route === "/credential" && config.authMode === "personal-token") {
+      if (method === "POST") return saveCredential(request);
+      return errorResponse("invalid-request", 405, "Not allowed");
+    }
+
+    // Personal-token mode has no OAuth flow.
+    if ((route === "/oauth/start" || route === "/oauth/callback") && config.authMode === "personal-token") return redirect("/integrations/canvas?canvas=use-token");
 
     if (route === "/oauth/start" && method === "GET") {
       const site = request.headers.get("sec-fetch-site");
@@ -369,6 +573,16 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       return redirect("/integrations/canvas?canvas=connected", { "set-cookie": cookie(fresh.id, config.sessionMaxAgeSeconds) });
     }
 
+    if (route === "/disconnect" && method === "POST" && config.authMode === "personal-token") {
+      if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
+      const accountId = accountOf(request);
+      if (!accountId) return credentialError("owner-auth-required", 401, "Sign in to this NORTHSTAR server first");
+      const existing = await credentials.get(accountId);
+      if (existing) { await credentials.delete(accountId); queues.delete("acct:" + accountId); credentialEvent("deleted", 200); }
+      // NORTHSTAR cannot revoke a personal token for the owner; the answer tells them to delete it in Canvas.
+      return jsonResponse({ ...tokenStatus(null), revocation: existing ? "deleted" : "none" });
+    }
+
     if (route === "/disconnect" && method === "POST") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
       const record = await session(request);
@@ -382,16 +596,27 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     if (route === "/provider/read" && method === "GET") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
       if (!gate.open) return errorResponse("gate-closed", 403, gate.reason);
-      const current = await session(request);
-      if (!current || !current.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
-      // One upstream request per session at a time (Canvas throttling guidance: sequential reads). The record is read
-      // again inside the queue, so a refresh made by the previous read is seen.
-      const id = current.id;
-      const run = (queues.get(id) ?? Promise.resolve()).then(async () => {
-        const record = await sessions.get(id);
-        if (!record || !record.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
-        return read(record, url);
-      });
+      let id: string;
+      let run: Promise<Response>;
+      if (config.authMode === "personal-token") {
+        const accountId = accountOf(request);
+        if (!accountId) return errorResponse("unauthorized", 401, "Sign in to this NORTHSTAR server first");
+        // One upstream request per account at a time (sequential reads, as for OAuth sessions).
+        id = "acct:" + accountId;
+        run = (queues.get(id) ?? Promise.resolve()).then(() => read(tokenAuth(accountId), url));
+      } else {
+        const current = await session(request);
+        if (!current || !current.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
+        // One upstream request per session at a time (Canvas throttling guidance: sequential reads). The record is read
+        // again inside the queue, so a refresh made by the previous read is seen.
+        const sessionId = current.id;
+        id = sessionId;
+        run = (queues.get(id) ?? Promise.resolve()).then(async () => {
+          const record = await sessions.get(sessionId);
+          if (!record || !record.sealedTokens) return errorResponse("unauthorized", 401, "Canvas authorization is required");
+          return read(oauthAuth(record), url);
+        });
+      }
       const settled = run.catch(() => undefined);
       queues.set(id, settled);
       void settled.then(() => { if (queues.get(id) === settled) queues.delete(id); });

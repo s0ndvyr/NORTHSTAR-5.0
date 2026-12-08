@@ -6,8 +6,8 @@ import { bffFor, publicOriginOf } from "./bff";
 import { pruneBffSessions } from "./d1-session-store";
 import { WORKER_NAME, type WorkerEnv } from "./env";
 import { failure, json, readCookie, trustedAppRequest, withSecurityHeaders } from "./http";
-import { createOwnerSession, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, verifyPassphrase } from "./owner-auth";
-import { apiRule, countOf, hit, loginRules, pruneRateLimits, release, retryAfter, take } from "./rate-limit";
+import { createOwnerSession, CREDENTIAL_REAUTH_SECONDS, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, verifyPassphrase } from "./owner-auth";
+import { apiRule, countOf, credentialRule, hit, loginRules, pruneRateLimits, release, retryAfter, take } from "./rate-limit";
 
 /**
  * NORTHSTAR 5.0.5 Worker, `northstar-505` (Addendum §4). One origin serves:
@@ -18,7 +18,8 @@ import { apiRule, countOf, hit, loginRules, pruneRateLimits, release, retryAfter
  *   - POST /api/northstar/v1/owner/logout
  *   - GET  /api/northstar/v1/owner/audit     recent audit events (owner only)
  *   - /api/northstar/v1/ai/*                 AI routes (owner only; ai-routes.ts), unavailable until every §8 gate is met
- *   - the Canvas BFF routes (owner only), unchanged and read-only.
+ *   - the Canvas BFF routes (owner only), unchanged and read-only. POST /credential (5.0.5.4 personal token) also needs a
+ *     sign-in within the last 15 minutes and is limited to 10 per hour.
  * Anything else under /api/ is 404. Fail closed: a missing secret, an unknown mode or a database error never opens a route.
  */
 const APP_VERSION: string = webPackage.version;
@@ -78,6 +79,19 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   if (setup.kind !== "ready") {
     if (navigation) return new Response(null, { status: 302, headers: { location: "/integrations/canvas?canvas=unavailable", "cache-control": "no-store" } });
     return failure("bridge-unavailable", 503, setup.reason);
+  }
+  if (url.pathname === BFF_BASE_PATH + "/credential" && method === "POST") {
+    // Checked here, before the BFF reads the body or contacts Canvas.
+    if (!trustedAppRequest(request, publicOrigin)) return failure("invalid-request", 403, "Request not accepted");
+    if (now - owner.createdAt > CREDENTIAL_REAUTH_SECONDS * 1000) {
+      recordAudit(env.DB, { event: "canvas-credential", outcome: "reauthentication-required" });
+      return failure("reauthentication-required", 401, "Enter your NORTHSTAR passphrase again to save a Canvas token");
+    }
+    const limit = credentialRule();
+    if (!(await take(env.DB, limit, now))) {
+      recordAudit(env.DB, { event: "canvas-credential", outcome: "rate-limited" });
+      return failure("rate-limited", 429, "Too many Canvas token attempts. Try again later.", retryAfter(limit, now));
+    }
   }
   return setup.handler(request);
 }

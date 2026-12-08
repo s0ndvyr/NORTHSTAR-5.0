@@ -54,17 +54,23 @@ export async function createOwnerSession(db: D1Database, now: number): Promise<{
   return { token, expiresAt };
 }
 
+/**
+ * 5.0.5.4: saving or replacing the Canvas personal token needs a recent sign-in: the owner session must have been created
+ * (passphrase entered) within this window. A stolen long-lived session cookie alone cannot install another token.
+ */
+export const CREDENTIAL_REAUTH_SECONDS = 15 * 60;
+
 /** The session's token hash when the cookie names a live session; null otherwise. */
-export async function ownerSession(db: D1Database, token: string | null, now: number): Promise<{ tokenHash: string; expiresAt: number } | null> {
+export async function ownerSession(db: D1Database, token: string | null, now: number): Promise<{ tokenHash: string; expiresAt: number; createdAt: number } | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const tokenHash = await sha256(token);
-  const row = await db.prepare("SELECT expires_at FROM owner_sessions WHERE token_hash = ?").bind(tokenHash).first<{ expires_at: number }>();
+  const row = await db.prepare("SELECT created_at, expires_at FROM owner_sessions WHERE token_hash = ?").bind(tokenHash).first<{ created_at: number; expires_at: number }>();
   if (!row) return null;
   if (row.expires_at <= now) {
     await db.prepare("DELETE FROM owner_sessions WHERE token_hash = ?").bind(tokenHash).run();
     return null;
   }
-  return { tokenHash, expiresAt: row.expires_at };
+  return { tokenHash, expiresAt: row.expires_at, createdAt: row.created_at };
 }
 
 export async function deleteOwnerSession(db: D1Database, tokenHash: string): Promise<void> {

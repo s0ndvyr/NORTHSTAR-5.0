@@ -9,6 +9,10 @@
 //   value is present and well-formed: an https Canvas origin without path, a numeric developer-key client id, the NSX-027
 //   written-authorization reference, and known read-only resources. The client secret is never in this file: the deploy
 //   workflow copies it from the GitHub environment secret NORTHSTAR_CANVAS_CLIENT_SECRET (standard input only).
+// Canvas authentication (5.0.5.4): NORTHSTAR_CANVAS_AUTH "" / "oauth" (developer key, as above) or "personal-token"
+//   (owner decision D-5054-01): then the client id must be EMPTY (no developer key is used), and the workflow creates the
+//   encryption-key secret NORTHSTAR_CREDENTIAL_KEY_G<n> if missing (n = NORTHSTAR_CREDENTIAL_KEY_GENERATION, default 1).
+//   The NSX-027 record, the https origin and the read-only resources are required exactly as for OAuth.
 // The committed configuration is Stage A. Moving to Stage D is the owner's change, made only after NSX-027 is recorded.
 // On GitHub Actions the stage is written to the step output `stage` (A or D).
 import { appendFileSync, readFileSync } from "node:fs";
@@ -37,7 +41,7 @@ export function parseJsonc(text) {
 /** The read-only Canvas resources (must equal PROVIDER_RESOURCES in apps/web/src/domain/canvas-resources.ts; tested). */
 export const CANVAS_RESOURCES = Object.freeze(["profile", "courses", "enrollments", "assignment-groups", "assignments", "submissions", "modules", "module-items", "pages", "page-body", "files", "calendar-events"]);
 const AI_VARS = ["NORTHSTAR_AI_ZERO_SPEND_VERIFICATION", "NORTHSTAR_AI_MODEL", "NORTHSTAR_AI_DAILY_NEURON_CAP", "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION"];
-const CANVAS_VARS = ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD"];
+const CANVAS_VARS = ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD", "NORTHSTAR_CANVAS_AUTH", "NORTHSTAR_CREDENTIAL_KEY_GENERATION"];
 
 /** Target, bindings and AI checks shared by every stage. */
 function structureProblems(config, stage) {
@@ -75,12 +79,30 @@ export function stageDProblems(config) {
   const origin = String(vars.NORTHSTAR_CANVAS_ORIGIN ?? "");
   expect(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(origin), "NORTHSTAR_CANVAS_ORIGIN must be the school's Canvas address: https://, lower case, no path, port or trailing slash");
   expect(origin !== APPROVED.publicOrigin && !origin.endsWith(".workers.dev"), "NORTHSTAR_CANVAS_ORIGIN must be the school's Canvas, not a Worker");
-  expect(/^[0-9]{1,24}$/.test(String(vars.NORTHSTAR_CANVAS_CLIENT_ID ?? "")), "NORTHSTAR_CANVAS_CLIENT_ID must be the developer key's numeric Client ID (it is not the secret Key)");
+  const auth = String(vars.NORTHSTAR_CANVAS_AUTH ?? "");
+  expect(auth === "" || auth === "oauth" || auth === "personal-token", "NORTHSTAR_CANVAS_AUTH must be empty, \"oauth\" or \"personal-token\"");
+  if (auth === "personal-token") {
+    expect(String(vars.NORTHSTAR_CANVAS_CLIENT_ID ?? "") === "", "NORTHSTAR_CANVAS_CLIENT_ID must be empty with personal-token authentication (no developer key is used)");
+  } else {
+    expect(/^[0-9]{1,24}$/.test(String(vars.NORTHSTAR_CANVAS_CLIENT_ID ?? "")), "NORTHSTAR_CANVAS_CLIENT_ID must be the developer key's numeric Client ID (it is not the secret Key)");
+  }
+  expect(/^([1-9][0-9]?)?$/.test(String(vars.NORTHSTAR_CREDENTIAL_KEY_GENERATION ?? "")), "NORTHSTAR_CREDENTIAL_KEY_GENERATION must be empty or 1-99");
   const record = String(vars.NORTHSTAR_CANVAS_AUTHORIZATION_RECORD ?? "");
   expect(/^[A-Za-z0-9 ._:#/-]{3,120}$/.test(record) && record.includes("NSX-027"), "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD must be the NSX-027 written-authorization reference (it must contain \"NSX-027\")");
   const resources = String(vars.NORTHSTAR_CANVAS_RESOURCES ?? "").split(",").map(item => item.trim()).filter(Boolean);
   for (const item of resources) expect(CANVAS_RESOURCES.includes(item), `NORTHSTAR_CANVAS_RESOURCES: "${item}" is not one of the read-only Canvas resources`);
   return problems;
+}
+
+/** "oauth" or "personal-token" for Stage D; "" otherwise. */
+export function canvasAuthOf(config) {
+  if (config.vars?.NORTHSTAR_BFF_MODE !== "canvas") return "";
+  return config.vars?.NORTHSTAR_CANVAS_AUTH === "personal-token" ? "personal-token" : "oauth";
+}
+
+/** The personal-token key generation the deployment uses (default 1). */
+export function credentialKeyGenerationOf(config) {
+  return Number(config.vars?.NORTHSTAR_CREDENTIAL_KEY_GENERATION || "1");
 }
 
 /** The stage the configuration asks for, and what stops it. */
@@ -98,8 +120,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const problem of problems) console.log(`::error title=Deployment refused (configuration)::${problem}`);
     process.exitCode = 1;
   } else {
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `stage=${stage}\n`);
-    const canvas = stage === "D" ? `Stage D: Canvas read-only at ${new URL(config.vars.NORTHSTAR_CANVAS_ORIGIN).host} (${config.vars.NORTHSTAR_CANVAS_AUTHORIZATION_RECORD})` : "Stage A: Canvas off";
+    const auth = canvasAuthOf(config);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `stage=${stage}\ncanvas_auth=${auth}\ncredential_key=${auth === "personal-token" ? "NORTHSTAR_CREDENTIAL_KEY_G" + credentialKeyGenerationOf(config) : ""}\n`);
+    const canvas = stage === "D" ? `Stage D: Canvas read-only at ${new URL(config.vars.NORTHSTAR_CANVAS_ORIGIN).host} (${config.vars.NORTHSTAR_CANVAS_AUTHORIZATION_RECORD}), ${auth === "personal-token" ? "personal access token (encrypted on the server)" : "developer key (OAuth)"}` : "Stage A: Canvas off";
     console.log(`Deployment target confirmed: Worker ${config.name}, D1 ${APPROVED.databaseName}, ${APPROVED.publicOrigin}; ${canvas}; no AI binding; no route or domain.`);
   }
 }

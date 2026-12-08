@@ -49,3 +49,9 @@ export const loginRules = (client: string): RateRule[] => [
 
 /** Authenticated API use: 600 requests per owner session per 10 minutes (a full Canvas sync is well under this). */
 export const apiRule = (sessionHash: string): RateRule => ({ bucket: "api:" + sessionHash.slice(0, 22), windowSeconds: 600, limit: 600 });
+
+/**
+ * 5.0.5.4 Canvas personal-token saves (each one is a validation request to Canvas): 10 per hour for the owner account,
+ * durable across isolates. The BFF additionally refuses after 5 failed validations in 15 minutes.
+ */
+export const credentialRule = (): RateRule => ({ bucket: "canvas-credential:owner", windowSeconds: 3600, limit: 10 });

@@ -24,7 +24,7 @@ describe("the committed (deployable) configuration keeps Canvas and AI off (Stag
   it("has no AI binding and every Canvas and AI switch empty or off", () => {
     expect(config.ai).toBeUndefined();
     expect(config.vars.NORTHSTAR_BFF_MODE).toBe("off");
-    for (const name of ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD",
+    for (const name of ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD", "NORTHSTAR_CANVAS_AUTH", "NORTHSTAR_CREDENTIAL_KEY_GENERATION",
       "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION", "NORTHSTAR_AI_MODEL", "NORTHSTAR_AI_DAILY_NEURON_CAP", "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION"]) expect(config.vars[name], name).toBe("");
   });
 

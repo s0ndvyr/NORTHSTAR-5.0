@@ -3,7 +3,8 @@ import { BFF_HEADER, type BffConnectionStatus } from "../src/domain/bff-contract
 import { createMemoryProviderPersistence } from "../src/domain/provider-persistence";
 import { emptyProviderState, markConnection, type ProviderState } from "../src/domain/provider-store";
 import type { SyncEnvironment } from "../src/domain/provider-sync";
-import { createSimulatedConfig, type BffConfig, type SafeLogEvent } from "./bff/config";
+import { createSimulatedConfig, type BffConfig, type CanvasAuthMode, type SafeLogEvent } from "./bff/config";
+import type { CredentialStore } from "./bff/credential-store";
 import { createBffHandler, SESSION_COOKIE, type BffHandler } from "./bff/handler";
 import type { BffSessionStore } from "./bff/session-store";
 import type { FixtureScenario } from "./fixtures/canvas-fixture-data";
@@ -26,10 +27,11 @@ export interface Harness {
   newBrowser(): ReturnType<typeof createBrowser>;
 }
 
-export async function createHarness(options: { now?: () => Date; perPage?: number; sessionStore?: BffSessionStore } = {}): Promise<Harness> {
+export async function createHarness(options: { now?: () => Date; perPage?: number; sessionStore?: BffSessionStore; authMode?: CanvasAuthMode; credentialStore?: CredentialStore; accountOf?: (request: Request) => string | null; configure?: (config: BffConfig) => void } = {}): Promise<Harness> {
   const logs: SafeLogEvent[] = [];
-  const config = await createSimulatedConfig({ publicOrigin: TEST_ORIGIN, now: options.now, log: event => logs.push(event), perPage: options.perPage });
-  const handler = createBffHandler(config, { sessionStore: options.sessionStore });
+  const config = await createSimulatedConfig({ publicOrigin: TEST_ORIGIN, now: options.now, log: event => logs.push(event), perPage: options.perPage, authMode: options.authMode });
+  options.configure?.(config);
+  const handler = createBffHandler(config, { sessionStore: options.sessionStore, credentialStore: options.credentialStore, accountOf: options.accountOf });
   const browser = createBrowser(handler);
   return { config, handler, ...browser, logs, scenario(name) { config.fixture!.setScenario(name); }, newBrowser: () => createBrowser(handler) };
 }

@@ -7,8 +7,18 @@ import { FIXTURE_SCENARIOS, FIXTURE_TENANT_ORIGIN, IDS, createFixtureDataset, ty
  * real BFF code path (OAuth code exchange and refresh, bearer header, Link pagination, string IDs, throttling headers,
  * 401/403/404/429/5xx) is exercised without any network access or real institution data.
  */
+/**
+ * SYNTHETIC personal access token for simulated mode (5.0.5.4). It is not a Canvas credential and works nowhere but the
+ * in-process fixture below; it exists so that the token form can be exercised in development, tests and journeys.
+ */
+export const FIXTURE_PERSONAL_TOKEN = "SIMULATED~northstar-synthetic-personal-token-0001";
+
 export interface FixtureCanvas {
   origin: string;
+  /** Issues another synthetic personal token (as a user creating one in Canvas › Account › Settings). */
+  issuePersonalToken(): string;
+  /** Deletes a synthetic personal token (as a user deleting it under Approved Integrations): Canvas then answers 401. */
+  revokePersonalToken(token: string): void;
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   setScenario(scenario: FixtureScenario): void;
   scenario(): FixtureScenario;
@@ -28,6 +38,8 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
   const refreshTokens = new Set<string>();
   /** Issued authorization codes and the PKCE challenge each was issued with (RFC 7636; null when none was sent). */
   const codes = new Map<string, string | null>();
+  /** Personal tokens do not expire and cannot be refreshed; they stop working only when deleted. */
+  const personalTokens = new Set<string>([FIXTURE_PERSONAL_TOKEN]);
   let rateLimited = false;
   const log: string[] = [];
 
@@ -121,9 +133,10 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
     if (!url.pathname.startsWith("/api/v1/")) return json({ errors: [{ message: "not found" }] }, 404);
     if (request.method !== "GET") return json({ errors: [{ message: "simulated tenant is read-only" }] }, 405);
     const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-    const grant = accessTokens.get(presented);
+    const personal = personalTokens.has(presented);
+    const grant = personal ? { expiresAt: Number.POSITIVE_INFINITY, refresh: "" } : accessTokens.get(presented);
     if (scenario === "revoke-token" || !grant) return json({ errors: [{ message: "Invalid access token." }] }, 401, { "www-authenticate": "Bearer realm=\"canvas-lms\"" });
-    if (scenario === "expire-token" || grant.expiresAt <= now().getTime()) {
+    if (!personal && (scenario === "expire-token" || grant.expiresAt <= now().getTime())) {
       // The access token expired: Canvas answers 401 until the client refreshes it.
       if (scenario === "expire-token") scenario = "baseline";
       accessTokens.delete(presented);
@@ -177,6 +190,13 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
   return {
     origin: FIXTURE_TENANT_ORIGIN,
     log,
+    issuePersonalToken() {
+      tokenCounter += 1;
+      const token = "SIMULATED~personal-" + tokenCounter + "-" + Math.random().toString(36).slice(2).padEnd(10, "0");
+      personalTokens.add(token);
+      return token;
+    },
+    revokePersonalToken(token) { personalTokens.delete(token); },
     async fetch(input, init) {
       const request = input instanceof Request ? input : new Request(input, init);
       return handle(request);

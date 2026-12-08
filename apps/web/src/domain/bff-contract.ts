@@ -28,6 +28,36 @@ export interface BffConnectionStatus {
   user: { externalId: string; name: string | null } | null;
   grantedResources: ProviderResource[];
   connectedAt: string | null;
+  /** 5.0.5.4: how this server authenticates to Canvas. Older servers omit it (= "oauth"). */
+  authMode?: "oauth" | "personal-token";
+  /** 5.0.5.4, personal-token mode: what the server holds. Never the token itself, nor any part of it. */
+  credential?: { state: "active" | "invalid" | "unreadable"; savedAt: string; validatedAt: string; stateChangedAt: string } | null;
+}
+
+/**
+ * 5.0.5.4: why saving a personal token failed. Each has an owner-facing explanation (credentialErrorMessage); none of
+ * them echoes the token or Canvas's response body.
+ */
+export type CredentialErrorClass =
+  | "institution-invalid" | "institution-not-allowed" | "token-format" | "token-rejected" | "token-forbidden"
+  | "canvas-unavailable" | "reauthentication-required" | "rate-limited" | "gate-closed" | "invalid-request" | "schema"
+  | "owner-auth-required" | "network";
+
+export function credentialErrorMessage(errorClass: string, institutionHost: string | null): string {
+  const host = institutionHost ?? "your school's Canvas";
+  switch (errorClass) {
+    case "institution-invalid": return "Enter your school's Canvas address, for example school.instructure.com.";
+    case "institution-not-allowed": return "This NORTHSTAR server is set up for " + host + " only. Your token was not sent anywhere.";
+    case "token-format": return "That does not look like a Canvas access token. Copy the whole token from Canvas and paste it again.";
+    case "token-rejected": return "Canvas did not accept this token. It may be mistyped, expired or deleted. Create a new token in Canvas and try again.";
+    case "token-forbidden": return "Canvas accepted the token but refused to share your profile with it. Check the token in Canvas.";
+    case "canvas-unavailable": case "network": return "Canvas could not be reached to check the token. Nothing was saved. Try again in a few minutes.";
+    case "reauthentication-required": return "For your security, enter your NORTHSTAR passphrase again before saving a Canvas token.";
+    case "rate-limited": return "Too many attempts. Wait a few minutes before trying again.";
+    case "gate-closed": return "Canvas access is not enabled on this server yet.";
+    case "owner-auth-required": return "Sign in to this NORTHSTAR server first.";
+    default: return "The token could not be saved. Nothing was stored.";
+  }
 }
 
 export interface BffReadResponse {
@@ -53,9 +83,9 @@ const optionalString = (value: unknown) => value === null || typeof value === "s
  * authorization in every case; only "revoked" and "already-invalid" mean Canvas no longer honours it.
  * "failed" (browser side only): the disconnect request itself did not reach the server.
  */
-export type RevocationResult = "revoked" | "already-invalid" | "not-confirmed" | "none";
+export type RevocationResult = "revoked" | "already-invalid" | "not-confirmed" | "none" | "deleted";
 export type DisconnectResult = RevocationResult | "failed";
-const REVOCATION_RESULTS: readonly RevocationResult[] = ["revoked", "already-invalid", "not-confirmed", "none"];
+const REVOCATION_RESULTS: readonly RevocationResult[] = ["revoked", "already-invalid", "not-confirmed", "none", "deleted"];
 
 export function parseRevocation(value: unknown): RevocationResult | null {
   return isObject(value) && REVOCATION_RESULTS.includes(value.revocation as RevocationResult) ? value.revocation as RevocationResult : null;
@@ -67,6 +97,8 @@ export function disconnectMessage(result: DisconnectResult, providerName: string
     case "revoked": return { tone: "ok", text: providerName + " confirmed that NORTHSTAR's access was revoked." };
     case "already-invalid": return { tone: "ok", text: providerName + " no longer accepted this authorization, so there was nothing left to revoke." };
     case "none": return { tone: "ok", text: "This browser held no " + providerName + " authorization." };
+    // 5.0.5.4 personal token: NORTHSTAR deletes its encrypted copy; only Canvas can revoke the token itself.
+    case "deleted": return { tone: "action", text: "NORTHSTAR deleted its encrypted copy of your access token. The token itself keeps working in " + providerName + " until you delete it there: open " + providerName + ", go to Account › Settings › Approved Integrations, and delete the NORTHSTAR token." };
     case "not-confirmed": return { tone: "action", text: "NORTHSTAR forgot its access, but " + providerName + " did not confirm the revocation. To be sure, open " + providerName + ", go to Account › Settings › Approved Integrations, and delete NORTHSTAR there." };
     case "failed": return { tone: "action", text: "The NORTHSTAR server could not be reached, so the authorization may still be active. Try again when you are online, or remove NORTHSTAR in " + providerName + " under Account › Settings › Approved Integrations." };
   }
@@ -83,6 +115,12 @@ export function parseConnectionStatus(value: unknown): BffConnectionStatus | nul
   const user = value.user;
   if (user !== null && (!isObject(user) || typeof user.externalId !== "string" || !optionalString(user.name))) return null;
   if (!Array.isArray(value.grantedResources) || !value.grantedResources.every(item => PROVIDER_RESOURCES.includes(item as ProviderResource))) return null;
+  if (value.authMode !== undefined && value.authMode !== "oauth" && value.authMode !== "personal-token") return null;
+  const credential = value.credential;
+  if (credential !== undefined && credential !== null && (!isObject(credential) || !["active", "invalid", "unreadable"].includes(String(credential.state))
+    || typeof credential.savedAt !== "string" || typeof credential.validatedAt !== "string" || typeof credential.stateChangedAt !== "string")) return null;
+  // Defence in depth: a status that carries anything token-shaped is refused rather than shown or stored.
+  if (/"(token|access_token|envelope|refresh_token)"/i.test(JSON.stringify(value))) return null;
   return value as unknown as BffConnectionStatus;
 }
 

@@ -41,6 +41,11 @@
     "NORTHSTAR_CANVAS_RESOURCES": "",
     // NSX-027 / NS-CAN-011 written authorization reference. Empty = gate closed (binding, Addendum §2).
     "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD": "",
+    // 5.0.5.4: how NORTHSTAR authenticates to Canvas. Empty or "oauth" = the institution's developer key;
+    // "personal-token" = the owner's personal access token, stored encrypted (owner decision D-5054-01). Stage D only.
+    "NORTHSTAR_CANVAS_AUTH": "",
+    // Personal-token encryption key generation n (secret NORTHSTAR_CREDENTIAL_KEY_G<n>). Empty = 1. Raised by 1 to rotate.
+    "NORTHSTAR_CREDENTIAL_KEY_GENERATION": "",
     // Owner-recorded strict-$0 account verification (Addendum §8). Empty = live inference disabled.
     "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION": "",
     // The one QUALIFIED text model to use (apps/web/src/domain/ai-models.ts). Empty, unknown, candidate-only or
@@ -55,4 +60,6 @@
   //   NORTHSTAR_OWNER_PASSPHRASE_HASH  output of `npm run owner:hash` (PBKDF2-SHA-256)
   //   NORTHSTAR_BFF_SECRET             32+ random bytes, base64url (seals tokens, signs cursors, keys audit HMACs)
   //   NORTHSTAR_CANVAS_CLIENT_SECRET   the school-issued developer key secret (only after NSX-027)
+  //   NORTHSTAR_CREDENTIAL_KEY_G<n>    personal-token encryption key, 32 random bytes base64url (Stage D personal-token;
+  //                                    created by the deploy workflow if missing; never in D1, never displayed)
 }
