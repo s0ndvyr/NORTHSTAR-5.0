@@ -1,0 +1,39 @@
+# Evidence: NORTHSTAR 5.0.5.3 qualification
+
+**Code commit:** `095fe7736dc8c26920e6e34be0dbe1698b29a4e5` on branch `claude/northstar-5-0-1-impl-re525z`.
+**Version:** 5.0.5.3, fingerprint `sha256:badfbacb0121bba3101bb0be8599da1de68486b1d39f89160d6ebe8ea1e59805`. The version was frozen after the local qualification below.
+
+Everything here uses the **simulated** Canvas tenant. **Nothing here is evidence of a real Canvas connection.**
+
+## Local qualification (`apps/web/scripts/qualify.sh`, Claude's container, 2026-12-08)
+
+`RESULT: ALL STEPS PASSED for commit 095fe7736dc8 tree 833f5517b60e`
+
+| Step | Result |
+|---|---|
+| Typecheck, architecture guard, version consistency, tooling self-test, production audit | passed |
+| Domain tests (Vitest) | 500 passed (20 new: `server/bff/credential-lifecycle.test.ts` 14, `src/domain/provider-schedule.test.ts` 6) |
+| Build and bundle budget | passed (total gzip 256.17 KiB of the 300 KiB budget) |
+| Browser journeys, default build | 106 passed, 2 skipped (new: J109, J110; extended: J47, J54) |
+| Worker: install, typecheck, audit, D1 migrations on an empty local database, dry run | passed |
+| Worker tests (local Cloudflare runtime) | 72 passed (6 new Stage D guard and workflow tests) |
+| Worker journeys | 6 passed |
+| CSP-enforced journeys | 107 passed |
+| O-2 gate-closed journeys | 104 passed, 4 skipped |
+| Working tree clean after qualification | passed |
+
+## Negative controls (each new test fails on the old code)
+
+| Test | Result on the code before 5.0.5.3 |
+|---|---|
+| `credential-lifecycle.test.ts` against the 5.0.5.2 BFF handler | **10 of 14 failed**: PKCE, outage keeps the authorization, early-refresh outage, network outage, confirmed revocation, expired-token revocation, unconfirmed revocation, already invalid, 30-day expiry revocation. The 4 that passed test behaviour 5.0.5.2 already had: the state check, `invalid_grant` reauthorization, the simulated tenant, and message wording. |
+| J110 against the 5.0.5.2 `useProviderStore.ts` | **failed**: no automatic sync on open or while visible. |
+
+## GitHub Actions
+
+| Run | Commit | Result |
+|---|---|---|
+| NORTHSTAR 505 — Qualify and deploy, https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48098049405 | `095fe77` | see below |
+| PR #19 qualification, https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48098074901 | `095fe77` | see below |
+
+The results are added when the runs finish. The legacy 4.4 "test" checks (Phase 3/4 workflows) fail on PR #19, as they have since before this work; they test the frozen 4.4 application and do not gate 5.0.5.

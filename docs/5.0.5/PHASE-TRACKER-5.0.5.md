@@ -33,3 +33,15 @@ Status as of 2026-12-06: **work packages 1–8 complete as far as Claude can tak
 | 5.0.5.1 Stage A release (identity, configuration, D1) | Yes (`803e18a`–`63412d6`) | Yes (qualify.sh `63412d6`: ALL STEPS PASSED; evidence/QUALIFICATION-5.0.5.1-63412d6.md. `61cfd2c` **failed** one date-dependent test, fixed in `63412d6`) | Yes | Yes (54) | — | — | — | — | No | No | Yes (review unchanged) | **No: deploy approved and attempted 2026-12-07; static-file upload refused in Claude's environment (RELEASE-5.0.5.2.md §3)**. D1 created, migrations applied | No |
 | 5.0.5.2 Server status, development backend | Yes (`ab16147`, test fix `985989e`; RELEASE-5.0.5.2.md) | Yes (qualify.sh `985989e`: ALL STEPS PASSED; Vitest 480; Worker 56. `ab16147` **failed** one stale-literal Worker test) | Yes (development backend through Vite; browser, emulated iPad Pro 11) | Yes | — | — | — | — | No | No | Development isolation tested (loopback-only backend, no `--remote`, no CORS) | **Pending the owner's Codespace deploy** | No |
 | 5.0.5 iPad-first workflow (GitHub Actions qualification and deployment; Codespace without terminal) | Yes (`0ecc434`, `468e096`; IPAD-FIRST-WORKFLOW-5.0.5.md) | Yes (Worker 64 incl. 8 deployment-guard tests; web 480; version 5.0.5.2 fingerprint unchanged). GitHub runner: see the commit's checks | Yes (Codespace start script and Codespaces-secret sign-in run in Claude's container; not in a real Codespace) | Yes | — | — | — | — | No | No | Deploy only after qualification and the owner's environment approval (checked, fails closed); configuration guard; read-only D1 check; other Workers compared | **Gated: owner sets up the GitHub environment `northstar-505` and its token secret** | No |
+| 5.0.5.3 Canvas integration completion (audit; PKCE; refresh outage safety; confirmed revocation; scheduled sync; Gradebook freshness; Stage D deploy path) | Yes (`095fe77`; CANVAS-INTEGRATION-AUDIT-5.0.5.3.md) | Yes, locally: web 500 tests incl. 20 new; Worker 72 incl. 6 new; journeys J109, J110 and extended J47, J54; negative controls fail on the old code. GitHub: see evidence/GITHUB-ACTIONS-5.0.5.3.md | Yes (app + BFF + simulated tenant) | Yes | — | — | **No: NSX-027 not obtained** (CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md, Part A) | **No (gated)** | No | No | Yes (audit §6; tokens and secret never reach the browser or logs; tests) | **No: 5.0.5.3 not deployed; needs qualification and the owner's approval** | No |
+
+### 5.0.5.3 status (the six separate statuses the assignment asks for)
+
+| Status | State |
+|---|---|
+| Code complete | **Yes**, within the authorized read-only scope, for everything that does not need institutional credentials |
+| Automated tests passed | **Yes locally**; GitHub Actions result in evidence/GITHUB-ACTIONS-5.0.5.3.md |
+| Institutional authorization complete | **No**: NSX-027 and the developer key are not obtained |
+| Production connection verified | **No**: production is Stage A (Canvas off) |
+| Real academic sync verified | **No**: never contacted a real Canvas tenant |
+| iPad acceptance passed | **No**: only the owner can test the physical iPad |

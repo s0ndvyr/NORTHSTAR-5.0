@@ -95,9 +95,12 @@ The GitHub token needs no new permission, and neither does the Cloudflare API to
 
 The developer key needs these settings:
 - **Redirect URI:** `https://northstar-505.s0ndvyr.workers.dev/api/northstar/v1/oauth/callback`
-- **Scopes enforced**, limited to the 12 `url:GET|…` scopes listed by `canvasScopesFor` (`apps/web/server/bff/canvas-allowlist.ts`).
+- **Scopes enforced**, limited to the 12 `url:GET|…` scopes listed by `canvasScopesFor` (`apps/web/server/bff/canvas-allowlist.ts`);
+- **"Allow Include Parameters" turned on.** The read-only requests for courses, submissions, modules and module items use `include[]` (for example `include[]=submission_comments`). With scopes enforced and this setting off, Canvas refuses those reads. This was found during the audit and is in the owner guide.
 
 **A personal access token is not a substitute** and is not supported.
+
+The owner's step-by-step instructions are in `CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md`.
 
 ## 6. Security concerns and what only real acceptance can confirm
 
