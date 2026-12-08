@@ -34,7 +34,10 @@ if (tokenMissing) {
   actions.push("Add the Cloudflare API token as the secret **CLOUDFLARE_API_TOKEN** of the GitHub environment **northstar-505** (docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md, Part A), then re-run this workflow (Re-run all jobs).");
 }
 row("Build", outcome("build") === "success" ? "TESTED" : outcome("build") === "skipped" ? "NOT YET TESTED" : "FAILED", outcome("build") === "success" ? "production build and bundle budget passed on this runner" : `build: ${outcome("build")}`);
-row("Deployment target and configuration", outcome("guard") === "success" ? "TESTED" : outcome("guard") === "skipped" ? "NOT YET TESTED" : "BLOCKED", outcome("guard") === "success" ? "northstar-505, D1 northstar-505, workers.dev only, Canvas off, no AI binding" : "the Stage A configuration check did not pass; see its error annotation");
+const stage = steps.guard?.outputs?.stage ?? "A";
+row("Deployment target and configuration", outcome("guard") === "success" ? "TESTED" : outcome("guard") === "skipped" ? "NOT YET TESTED" : "BLOCKED", outcome("guard") === "success" ? "northstar-505, D1 northstar-505, workers.dev only, no AI binding, " + (stage === "D" ? "Stage D: Canvas read-only with the NSX-027 record" : "Stage A: Canvas off") : "the configuration check did not pass; see its error annotation");
+const canvasSecret = outcome("canvas-secret");
+if (canvasSecret === "failure") actions.push("Stage D needs the Canvas developer key's secret: add it as the secret **NORTHSTAR_CANVAS_CLIENT_SECRET** of the GitHub environment **northstar-505** (docs/5.0.5/CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md), then re-run this workflow.");
 const d1 = outcome("d1");
 row("Database (D1 northstar-505) migrations", d1 === "success" ? "TESTED" : d1 === "skipped" ? "NOT YET TESTED" : "BLOCKED", d1 === "success" ? "read-only check: no unapplied migration on the deployed database" : d1 === "skipped" ? "not reached" : "unapplied migrations or the database could not be read; a migration needs the owner's authorization, so nothing was deployed");
 if (d1 === "failure") actions.push("The deployed database needs a migration (or could not be read). Migrations change the deployed database and need your explicit authorization: tell Claude.");
@@ -62,7 +65,8 @@ if (live) {
   row("Live checks", dep === "success" ? "FAILED" : "NOT YET TESTED", dep === "success" ? "the live checks did not produce results" : "nothing was deployed in this run");
 }
 if (workers) row("Other Cloudflare Workers", /CHANGED /.test(workers) ? "FAILED" : "LIVE VERIFIED", /CHANGED /.test(workers) ? workers.split("\n").filter(l => l.startsWith("CHANGED")).join(", ") : "unchanged before and after this deployment: " + workers.split("\n").filter(l => l.startsWith("unchanged")).map(l => l.slice(10)).join(", "));
-row("Canvas", "BLOCKED", "IMPLEMENTED and TESTED with the simulated provider only; not connected. Needs the NSX-027 written authorization and a school-issued developer key. Stage A keeps it off");
+if (stage === "D") row("Canvas", dep === "success" ? "OWNER ACTION REQUIRED" : canvasSecret === "failure" ? "OWNER ACTION REQUIRED" : "NOT YET TESTED", dep === "success" ? "Stage D deployed: the read-only connection is configured. It is NOT verified until you sign in, choose Connect Canvas on the Canvas page and a real sync succeeds (CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md, Part E). This run never contacts Canvas" : "not deployed in this run");
+else row("Canvas", "BLOCKED", "IMPLEMENTED and TESTED with the simulated provider only; not connected. Needs the NSX-027 written authorization and a school-issued developer key. Stage A keeps it off");
 row("AI", "OWNER ACTION REQUIRED", "IMPLEMENTED and TESTED with a fake model only; unavailable (no binding, no zero-spend verification, no qualified model). Needs the zero-spend checklist Z-1 to Z-6");
 row("iPad Safari and installed PWA", "NOT YET TESTED", "only the owner can test a physical iPad; see the iPad testing steps in docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md");
 

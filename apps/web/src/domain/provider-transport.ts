@@ -1,5 +1,5 @@
 import { parseAiAnswer, parseAiStatus, type AiAnswer, type AiRequestBody, type AiServerStatus } from "./ai-contract";
-import { BFF_BASE_PATH, BFF_HEADER, parseBffError, parseConnectionStatus, parseReadResponse, type BffConnectionStatus } from "./bff-contract";
+import { BFF_BASE_PATH, BFF_HEADER, parseBffError, parseConnectionStatus, parseReadResponse, parseRevocation, type BffConnectionStatus, type DisconnectResult } from "./bff-contract";
 import type { ProviderReadRequest } from "./canvas-resources";
 import type { ProviderTransport, TransportResult } from "./provider-sync";
 
@@ -123,9 +123,13 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
       const status = parseConnectionStatus(body);
       return status ? { available: true, status } : { available: false, reason: "invalid-response" };
     },
-    /** Revokes the provider authorization server-side. NORTHSTAR-owned data is untouched. */
-    async disconnect(): Promise<boolean> {
-      try { const response = await call(fetcher, "/disconnect", { method: "POST" }); return response.ok; } catch { return false; }
+    /** Revokes the provider authorization server-side and reports what Canvas confirmed. NORTHSTAR-owned data is untouched. */
+    async disconnect(): Promise<DisconnectResult> {
+      try {
+        const response = await call(fetcher, "/disconnect", { method: "POST" });
+        if (!response.ok) return "failed";
+        return parseRevocation(await json(response)) ?? "not-confirmed";
+      } catch { return "failed"; }
     },
     async serverOwner(): Promise<ServerOwner | null> {
       try {

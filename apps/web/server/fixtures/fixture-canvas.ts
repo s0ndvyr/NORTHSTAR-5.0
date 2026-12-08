@@ -1,3 +1,4 @@
+import { pkceChallenge } from "../bff/crypto";
 import { FIXTURE_SCENARIOS, FIXTURE_TENANT_ORIGIN, IDS, createFixtureDataset, type FixtureDataset, type FixtureScenario } from "./canvas-fixture-data";
 
 /**
@@ -25,7 +26,8 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
   // Independent grants per authorization, as in Canvas: one session's refresh or revocation never invalidates another's.
   const accessTokens = new Map<string, { expiresAt: number; refresh: string }>();
   const refreshTokens = new Set<string>();
-  const codes = new Set<string>();
+  /** Issued authorization codes and the PKCE challenge each was issued with (RFC 7636; null when none was sent). */
+  const codes = new Map<string, string | null>();
   let rateLimited = false;
   const log: string[] = [];
 
@@ -79,7 +81,9 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       const state = url.searchParams.get("state");
       if (!redirect || !state || url.searchParams.get("response_type") !== "code") return json({ error: "invalid_request" }, 400);
       const code = "sim-code-" + Math.random().toString(36).slice(2);
-      codes.add(code);
+      const challenge = url.searchParams.get("code_challenge");
+      if (challenge !== null && url.searchParams.get("code_challenge_method") !== "S256") return json({ error: "invalid_request" }, 400);
+      codes.set(code, challenge);
       const target = new URL(redirect);
       target.searchParams.set("code", code);
       target.searchParams.set("state", state);
@@ -89,7 +93,9 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       if (request.method === "DELETE") {
         const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
         const grant = accessTokens.get(presented);
-        if (grant) { refreshTokens.delete(grant.refresh); for (const [token, value] of accessTokens) if (value.refresh === grant.refresh) accessTokens.delete(token); }
+        // As Canvas: the revocation must be authenticated by a valid, unexpired access token of the grant.
+        if (!grant || grant.expiresAt <= now().getTime() || scenario === "revoke-token") return json({ errors: [{ message: "Invalid access token." }] }, 401);
+        refreshTokens.delete(grant.refresh); for (const [token, value] of accessTokens) if (value.refresh === grant.refresh) accessTokens.delete(token);
         return json({});
       }
       if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -97,7 +103,11 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       if (form.get("client_id") !== "simulated-client" || form.get("client_secret") !== "simulated-secret") return json({ error: "invalid_client" }, 401);
       if (form.get("grant_type") === "authorization_code") {
         const code = form.get("code") ?? "";
-        if (!codes.delete(code)) return json({ error: "invalid_grant" }, 400);
+        if (!codes.has(code)) return json({ error: "invalid_grant" }, 400);
+        const challenge = codes.get(code)!;
+        codes.delete(code);
+        // A code issued for a PKCE challenge is exchanged only with the matching verifier.
+        if (challenge !== null && (await pkceChallenge(form.get("code_verifier") ?? "")) !== challenge) return json({ error: "invalid_grant" }, 400);
         return json(issueTokens(null));
       }
       if (form.get("grant_type") === "refresh_token") {

@@ -90,6 +90,8 @@ test("J47 connect the simulated provider: canonical Canvas records appear once i
   const grade = page.locator(".grade-record", { hasText: "Problem Set 6" });
   await expect(grade).toContainText("18 / 20");
   await expect(grade).toContainText("GRADED");
+  // 5.0.5.3 G-7: a Canvas grade shows its source and freshness, like every other Canvas value.
+  await expect(grade.locator(".source-note")).toContainText("Simulated provider · Current");
   await page.goto("/resources");
   await expect(page.locator(".resource-card", { hasText: "Enzyme Kinetics Overview" })).toContainText("CANVAS");
   await page.goto("/");
@@ -225,6 +227,8 @@ test("J54 revoked authorization stops reads, keeps cached data stale-labelled, a
   await page.goto("/integrations/canvas");
   await page.getByRole("button", { name: "Disconnect and keep cached data" }).click();
   await expect(page.getByText("NOT CONNECTED")).toBeVisible();
+  // 5.0.5.3 G-4: the grant was already refused, so there was nothing left to revoke, and the owner is told so.
+  await expect(page.getByTestId("disconnect-result")).toContainText("no longer accepted this authorization");
   await openAssignment(page, "Map Exercise");
   await expect(page.locator(".assignment-detail-notes")).toContainText("Keep after disconnect");
 });
@@ -266,4 +270,27 @@ test("J55 accessibility of the connected provider surfaces: names, WCAG AA contr
     }
   }
   expect(problems).toEqual([]);
+});
+
+// NORTHSTAR 5.0.5.3 (docs/5.0.5/CANVAS-INTEGRATION-AUDIT-5.0.5.3.md). Simulated provider only, as every journey here.
+test("J109 disconnect reports that the provider confirmed the revocation, and cached data stays readable", async ({ page }) => {
+  await connect(page);
+  await page.getByRole("button", { name: "Disconnect and keep cached data" }).click();
+  await expect(page.getByText("NOT CONNECTED")).toBeVisible();
+  await expect(page.getByTestId("disconnect-result")).toContainText("Simulated provider confirmed that NORTHSTAR's access was revoked.");
+  await openAssignment(page, "Map Exercise");
+  await expect(page.locator(".source-note").first()).toContainText("Stale — not verified recently");
+});
+
+test("J110 scheduled sync: opening NORTHSTAR refreshes data older than the interval, and so does staying open", async ({ page }) => {
+  await connect(page);
+  // 31 minutes later (the default interval is 30): the app is opened again.
+  await page.clock.install({ time: new Date(Date.now() + 31 * 60_000) });
+  await open(page, "/integrations/canvas");
+  const automatic = page.locator(".editor-hint", { hasText: / · automatic · / });
+  await expect(automatic).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator(".sync-indicator")).toContainText("Synced", { timeout: 30_000 });
+  // The page stays visible for another 31 minutes: the once-a-minute check starts the next automatic refresh.
+  await page.clock.fastForward("31:00");
+  await expect(automatic).toHaveCount(2, { timeout: 30_000 });
 });

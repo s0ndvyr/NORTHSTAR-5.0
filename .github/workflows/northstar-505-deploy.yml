@@ -6,14 +6,14 @@ name: NORTHSTAR 505 — Qualify and deploy
 #   1. Qualification: the full qualification workflow (Workflow A) on exactly this commit. If any step fails, nothing
 #      below runs.
 #   2. Deploy: waits for the owner's approval in the GitHub environment "northstar-505" (Required reviewers), then
-#      checks the Stage A configuration, checks the deployed database read-only, deploys with wrangler, makes sure the
+#      checks the configuration (Stage A, or Stage D after NSX-027), checks the deployed database read-only, deploys with wrangler, makes sure the
 #      server secret exists, applies the owner passphrase if the owner provided one, runs the live checks and confirms
 #      that no other Worker changed. The run page shows an owner-readable report.
 #
 # Starts on a push to the 5.0.5 deployment branch (app, server or workflow changes) or manually (Actions > this
 # workflow > Run workflow, once this file is on the default branch). The deploy job always waits for approval.
-# Credentials come only from the environment's secrets (CLOUDFLARE_API_TOKEN, optional CLOUDFLARE_ACCOUNT_ID and
-# NORTHSTAR_OWNER_PASSPHRASE). None is printed. Owner set-up: docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md.
+# Credentials come only from the environment's secrets (CLOUDFLARE_API_TOKEN, optional CLOUDFLARE_ACCOUNT_ID,
+# NORTHSTAR_OWNER_PASSPHRASE and, at Stage D only, NORTHSTAR_CANVAS_CLIENT_SECRET). None is printed. Owner set-up: docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md.
 
 on:
   push:
@@ -140,7 +140,7 @@ jobs:
       - name: Install the Worker's dependencies
         working-directory: apps/worker
         run: npm ci --no-audit --no-fund
-      - name: Confirm the deployment target and the Stage A configuration
+      - name: Confirm the deployment target and the approved stage (A Canvas off, or D Canvas read-only with NSX-027)
         id: guard
         working-directory: apps/worker
         run: node scripts/deploy-guard.mjs
@@ -161,6 +161,28 @@ jobs:
           if ! grep -q "No migrations to apply" "$REPORT/d1.log"; then
             echo "::error title=Deployment stopped (database)::The deployed D1 database northstar-505 has unapplied migrations, or could not be read. Applying a migration changes the deployed database and needs the owner's explicit authorization."
             exit 1
+          fi
+      # Stage D only (5.0.5.3): the school-issued developer key's secret, from the GitHub environment secret, through
+      # standard input. Before the deployment, so the Canvas-mode code never runs without it. Stage A never touches it.
+      - name: Canvas developer key secret (Stage D only; from the environment secret; never displayed)
+        id: canvas-secret
+        if: steps.guard.outputs.stage == 'D'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANVAS_KEY_SECRET: ${{ secrets.NORTHSTAR_CANVAS_CLIENT_SECRET }}
+        run: |
+          if [ -n "$CANVAS_KEY_SECRET" ]; then
+            printf '%s' "$CANVAS_KEY_SECRET" | npx wrangler secret put NORTHSTAR_CANVAS_CLIENT_SECRET
+            echo "NORTHSTAR_CANVAS_CLIENT_SECRET set from the environment secret (not displayed)."
+          else
+            names="$(npx wrangler secret list --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))')"
+            if [[ " $names " != *" NORTHSTAR_CANVAS_CLIENT_SECRET "* ]]; then
+              echo "::error title=Owner action required::Stage D needs the Canvas developer key's secret. Add it as the secret NORTHSTAR_CANVAS_CLIENT_SECRET of the GitHub environment northstar-505 (docs/5.0.5/CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md), then re-run. Nothing was deployed."
+              exit 1
+            fi
+            echo "NORTHSTAR_CANVAS_CLIENT_SECRET is already set on the Worker; kept."
           fi
       - name: Deploy the Worker and the app to northstar-505
         id: deploy

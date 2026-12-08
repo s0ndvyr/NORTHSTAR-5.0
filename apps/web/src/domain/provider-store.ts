@@ -696,6 +696,27 @@ export function recordFreshness(state: ProviderState, record: ProviderRecord, no
   return scopeFreshness(state, record.scopeKey, now);
 }
 
+/** How often an open, visible NORTHSTAR checks whether an automatic refresh is due (5.0.5.3 G-6). */
+export const AUTO_REFRESH_CHECK_MS = 60_000;
+
+/**
+ * Scheduled sync (5.0.5.3 G-6): an automatic refresh is due when the connection is connected, automatic refresh is on
+ * (settings.autoRefreshMinutes > 0; default 30), the device is online, the page is visible, and the last finished run
+ * (successful or not) ended at least autoRefreshMinutes ago, or no run has finished yet. A failed run counts as an
+ * attempt, so an outage is retried at the configured interval (failed scopes also retry with backoff inside a run), and
+ * never in a tight loop. Checked when the app opens, when it becomes visible again, and every AUTO_REFRESH_CHECK_MS
+ * while it stays visible.
+ */
+export function autoRefreshDue(state: ProviderState, now: number, device: { online: boolean; visible: boolean }): boolean {
+  if (!device.online || !device.visible) return false;
+  if (state.connection?.state !== "connected" || state.settings.autoRefreshMinutes === 0) return false;
+  const last = [...state.runs].reverse().find(run => run.finishedAt)?.finishedAt;
+  if (!last) return true;
+  const finished = Date.parse(last);
+  // A finish time in the future (device clock moved backwards) is treated as "just now", never as overdue.
+  return Number.isFinite(finished) ? now - Math.min(finished, now) >= state.settings.autoRefreshMinutes * 60_000 : true;
+}
+
 export function latestSuccessfulSync(state: ProviderState): string | null {
   const run = [...state.runs].reverse().find(item => item.status === "succeeded" || item.status === "partial");
   return run?.finishedAt ?? null;

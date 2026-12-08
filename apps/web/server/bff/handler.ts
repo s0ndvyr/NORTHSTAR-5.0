@@ -1,10 +1,10 @@
-import { BFF_BASE_PATH, BFF_CONTRACT_VERSION, BFF_HEADER, type BffConnectionStatus, type BffReadResponse } from "../../src/domain/bff-contract";
+import { BFF_BASE_PATH, BFF_CONTRACT_VERSION, BFF_HEADER, type BffConnectionStatus, type BffReadResponse, type RevocationResult } from "../../src/domain/bff-contract";
 import { scopeKeyOf, validateReadRequest, type ProviderReadRequest } from "../../src/domain/canvas-resources";
 import type { ProviderErrorClass } from "../../src/domain/provider-store";
 import { FIXTURE_SCENARIOS, type FixtureScenario } from "../fixtures/canvas-fixture-data";
 import { canvasScopesFor, canvasUrlFor, nextLinkFrom, validateNextLink } from "./canvas-allowlist";
 import { gateOf, type BffConfig } from "./config";
-import { openJson, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
+import { constantTimeEqual, openJson, pkceChallenge, pkceVerifier, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
 import { createMemorySessionStore, type BffSessionRecord, type BffSessionStore } from "./session-store";
 
 /**
@@ -32,6 +32,14 @@ const OAUTH_STATE_TTL_MS = 10 * 60_000;
 const TOKEN_REFRESH_MARGIN_MS = 120_000;
 
 interface SealedTokens { accessToken: string; refreshToken: string | null; expiresAt: number }
+/**
+ * Result of a refresh (5.0.5.3 G-1). Only a definitive answer from Canvas's token endpoint (400 or 401, e.g.
+ * `invalid_grant`: revoked, expired or replaced refresh token) ends the authorization. A temporary failure (5xx, 429,
+ * timeout, network) keeps the sealed tokens so the next attempt can succeed: a Canvas outage must not force the owner
+ * to authorize again.
+ */
+type RefreshResult = { kind: "renewed"; tokens: SealedTokens } | { kind: "rejected" } | { kind: "unavailable"; status: number };
+
 type SessionRecord = BffSessionRecord;
 
 export interface BffHandler {
@@ -95,7 +103,12 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     if (!id || !/^[A-Za-z0-9_-]{20,100}$/.test(id)) return null;
     const record = await sessions.get(id);
     if (!record) return null;
-    if (config.now().getTime() - record.createdAt > config.sessionMaxAgeSeconds * 1000) { await sessions.delete(id); return null; }
+    if (config.now().getTime() - record.createdAt > config.sessionMaxAgeSeconds * 1000) {
+      // An expired session's grant is revoked at Canvas before it is forgotten (best effort; 5.0.5.3 G-5).
+      await revokeGrant(record).catch(() => "not-confirmed");
+      await sessions.delete(id);
+      return null;
+    }
     return record;
   }
 
@@ -157,11 +170,35 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     return tokens;
   }
 
-  async function refresh(record: SessionRecord, tokens: SealedTokens): Promise<SealedTokens | null> {
-    if (!tokens.refreshToken) return null;
-    const result = await tokenRequest({ grant_type: "refresh_token", refresh_token: tokens.refreshToken });
-    if (!result.ok) return null;
-    return storeTokens(record, result.body, tokens.refreshToken);
+  async function refresh(record: SessionRecord, tokens: SealedTokens): Promise<RefreshResult> {
+    if (!tokens.refreshToken) return { kind: "rejected" };
+    let result: Awaited<ReturnType<typeof tokenRequest>>;
+    try { result = await tokenRequest({ grant_type: "refresh_token", refresh_token: tokens.refreshToken }); }
+    catch { return { kind: "unavailable", status: 0 }; }
+    if (!result.ok) return result.status === 400 || result.status === 401 ? { kind: "rejected" } : { kind: "unavailable", status: result.status };
+    return { kind: "renewed", tokens: await storeTokens(record, result.body, tokens.refreshToken) };
+  }
+
+  /**
+   * Revokes the grant at Canvas (DELETE /login/oauth2/token, which also ends its refresh token). An expired access token
+   * cannot authenticate the revocation, so it is renewed first. Reports what Canvas confirmed; never throws for Canvas.
+   */
+  async function revokeGrant(record: SessionRecord): Promise<RevocationResult> {
+    // Canvas already refused this grant (needs reauthorization): nothing is left to revoke.
+    if (!record.sealedTokens) return record.needsReauthorization ? "already-invalid" : "none";
+    let tokens = await openJson<SealedTokens>(config.keys.seal, record.sealedTokens);
+    if (!tokens) return "not-confirmed";
+    if (tokens.expiresAt - TOKEN_REFRESH_MARGIN_MS <= config.now().getTime()) {
+      const renewed = await refresh(record, tokens);
+      if (renewed.kind === "rejected") return "already-invalid";
+      if (renewed.kind === "renewed") tokens = renewed.tokens;
+    }
+    try {
+      const response = await upstream(new URL("/login/oauth2/token", config.tenantOrigin), { method: "DELETE", headers: { authorization: "Bearer " + tokens.accessToken } });
+      return response.ok ? "revoked" : "not-confirmed";
+    } catch {
+      return "not-confirmed";
+    }
   }
 
   async function requireReauthorization(record: SessionRecord) {
@@ -197,10 +234,16 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     const sealed = record.sealedTokens ? await openJson<SealedTokens>(config.keys.seal, record.sealedTokens) : null;
     if (!sealed) return errorResponse("unauthorized", 401, "Canvas authorization is required");
     let tokens: SealedTokens = sealed;
+    const renewalUnavailable = (status: number) => {
+      config.log({ at: config.now().toISOString(), route: "read", resource: readRequest.resource, status, errorClass: "server-error", durationMs: Date.now() - started });
+      return errorResponse("server-error", 503, "Canvas could not renew the authorization right now; it is kept and the read will be retried", status || null);
+    };
     if (tokens.expiresAt - TOKEN_REFRESH_MARGIN_MS <= config.now().getTime()) {
       const refreshed = await refresh(record, tokens);
-      if (!refreshed) { await requireReauthorization(record); return errorResponse("unauthorized", 401, "Canvas authorization expired"); }
-      tokens = refreshed;
+      if (refreshed.kind === "rejected") { await requireReauthorization(record); return errorResponse("unauthorized", 401, "Canvas authorization expired"); }
+      // Still inside its lifetime: read with the current token. Already expired: a retryable error, tokens kept.
+      if (refreshed.kind === "unavailable" && tokens.expiresAt <= config.now().getTime()) return renewalUnavailable(refreshed.status);
+      if (refreshed.kind === "renewed") tokens = refreshed.tokens;
     }
     let response: Response;
     let attemptedRefresh = false;
@@ -215,8 +258,8 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       if (response.status === 401 && !attemptedRefresh) {
         attemptedRefresh = true;
         const refreshed = await refresh(record, tokens);
-        if (refreshed) { tokens = refreshed; continue; }
-        await requireReauthorization(record);
+        if (refreshed.kind === "renewed") { tokens = refreshed.tokens; continue; }
+        if (refreshed.kind === "unavailable") return renewalUnavailable(refreshed.status);
       }
       break;
     }
@@ -274,7 +317,8 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       if (site && site !== "same-origin" && site !== "none") return errorResponse("invalid-request", 403, "Authorization must start from NORTHSTAR");
       if (!gate.open) return redirect("/integrations/canvas?canvas=gate-closed");
       const record = (await session(request)) ?? (await newSession());
-      record.oauthState = { value: randomToken(24), createdAt: config.now().getTime() };
+      // PKCE S256 (RFC 7636; 5.0.5.3 G-2): the verifier stays on the server and goes only into the token request.
+      record.oauthState = { value: randomToken(24), createdAt: config.now().getTime(), verifier: pkceVerifier() };
       await sessions.put(record);
       const authorize = new URL("/login/oauth2/auth", config.tenantOrigin);
       authorize.searchParams.set("client_id", config.clientId);
@@ -282,6 +326,8 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       authorize.searchParams.set("redirect_uri", config.publicOrigin + BFF_BASE_PATH + "/oauth/callback");
       authorize.searchParams.set("state", record.oauthState.value);
       authorize.searchParams.set("scope", canvasScopesFor(config.enabledResources).join(" "));
+      authorize.searchParams.set("code_challenge", await pkceChallenge(record.oauthState.verifier!));
+      authorize.searchParams.set("code_challenge_method", "S256");
       config.log({ at: config.now().toISOString(), route: "oauth-start", status: 302 });
       if (config.mode === "simulated" && config.fixture) {
         // The simulated authorization server lives in-process; resolve its redirect here instead of sending the browser
@@ -297,7 +343,7 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       const record = await session(request);
       const state = url.searchParams.get("state");
       const pending = record?.oauthState;
-      if (!record || !pending || !state || state !== pending.value || config.now().getTime() - pending.createdAt > OAUTH_STATE_TTL_MS) {
+      if (!record || !pending || !state || !constantTimeEqual(state, pending.value) || config.now().getTime() - pending.createdAt > OAUTH_STATE_TTL_MS) {
         config.log({ at: config.now().toISOString(), route: "oauth-callback", status: 400, errorClass: "invalid-request" });
         return redirect("/integrations/canvas?canvas=error");
       }
@@ -307,7 +353,9 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       const code = url.searchParams.get("code");
       if (!code || code.length > 512) return redirect("/integrations/canvas?canvas=error");
       let result: Awaited<ReturnType<typeof tokenRequest>>;
-      try { result = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: config.publicOrigin + BFF_BASE_PATH + "/oauth/callback" }); }
+      const exchange: Record<string, string> = { grant_type: "authorization_code", code, redirect_uri: config.publicOrigin + BFF_BASE_PATH + "/oauth/callback" };
+      if (pending.verifier) exchange.code_verifier = pending.verifier;
+      try { result = await tokenRequest(exchange); }
       catch { return redirect("/integrations/canvas?canvas=error"); }
       if (!result.ok) { config.log({ at: config.now().toISOString(), route: "oauth-callback", status: result.status, errorClass: "unauthorized" }); return redirect("/integrations/canvas?canvas=error"); }
       // Session fixation defence: the authorized session gets a new identifier.
@@ -324,15 +372,11 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     if (route === "/disconnect" && method === "POST") {
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
       const record = await session(request);
-      if (record?.sealedTokens) {
-        const tokens = await openJson<SealedTokens>(config.keys.seal, record.sealedTokens);
-        if (tokens) {
-          try { await upstream(new URL("/login/oauth2/token", config.tenantOrigin), { method: "DELETE", headers: { authorization: "Bearer " + tokens.accessToken } }); } catch { /* best effort; the token is forgotten either way */ }
-        }
-      }
+      // The session is forgotten whatever Canvas answers; the answer tells the owner whether Canvas confirmed it.
+      const revocation = record ? await revokeGrant(record).catch((): RevocationResult => "not-confirmed") : "none";
       if (record) { await sessions.delete(record.id); queues.delete(record.id); }
-      config.log({ at: config.now().toISOString(), route: "disconnect", status: 200 });
-      return jsonResponse(statusOf(null), 200, { "set-cookie": cookie("", 0) });
+      config.log({ at: config.now().toISOString(), route: "disconnect", status: 200, errorClass: revocation === "not-confirmed" ? "revocation-not-confirmed" : undefined });
+      return jsonResponse({ ...statusOf(null), revocation }, 200, { "set-cookie": cookie("", 0) });
     }
 
     if (route === "/provider/read" && method === "GET") {

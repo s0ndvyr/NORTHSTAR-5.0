@@ -11,7 +11,8 @@
 export interface BffSessionRecord {
   id: string;
   createdAt: number;
-  oauthState: { value: string; createdAt: number } | null;
+  /** The pending authorization: its `state`, and (5.0.5.3) the PKCE verifier sent only in the server's token request. */
+  oauthState: { value: string; createdAt: number; verifier?: string } | null;
   sealedTokens: string | null;
   user: { externalId: string; name: string | null } | null;
   connectedAt: string | null;

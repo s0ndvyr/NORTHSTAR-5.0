@@ -48,6 +48,30 @@ const ERROR_CLASSES: ProviderErrorClass[] = ["invalid-request", "unauthorized", 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const optionalString = (value: unknown) => value === null || typeof value === "string";
 
+/**
+ * What a disconnect could confirm about the grant at Canvas (5.0.5.3 G-4). NORTHSTAR forgets its copy of the
+ * authorization in every case; only "revoked" and "already-invalid" mean Canvas no longer honours it.
+ * "failed" (browser side only): the disconnect request itself did not reach the server.
+ */
+export type RevocationResult = "revoked" | "already-invalid" | "not-confirmed" | "none";
+export type DisconnectResult = RevocationResult | "failed";
+const REVOCATION_RESULTS: readonly RevocationResult[] = ["revoked", "already-invalid", "not-confirmed", "none"];
+
+export function parseRevocation(value: unknown): RevocationResult | null {
+  return isObject(value) && REVOCATION_RESULTS.includes(value.revocation as RevocationResult) ? value.revocation as RevocationResult : null;
+}
+
+/** The owner-facing outcome of a disconnect, with the action to take when Canvas did not confirm the revocation. */
+export function disconnectMessage(result: DisconnectResult, providerName: string): { tone: "ok" | "action"; text: string } {
+  switch (result) {
+    case "revoked": return { tone: "ok", text: providerName + " confirmed that NORTHSTAR's access was revoked." };
+    case "already-invalid": return { tone: "ok", text: providerName + " no longer accepted this authorization, so there was nothing left to revoke." };
+    case "none": return { tone: "ok", text: "This browser held no " + providerName + " authorization." };
+    case "not-confirmed": return { tone: "action", text: "NORTHSTAR forgot its access, but " + providerName + " did not confirm the revocation. To be sure, open " + providerName + ", go to Account › Settings › Approved Integrations, and delete NORTHSTAR there." };
+    case "failed": return { tone: "action", text: "The NORTHSTAR server could not be reached, so the authorization may still be active. Try again when you are online, or remove NORTHSTAR in " + providerName + " under Account › Settings › Approved Integrations." };
+  }
+}
+
 export function parseConnectionStatus(value: unknown): BffConnectionStatus | null {
   if (!isObject(value) || value.bridge !== "northstar-bff" || value.contractVersion !== BFF_CONTRACT_VERSION) return null;
   if (value.mode !== "canvas" && value.mode !== "simulated") return null;

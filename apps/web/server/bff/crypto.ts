@@ -24,6 +24,23 @@ export function randomToken(bytes = 32): string {
   return base64url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
+/** Equality of two strings in time that does not depend on where they first differ (OAuth state, 5.0.5.3 G-3). */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const left = encoder.encode(a), right = encoder.encode(b);
+  let difference = left.length ^ right.length;
+  for (let i = 0; i < Math.max(left.length, right.length); i++) difference |= (left[i] ?? 0) ^ (right[i] ?? 0);
+  return difference === 0;
+}
+
+/** PKCE (RFC 7636): a 43-character verifier from 32 random bytes, and its S256 challenge (5.0.5.3 G-2). */
+export function pkceVerifier(): string {
+  return randomToken(32);
+}
+
+export async function pkceChallenge(verifier: string): Promise<string> {
+  return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
+}
+
 export interface BffKeys { seal: CryptoKey; sign: CryptoKey }
 
 /** Derives independent sealing and signing keys from one high-entropy secret (>= 32 bytes, base64url). */

@@ -2,13 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createBffClient, type BridgeProbe, type ServerOwner } from "../domain/provider-transport";
 import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
-  applyOverlayOperation, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
+  AUTO_REFRESH_CHECK_MS, applyOverlayOperation, autoRefreshDue, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
 } from "../domain/provider-store";
 import { readPageBody, releaseSyncLease, runProviderSync, type SyncEnvironment } from "../domain/provider-sync";
 import { createAcademicEventConsumer } from "../domain/academic-events";
 import { PROVIDER_EVENT_CHANNEL, createProviderEvent, parseProviderEvent, type ProviderChangeEvent, type ProviderEventType } from "../domain/provider-events";
-import type { BffConnectionStatus } from "../domain/bff-contract";
+import type { BffConnectionStatus, DisconnectResult } from "../domain/bff-contract";
 import { applyProviderPersonalRestore, createProviderPersonalExport, inspectRawProviderData, previewProviderPersonalRestore, verifyProviderIntegrity, type IntegrityReport, type RawProviderInspection, type RestorePreview } from "../domain/provider-lifecycle";
 import { projectWorkspace, type ProviderViewIndex } from "../domain/academic-projection";
 import { initialSnapshot } from "../domain/academic-repository";
@@ -31,7 +31,8 @@ export interface ProviderController {
   storageMessage: string;
   durable: boolean;
   connect(): void;
-  disconnect(removeCachedData: boolean): Promise<void>;
+  /** Reports what Canvas confirmed about the revocation (5.0.5.3 G-4). */
+  disconnect(removeCachedData: boolean): Promise<DisconnectResult>;
   refresh(trigger?: SyncTrigger): Promise<void>;
   readPage(courseExternalId: string, slug: string): Promise<string>;
   saveOverlay(entityType: OverlayEntityType, entityId: string, patch: Record<string, unknown>, description: string): Promise<{ ok: boolean; message: string }>;
@@ -183,6 +184,13 @@ export function useProviderStore(): ProviderController {
   }, [environment, announce]);
   const refreshRef = useRef<((trigger: SyncTrigger) => Promise<void>) | null>(null);
   refreshRef.current = refresh;
+  /** Scheduled sync check (5.0.5.3 G-6): the rule is autoRefreshDue (domain/provider-store.ts). */
+  const autoRefreshCheck = useRef<(() => Promise<void>) | null>(null);
+  autoRefreshCheck.current = async () => {
+    if (running.current) return;
+    const current = await persistence.load().catch(() => null);
+    if (current && autoRefreshDue(current, Date.now(), { online: navigator.onLine, visible: document.visibilityState === "visible" })) void refresh("automatic");
+  };
 
   // Answer liveness probes for this tab's lease.
   useEffect(() => {
@@ -227,6 +235,8 @@ export function useProviderStore(): ProviderController {
       const result = await probe();
       const params = new URLSearchParams(window.location.search);
       if (result.available && result.status.state === "connected" && params.get("canvas") === "connected") void refresh("initial");
+      // Opening the app counts as a scheduled check (5.0.5.3 G-6): stale data is refreshed without waiting for a tab switch.
+      else if (result.available && result.status.state === "connected") void autoRefreshCheck.current?.();
     })();
     return () => { cancelled = true; };
   }, [reload, probe, refresh]);
@@ -247,19 +257,13 @@ export function useProviderStore(): ProviderController {
   useEffect(() => {
     const onOnline = () => { setOnline(true); void (async () => { const result = await probe(); if (result.available && result.status.state === "connected") { const current = await persistence.load(); if (current.pendingRefresh || Object.values(current.overlays).some(item => item.reconciliation === "pending-reconciliation")) void refresh("reconnect"); } })(); };
     const onOffline = () => setOnline(false);
-    const onVisible = () => {
-      if (document.visibilityState !== "visible" || !navigator.onLine) return;
-      void (async () => {
-        const current = await persistence.load().catch(() => null);
-        if (!current || current.connection?.state !== "connected" || current.settings.autoRefreshMinutes === 0) return;
-        const last = [...current.runs].reverse().find(run => run.finishedAt)?.finishedAt;
-        if (!last || Date.now() - Date.parse(last) > current.settings.autoRefreshMinutes * 60_000) void refresh("automatic");
-      })();
-    };
+    const onVisible = () => { void autoRefreshCheck.current?.(); };
+    // While the page stays visible, the schedule is checked once a minute (5.0.5.3 G-6).
+    const interval = window.setInterval(() => { void autoRefreshCheck.current?.(); }, AUTO_REFRESH_CHECK_MS);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisible);
-    return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { window.clearInterval(interval); window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); document.removeEventListener("visibilitychange", onVisible); };
   }, [probe, persistence, refresh]);
 
   const saveOverlay = useCallback<ProviderController["saveOverlay"]>(async (entityType, entityId, patch, description) => {
@@ -292,7 +296,7 @@ export function useProviderStore(): ProviderController {
   }, [update, announce]);
 
   const disconnect = useCallback(async (removeCachedData: boolean) => {
-    await client.disconnect();
+    const result = await client.disconnect();
     const now = new Date().toISOString();
     const next = await update(current => {
       const disconnected = markConnection(current, current.connection ? { ...current.connection, state: "disconnected", disconnectedAt: now, grantedResources: [] } : null, now);
@@ -300,6 +304,7 @@ export function useProviderStore(): ProviderController {
     }).catch(() => null);
     if (next) announce("provider.connection.changed.v1", next);
     await probe();
+    return result;
   }, [client, update, announce, probe]);
 
   const ownerLogin = useCallback(async (passphrase: string) => {
