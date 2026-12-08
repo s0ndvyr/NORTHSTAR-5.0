@@ -114,7 +114,7 @@ The policy is unchanged and paid inference stays impossible:
 | Worker Vitest (local runtime) | 94 passed |
 | Playwright, default build (in qualify.sh) | 112 passed, 2 skipped (the CSP journey without a policy, as in CI) |
 | Full `qualify.sh` on `a3fc079` (clean tree, Node 22) | **ALL STEPS PASSED** (28 steps): Worker tests 94, Worker-served journeys 6, CSP-enforced journeys 113 passed and 1 skipped, O-2-gate journeys 110 passed and 4 skipped (evidence/QUALIFICATION-5.0.5.4-a3fc079.md) |
-| GitHub Actions qualification of the pushed commit | evidence/GITHUB-ACTIONS-5.0.5.4.md |
+| GitHub Actions qualification of the pushed commit `ce40948` | **success** (run 48131173740): the same counts as locally. The legacy 4.4 Phase 3 and Phase 4 checks failed, as on every 5.0.5.3 commit; they do not gate 5.0.5 (evidence/GITHUB-ACTIONS-5.0.5.4.md) |
 
 **A journey failure investigated before the run:**
 - An earlier full run (before the rebuild) failed 4 journeys: service worker, J61, J64, preview identity.
@@ -195,7 +195,7 @@ KNOWN-LIMITATIONS-5.0.5.4.md L-1…L-13. The most important:
 - **Not deployed.**
 - Pushing the branch starts qualification and then waits for the owner's approval.
 - As committed (Stage A, Canvas off), the deploy job will stop at the database check until migration 0003 is approved (DEPLOYMENT-5.0.5.4.md §3). This is expected.
-- The 5.0.5.3 run 48099679236 was also left waiting for approval and is superseded by the newer run.
+- The deploy run for `ce40948` is 48131156620. Its deploy job is **pending** behind the 5.0.5.3 run 48099679236, which still waits for approval and holds the deployment concurrency group. The owner should reject the old run first (M-3a).
 - Claude approved nothing.
 
 ## M. Owner actions
@@ -205,6 +205,7 @@ KNOWN-LIMITATIONS-5.0.5.4.md L-1…L-13. The most important:
 | M-1 | Review this report and the policy changes in IMPLEMENTATION-SPEC-5.0.5.4.md §4: migration approval mechanism; terser minifier | — |
 | M-2 | Decide whether the school office's confirmation is the NSX-027 authorization, and if so send the reference string, Canvas address, resources and an explicit Stage D personal-token authorization | OWNER-CONNECTION-GUIDE Part A |
 | M-3 | Set `NORTHSTAR_D1_MIGRATION_APPROVAL` = `0003_canvas_credentials` in the GitHub environment `northstar-505` | Part B |
+| M-3a | Reject the old 5.0.5.3 deploy run 48099679236 (it would deploy older code and blocks the new run) | GitHub Actions |
 | M-4 | Approve the deployment (only a run whose qualification passed) | Part B |
 | M-5 | Give the separate connection approval; then create the token in Canvas (with an expiry date) and save it **only in NORTHSTAR's Canvas page**, never in a chat or GitHub | Part C |
 | M-6 | If announcements and discussions are wanted, a new decision that records NSX-027 resolved and authorizes extending the allowlist (D-503-01) | CANVAS-API-FEATURES-AND-SYNC §1 |
