@@ -66,6 +66,28 @@ describe("deployment workflow (.github/workflows/northstar-505-deploy.yml)", () 
   });
 });
 
+describe("build identity: qualification and deployment use exactly one commit", () => {
+  it("both workflows check out the run's commit (never a branch name, which a re-run resolves to a newer head) and verify it", () => {
+    // Regression: a re-run of run 47880006408 qualified 468e096 but checked out the branch head 94fa688 (ref: github.ref);
+    // the preview-identity journey caught it.
+    expect(qualificationWorkflow).toMatch(/NORTHSTAR_EXPECT_COMMIT: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/);
+    expect(qualificationWorkflow).toMatch(/uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ env\.NORTHSTAR_EXPECT_COMMIT \}\}/);
+    expect(qualificationWorkflow).toMatch(/"\$\(git rev-parse HEAD\)"[\s\S]*?!= "\$NORTHSTAR_EXPECT_COMMIT"/);
+    expect(deployWorkflow).toMatch(/uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ github\.sha \}\}/);
+    expect(deployWorkflow).toMatch(/\[ "\$actual" = "\$GITHUB_SHA" \]/);
+    for (const workflow of [qualificationWorkflow, deployWorkflow]) expect(workflow).not.toMatch(/ref: \$\{\{[^}]*github\.ref\b/);
+  });
+  it("every qualification check runs even after an earlier failure, unless its own prerequisite failed (as qualify.sh)", () => {
+    const ids = ["typecheck", "architecture", "version", "tooling", "audit", "tests", "build", "bundle", "journeys", "worker-install", "worker-typecheck",
+      "worker-audit", "migrations", "worker-build", "worker-tests", "worker-journeys", "csp-build", "csp-journeys", "o2-build", "o2-journeys"];
+    for (const id of ids) expect(qualificationWorkflow, id).toMatch(new RegExp(`id: ${id}\\n\\s+if: \\$\\{\\{ !cancelled\\(\\) && `));
+    // The Worker checks never depend on the browser journeys passing.
+    const workerConditions = qualificationWorkflow.match(/id: (?:worker-[a-z]+|migrations)\n\s+if: [^\n]+/g) ?? [];
+    expect(workerConditions).toHaveLength(7);
+    for (const condition of workerConditions) expect(condition).not.toMatch(/steps\.journeys/);
+  });
+});
+
 describe("live checks (scripts/live-check.mjs)", () => {
   const text = read("../scripts/live-check.mjs");
   it("never signs in: the only passphrase it sends is a fixed, deliberately wrong one", () => {

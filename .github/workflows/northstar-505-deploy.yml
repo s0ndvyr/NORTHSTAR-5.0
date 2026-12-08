@@ -103,6 +103,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Build identity (the checked-out commit is the qualified commit)
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "qualified and deploying: $GITHUB_SHA; checked out: $actual"
+          [ "$actual" = "$GITHUB_SHA" ] || { echo "::error title=Build identity mismatch::Checked out $actual, but this run qualified $GITHUB_SHA. Nothing was deployed."; exit 1; }
       - name: Check that the deployment credentials are configured (values are never shown)
         id: credentials
         env:

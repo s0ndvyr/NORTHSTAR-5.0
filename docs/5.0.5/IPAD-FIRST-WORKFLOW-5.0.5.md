@@ -60,12 +60,14 @@ Still on the `northstar-505` environment page, find **Environment secrets** → 
 
 ### A-3. Start the first deployment
 
-1. Open **Actions** → **NORTHSTAR 505 — Qualify and deploy** → the newest run → **Re-run all jobs**.
+1. Open **Actions** → **NORTHSTAR 505 — Qualify and deploy** → the **newest** run → **Re-run all jobs**.
    - The run already there stopped at "OWNER ACTION REQUIRED", because the environment didn't exist yet.
    - Any later push from Claude also starts a new run.
 2. Wait for **Qualification** (about 12 minutes). The run then shows **Waiting for review: northstar-505 needs approval**.
 3. Tap **Review deployments** → tick `northstar-505` → **Approve and deploy**.
 4. When it finishes, the run page shows the **owner acceptance report** (Part D).
+
+**Which run to re-run.** Always the **newest** run of this workflow. A run, including a re-run of it, always qualifies and deploys **its own commit**: the one shown at the top of the run page, which can be older than the branch's newest commit. Runs started before 2026-12-08 use the earlier workflow. That version checked out the branch's newest commit on a re-run, so it fails the preview-identity check (fixed; see evidence/GITHUB-ACTIONS-5.0.5-IPAD-WORKFLOW.md). Don't re-run those runs.
 
 **Deploying again later** works the same way: a push from Claude, or **Re-run all jobs** on a run, then **Approve and deploy**. To skip a deployment, tap **Reject**, or do nothing; an unapproved run waits and then expires.
 
