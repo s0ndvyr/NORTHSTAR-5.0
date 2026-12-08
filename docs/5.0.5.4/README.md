@@ -1,0 +1,35 @@
+# NORTHSTAR 5.0.5.4: Canvas Personal API Integration, Security & Full Feature Implementation
+
+**Status.**
+- Implemented and qualified locally on the branch `claude/northstar-5-0-1-impl-re525z`.
+- **Not deployed, and not verified against real Canvas.** Both need owner actions (CLOSURE-REPORT-5.0.5.4.md §M).
+
+**Decision.** Owner decision D-5054-01 (`docs/5.0.5/OWNER-DECISION-REGISTER-5.0.5.md`).
+
+## The 15 deliverables
+
+| # | Deliverable | Document |
+|---|---|---|
+| 1 | Implementation specification | [IMPLEMENTATION-SPEC-5.0.5.4.md](IMPLEMENTATION-SPEC-5.0.5.4.md) §1, §3–§5 |
+| 2 | Architecture audit | [IMPLEMENTATION-SPEC-5.0.5.4.md](IMPLEMENTATION-SPEC-5.0.5.4.md) §2 |
+| 3 | Security threat model | [THREAT-MODEL-5.0.5.4.md](THREAT-MODEL-5.0.5.4.md) |
+| 4 | Credential lifecycle | [CREDENTIAL-SECURITY-5.0.5.4.md](CREDENTIAL-SECURITY-5.0.5.4.md) Part A |
+| 5 | Encryption and key management | [CREDENTIAL-SECURITY-5.0.5.4.md](CREDENTIAL-SECURITY-5.0.5.4.md) Parts B–C |
+| 6 | Canvas API feature inventory | [CANVAS-API-FEATURES-AND-SYNC-5.0.5.4.md](CANVAS-API-FEATURES-AND-SYNC-5.0.5.4.md) §1 |
+| 7 | Worker endpoints | [WORKER-ENDPOINTS-AND-DATA-5.0.5.4.md](WORKER-ENDPOINTS-AND-DATA-5.0.5.4.md) §1 |
+| 8 | Database and data model | [WORKER-ENDPOINTS-AND-DATA-5.0.5.4.md](WORKER-ENDPOINTS-AND-DATA-5.0.5.4.md) §2 |
+| 9 | Synchronization | [CANVAS-API-FEATURES-AND-SYNC-5.0.5.4.md](CANVAS-API-FEATURES-AND-SYNC-5.0.5.4.md) §2 |
+| 10 | Security testing report | [SECURITY-TESTING-5.0.5.4.md](SECURITY-TESTING-5.0.5.4.md) |
+| 11 | iPad/PWA testing report | [IPAD-PWA-TESTING-5.0.5.4.md](IPAD-PWA-TESTING-5.0.5.4.md) |
+| 12 | Known limitations | [KNOWN-LIMITATIONS-5.0.5.4.md](KNOWN-LIMITATIONS-5.0.5.4.md) |
+| 13 | Deployment instructions | [DEPLOYMENT-5.0.5.4.md](DEPLOYMENT-5.0.5.4.md) |
+| 14 | Recovery and rollback | [RECOVERY-AND-ROLLBACK-5.0.5.4.md](RECOVERY-AND-ROLLBACK-5.0.5.4.md) |
+| 15 | Final closure report | [CLOSURE-REPORT-5.0.5.4.md](CLOSURE-REPORT-5.0.5.4.md) |
+
+## Also in this folder
+
+| Document | Purpose |
+|---|---|
+| [TRACKER-5.0.5.4.md](TRACKER-5.0.5.4.md) | Requirement tracker with the seven separate status columns |
+| [OWNER-CONNECTION-GUIDE-5.0.5.4.md](OWNER-CONNECTION-GUIDE-5.0.5.4.md) | Owner steps: NSX-027 reference, migration approval, deployment, saving the token on the iPad, verification |
+| [evidence/](evidence/) | Local and GitHub qualification evidence |
