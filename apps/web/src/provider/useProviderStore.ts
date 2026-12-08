@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createBffClient, type BridgeProbe, type ServerOwner } from "../domain/provider-transport";
+import { createBffClient, type BridgeProbe, type ServerOwner, type TokenConnectResult } from "../domain/provider-transport";
 import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
   AUTO_REFRESH_CHECK_MS, applyOverlayOperation, autoRefreshDue, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
@@ -31,6 +31,11 @@ export interface ProviderController {
   storageMessage: string;
   durable: boolean;
   connect(): void;
+  /**
+   * 5.0.5.4 personal-token mode: hands the token to the server once and starts the first sync on success. The caller
+   * must clear its input field afterwards; the controller keeps nothing.
+   */
+  connectToken(institution: string, token: string): Promise<TokenConnectResult>;
   /** Reports what Canvas confirmed about the revocation (5.0.5.3 G-4). */
   disconnect(removeCachedData: boolean): Promise<DisconnectResult>;
   refresh(trigger?: SyncTrigger): Promise<void>;
@@ -174,6 +179,9 @@ export function useProviderStore(): ProviderController {
       // Another tab holds the lease: try once more when it expires instead of silently doing nothing.
       if (outcome.run.status === "queued" && outcome.state.syncLease) retryAt = Date.parse(outcome.state.syncLease.expiresAt) + 1000;
       announce(outcome.run.status === "failed" ? "provider.sync.failed.v1" : "provider.sync.progressed.v1", outcome.state, [], "provider-sync");
+      // A run that did not fully succeed may mean the server changed the connection (5.0.5.4: Canvas refused the personal
+      // token and the server erased it): read the server's status again so the Canvas page explains it.
+      if (outcome.run.status !== "succeeded" && outcome.run.status !== "queued") void probeRef.current?.();
     } catch { /* storage errors are surfaced through storageMessage */ } finally {
       running.current = false;
       setSyncing(null);
@@ -183,6 +191,7 @@ export function useProviderStore(): ProviderController {
     }
   }, [environment, announce]);
   const refreshRef = useRef<((trigger: SyncTrigger) => Promise<void>) | null>(null);
+  const probeRef = useRef<(() => Promise<BridgeProbe>) | null>(null);
   refreshRef.current = refresh;
   /** Scheduled sync check (5.0.5.3 G-6): the rule is autoRefreshDue (domain/provider-store.ts). */
   const autoRefreshCheck = useRef<(() => Promise<void>) | null>(null);
@@ -223,6 +232,7 @@ export function useProviderStore(): ProviderController {
     }
     return result;
   }, [client, persistence, update, announce]);
+  probeRef.current = probe;
 
   // Load, probe, and finish an OAuth return (?canvas=connected) with the initial read.
   useEffect(() => {
@@ -307,6 +317,14 @@ export function useProviderStore(): ProviderController {
     return result;
   }, [client, update, announce, probe]);
 
+  const connectToken = useCallback(async (institution: string, token: string): Promise<TokenConnectResult> => {
+    const host = bridge?.available ? bridge.status.tenantScope : null;
+    const result = await client.connectWithToken(institution, token, host);
+    const probed = await probe();
+    if (result.ok && probed.available && probed.status.state === "connected") void refresh("initial");
+    return result;
+  }, [client, bridge, probe, refresh]);
+
   const ownerLogin = useCallback(async (passphrase: string) => {
     const result = await client.ownerLogin(passphrase);
     await probe();
@@ -364,6 +382,7 @@ export function useProviderStore(): ProviderController {
     verifyIntegrity: () => verifyProviderIntegrity(state),
     readUnreadableData: readRawProviderData,
     connect: () => window.location.assign(client.authorizationStartPath()),
+    connectToken,
     disconnect, refresh, readPage, saveOverlay, resolve, setSettings, removeAllProviderData,
   };
 }

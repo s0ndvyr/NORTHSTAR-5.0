@@ -406,3 +406,4 @@ describe("credential lifecycle after connecting", () => {
     expect(response.status).toBe(404);
   });
 });
+

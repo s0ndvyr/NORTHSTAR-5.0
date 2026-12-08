@@ -44,20 +44,19 @@ export type CredentialErrorClass =
   | "owner-auth-required" | "network";
 
 export function credentialErrorMessage(errorClass: string, institutionHost: string | null): string {
-  const host = institutionHost ?? "your school's Canvas";
-  switch (errorClass) {
-    case "institution-invalid": return "Enter your school's Canvas address, for example school.instructure.com.";
-    case "institution-not-allowed": return "This NORTHSTAR server is set up for " + host + " only. Your token was not sent anywhere.";
-    case "token-format": return "That does not look like a Canvas access token. Copy the whole token from Canvas and paste it again.";
-    case "token-rejected": return "Canvas did not accept this token. It may be mistyped, expired or deleted. Create a new token in Canvas and try again.";
-    case "token-forbidden": return "Canvas accepted the token but refused to share your profile with it. Check the token in Canvas.";
-    case "canvas-unavailable": case "network": return "Canvas could not be reached to check the token. Nothing was saved. Try again in a few minutes.";
-    case "reauthentication-required": return "For your security, enter your NORTHSTAR passphrase again before saving a Canvas token.";
-    case "rate-limited": return "Too many attempts. Wait a few minutes before trying again.";
-    case "gate-closed": return "Canvas access is not enabled on this server yet.";
-    case "owner-auth-required": return "Sign in to this NORTHSTAR server first.";
-    default: return "The token could not be saved. Nothing was stored.";
-  }
+  const messages: Record<string, string> = {
+    "institution-invalid": "Enter your school's Canvas address, for example school.instructure.com.",
+    "institution-not-allowed": "This server is set up for " + (institutionHost ?? "one Canvas address") + " only. Your token was not sent anywhere.",
+    "token-format": "That is not a Canvas access token. Copy the whole token and paste it again.",
+    "token-rejected": "Canvas did not accept this token. It may be mistyped, expired or deleted.",
+    "token-forbidden": "Canvas accepted the token but refused to share your profile with it.",
+    "canvas-unavailable": "Canvas could not be reached to check the token. Nothing was saved.",
+    "reauthentication-required": "For your security, sign in to NORTHSTAR again before saving a token.",
+    "rate-limited": "Too many attempts. Wait a few minutes.",
+    "gate-closed": "Canvas access is not enabled on this server yet.",
+    "owner-auth-required": "Sign in to this NORTHSTAR server first.",
+  };
+  return messages[errorClass === "network" ? "canvas-unavailable" : errorClass] ?? "The token could not be saved. Nothing was stored.";
 }
 
 export interface BffReadResponse {

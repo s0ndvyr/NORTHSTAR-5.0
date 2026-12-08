@@ -1,12 +1,12 @@
 import { resolveAssignmentDestination, type AssignmentDestination } from "../domain/assignment-destination";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, ArrowUpRight, BookOpen, CloudOff, RefreshCw, ShieldCheck } from "lucide-react";
 import { useProvider } from "./useProviderStore";
 import { safeExternalUrl } from "../domain/external-links";
 import { reconciliationLabel, type AssignmentProviderDetail, type CourseProviderDetail, type ProviderViewIndex } from "../domain/academic-projection";
 import { CONTENT_COVERAGE, COVERAGE_LABELS } from "../domain/content-coverage";
-import { disconnectMessage, type DisconnectResult } from "../domain/bff-contract";
+import { disconnectMessage, type BffConnectionStatus, type DisconnectResult } from "../domain/bff-contract";
 import { latestSuccessfulSync, type ConflictRecord, type Freshness, type OverlayPriority, type PersonalPlanningStatus, type SyncState } from "../domain/provider-store";
 
 /**
@@ -226,6 +226,8 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
   const simulated = status?.mode === "simulated" || connection?.mode === "simulated";
   const connected = connection?.state === "connected" && status?.state === "connected";
   const name = simulated ? "Simulated provider" : "Canvas";
+  /** 5.0.5.4: this server connects with the owner's personal token (D-5054-01), not the institution's OAuth key. */
+  const tokenMode = status?.authMode === "personal-token";
   const [disconnectResult, setDisconnectResult] = useState<DisconnectResult | null>(null);
   const disconnect = async (removeCachedData: boolean) => setDisconnectResult(await provider.disconnect(removeCachedData));
   const disconnectNote = disconnectResult ? disconnectMessage(disconnectResult, name) : null;
@@ -238,12 +240,12 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
     <div className="page-intro"><NavLink className="text-link" to="/settings"><ArrowLeft size={13}/> Settings</NavLink><div className="eyebrow"><i/> INSTITUTION INTEGRATION</div><h1>Canvas<em>.</em></h1><p>Read-only academic data from Canvas, with source, freshness and conflicts visible. NORTHSTAR is an independent organizer, not part of Canvas.</p></div>
     {notice && !provider.storageProblem && <p className="editor-hint" role="status">{notice}</p>}
     {simulated && <div className="ai-demo-banner"><ShieldCheck size={16}/><span><b>SIMULATED PROVIDER — NOT CANVAS</b><small>Deterministic test data for development. It is not your institution, and no real Canvas account is contacted.</small></span></div>}
-    {!connected ? <div className="ai-demo-banner"><BookOpen size={16}/><span><b>NOT CONNECTED</b><small>No Canvas URL, credentials or provider operations are configured for this browser. {bridge && !bridge.available && bridge.reason === "owner-sign-in" ? "This NORTHSTAR server is protected: its owner signs in below before any Canvas feature is available." : bridge && !bridge.available && bridge.reason === "not-configured" ? (bridge.message ?? "Canvas is not configured on this NORTHSTAR server.") + " No request was made to Canvas." : !bridge?.available ? "This build has no NORTHSTAR bridge, so this page does not contact Canvas." : provider.storageProblem ? "Connecting is paused until the stored Canvas data below has been recovered." : status?.gate.open ? "Connecting opens " + name + " to authorize read-only access." : status?.gate.reason}</small></span></div> : null}
+    {!connected ? <div className="ai-demo-banner"><BookOpen size={16}/><span><b>NOT CONNECTED</b><small>No Canvas URL, credentials or provider operations are configured for this browser. {bridge && !bridge.available && bridge.reason === "owner-sign-in" ? "This NORTHSTAR server is protected: its owner signs in below before any Canvas feature is available." : bridge && !bridge.available && bridge.reason === "not-configured" ? (bridge.message ?? "Canvas is not configured on this NORTHSTAR server.") + " No request was made to Canvas." : !bridge?.available ? "This build has no NORTHSTAR bridge, so this page does not contact Canvas." : provider.storageProblem ? "Connecting is paused until the stored Canvas data below has been recovered." : status?.gate.open ? (tokenMode ? "Connect below with a personal access token from " + name + "." : "Connecting opens " + name + " to authorize read-only access.") : status?.gate.reason}</small></span></div> : null}
     <section className="panel canvas-status-panel">
       <div className="canvas-status-head"><div><span className="eyebrow">CONNECTION STATUS</span><h3>{connected ? "Connected · " + (connection?.tenantScope ?? "") : connection?.state === "needs-reauthorization" ? "Authorization expired or revoked" : bridge === null ? "Checking status" : "Not configured"}</h3><p>{connected ? (connection?.userName ? "Signed in as " + connection.userName + ". " : "") + "Last successful sync " + when(latestSuccessfulSync(state)) + "." : connection ? "Cached " + name + " data stays readable and is marked stale. Your personal data is kept." : "No institution data has been requested."}</p></div><span className="canvas-status-pill"><i/> {connected ? (simulated ? "SIMULATED" : "CONNECTED") : "NOT CONFIGURED"}</span></div>
       <div className="canvas-capabilities"><div><b>Course reads</b><span>{connected ? "Enabled (read-only)" : "Unavailable"}</span></div><div><b>Assignment reads</b><span>{connected ? "Enabled (read-only)" : "Unavailable"}</span></div><div><b>Grade reads</b><span>{connected ? "Enabled when visible to you" : "Unavailable"}</span></div><div><b>Provider write operations</b><span>Excluded from current 5.0 scope</span></div></div>
       <div className="editor-actions">
-        {!connected && !provider.storageProblem && bridge?.available && status?.gate.open && <button className="primary-action" onClick={provider.connect}>{connection?.state === "needs-reauthorization" ? "Reauthorize " + name : "Connect " + name}</button>}
+        {!tokenMode && !connected && !provider.storageProblem && bridge?.available && status?.gate.open && <button className="primary-action" onClick={provider.connect}>{connection?.state === "needs-reauthorization" ? "Reauthorize " + name : "Connect " + name}</button>}
         {connected && <button className="primary-action" disabled={Boolean(provider.syncing)} onClick={() => void provider.refresh("manual")}><RefreshCw size={13}/> {provider.syncing ? "Synchronizing… " + provider.syncing.pagesRead + " pages" : "Refresh now"}</button>}
         {connected && <label className="filter-control">Automatic refresh<select aria-label="Automatic refresh" value={state.settings.autoRefreshMinutes} onChange={event => void provider.setSettings({ autoRefreshMinutes: Number(event.target.value) as 0 | 15 | 30 | 60 | 180 })}><option value={0}>Manual only</option><option value={15}>When opened, if older than 15 min</option><option value={30}>When opened, if older than 30 min</option><option value={60}>When opened, if older than 1 hour</option><option value={180}>When opened, if older than 3 hours</option></select></label>}
         <span className="editor-hint">{!provider.online ? "You are offline: cached data is shown and refreshes wait for the network." : bridge === null ? "Checking the local bridge…" : bridge.available ? "Bridge available · " + (status?.mode === "simulated" ? "simulated mode" : "Canvas mode") : bridge.reason === "owner-sign-in" ? "NORTHSTAR server · owner sign-in required" : bridge.reason === "not-configured" ? "NORTHSTAR server · Canvas not configured" : "No bridge in this build · no network request to Canvas was made"}</span>
@@ -252,6 +254,7 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
       {provider.storageMessage && <p className="form-error" role="alert">{provider.storageMessage}</p>}
     </section>
     {provider.serverOwner && !provider.serverOwner.authenticated && <ServerSignIn configured={provider.serverOwner.configured}/>}
+    {tokenMode && status && !provider.storageProblem && <PersonalTokenPanel status={status} name={name} simulated={simulated}/>}
     {provider.storageProblem && <DeviceDataPanel orphaned={0}/>}
     {connection && <ConflictReview conflicts={index.openConflicts}/>}
     {connection && <section className="panel" aria-label="Synchronization detail"><div className="panel-head"><div><span className="eyebrow">SYNCHRONIZATION</span><h3>Scopes and recent runs</h3></div><span>{pending.length} personal edits pending a check</span></div>
@@ -260,7 +263,7 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
       {pending.map(operation => <p className="editor-hint" key={operation.operationId}>Saved on this device · pending check: {operation.description}</p>)}
     </section>}
     <section className="panel" aria-label="Content coverage"><span className="eyebrow">WHAT NORTHSTAR SHOWS</span><h3>Content coverage</h3>{CONTENT_COVERAGE.map(row => <p className="editor-hint" key={row.contentType}><b>{row.contentType}</b> · {COVERAGE_LABELS[row.support]} — {row.note}</p>)}</section>
-    <section className="panel canvas-boundary-panel"><span className="eyebrow">INTEGRATION SAFEGUARDS</span><h3>How the connection is protected</h3><ul><li>Canvas operations run through the server-side NORTHSTAR bridge; your browser never holds a Canvas token.</li><li>Only read-only requests on an exact allowlist are possible; native quizzes, assignment submissions, discussions and document editing stay with Canvas.</li><li>Official records and your personal data are stored separately; a refresh never overwrites your notes or plans, and conflicts are kept for your review.</li><li>Real Canvas access stays closed until the written authorization required by NSX-027 is recorded.</li></ul></section>
+    <section className="panel canvas-boundary-panel"><span className="eyebrow">INTEGRATION SAFEGUARDS</span><h3>How the connection is protected</h3><ul><li>Canvas operations run through the server-side NORTHSTAR bridge; your browser never keeps a Canvas token{tokenMode ? " (a personal token you enter goes once to this server, which stores it encrypted, and the field is cleared)" : ""}.</li><li>Only read-only requests on an exact allowlist are possible; native quizzes, assignment submissions, discussions and document editing stay with Canvas.</li><li>Official records and your personal data are stored separately; a refresh never overwrites your notes or plans, and conflicts are kept for your review.</li><li>Real Canvas access stays closed until the written authorization required by NSX-027 is recorded.</li></ul></section>
     {!provider.storageProblem && (connection || Object.keys(state.overlays).length > 0 || Object.keys(state.records).length > 0) && <DeviceDataPanel orphaned={index.orphanedOverlays.length}/>}
     {(connection || Object.keys(state.records).length > 0) && <section className="panel"><span className="eyebrow">DISCONNECT</span><h3>Disconnect {name}</h3><p className="editor-hint">Disconnecting asks {name} to revoke NORTHSTAR's access and tells you whether {name} confirmed it. Your personal notes, plans, drafts and flashcards are always kept.</p><div className="editor-actions"><button className="quiet-action" onClick={() => void disconnect(false)}>Disconnect and keep cached data</button><button className="quiet-action danger-action" onClick={() => { if (window.confirm("Disconnect and remove cached " + name + " records from this device? Your personal notes and plans are kept.")) void disconnect(true); }}>Disconnect and remove cached records</button><button className="quiet-action danger-action" onClick={() => { if (window.confirm("Remove all " + name + " data from this device? Official " + name + " records, sync history and the connection are removed. Your personal plans and notes for " + name + " items are kept and reattach if you connect again.")) void provider.removeAllProviderData(); }}>Remove all {name} data</button></div></section>}
     {disconnectNote && <p className={"editor-hint disconnect-result" + (disconnectNote.tone === "action" ? " storage-warning" : "")} role="status" data-testid="disconnect-result">{disconnectNote.text}</p>}
@@ -289,5 +292,55 @@ function ServerSignIn({ configured }: { configured: boolean }) {
     </form> : <p className="editor-hint">Owner sign-in is not configured on this server, so its Canvas and AI features stay closed.</p>}
     {message && <p className="form-error" role="alert">{message}</p>}
     <p className="editor-hint">Your passphrase is sent only to this NORTHSTAR server and is never stored in the browser. Everything kept on this device works without signing in.</p>
+  </section>;
+}
+
+const TOKEN_STATE = { active: "Encrypted on the server; accepted at last use", invalid: "Refused by Canvas; erased from the server", unreadable: "Cannot be decrypted; not used" } as const;
+
+/**
+ * 5.0.5.4 connection center for personal-token mode (owner decision D-5054-01). The token is in this component's state
+ * only while typed: on submit it is copied for the single request and the field is cleared at once. It is never written
+ * to storage, the URL or logs, and the server never returns it. A save that needs a fresh sign-in signs the owner out,
+ * so the existing sign-in panel asks for the passphrase again.
+ */
+function PersonalTokenPanel({ status, name, simulated }: { status: BffConnectionStatus; name: string; simulated: boolean }) {
+  const provider = useProvider();
+  const credential = status.credential ?? null;
+  const host = status.tenantScope ?? "";
+  const [institution, setInstitution] = useState(host);
+  const [token, setToken] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<[boolean, string] | null>(null);
+  const connected = status.state === "connected";
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !token) return;
+    const value = token;
+    setToken("");
+    setBusy(true);
+    const result = await provider.connectToken(institution, value);
+    setBusy(false);
+    if (result.ok) setReplacing(false);
+    else if (result.errorClass === "reauthentication-required") await provider.ownerLogout();
+    setMessage(result.ok ? [true, "Checked with " + name + " and saved encrypted on this server. Synchronizing."] : [false, result.message + (result.errorClass === "reauthentication-required" ? " Then paste the token again; it was not kept." : "")]);
+  };
+  const field = (label: string, input: ReactNode) => <label className="filter-control">{label}{input}</label>;
+  const plain = { autoComplete: "off", autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const;
+  return <section className="panel" aria-label="Personal access token" data-testid="token-panel"><span className="eyebrow">PERSONAL ACCESS TOKEN</span>
+    <h3>{connected ? "Connected with your personal token" : credential?.state === "invalid" ? "Your token stopped working" : credential?.state === "unreadable" ? "Your saved token cannot be used" : "Connect with a personal access token"}</h3>
+    {credential && <p className="editor-hint" data-testid="token-status">{TOKEN_STATE[credential.state]} · saved {when(credential.savedAt)} · last checked {when(credential.validatedAt)}{credential.state !== "active" ? ". Paste a new token below; cached data and your notes are kept." : ""}</p>}
+    {provider.serverOwner && !provider.serverOwner.authenticated ? <p className="editor-hint">Sign in to this server above first.</p> : !connected || replacing ? <form className="token-form" onSubmit={event => void submit(event)} autoComplete="off">
+      {field("Canvas address", <input type="text" inputMode="url" {...plain} value={institution} maxLength={255} onChange={event => setInstitution(event.target.value)}/>)}
+      {field("Personal access token", <input type="password" {...plain} value={token} maxLength={256} onChange={event => setToken(event.target.value)} data-testid="token-input"/>)}
+      <div className="editor-actions"><button className="primary-action" type="submit" disabled={busy || !token || !institution}>{busy ? "Checking…" : connected ? "Replace token" : "Check and save token"}</button></div>
+    </form> : <button className="quiet-action" onClick={() => { setReplacing(true); setMessage(null); }}>Replace token</button>}
+    {message && <p className={message[0] ? "editor-hint" : "form-error"} role={message[0] ? "status" : "alert"} data-testid="token-message">{message[1]}</p>}
+    <details className="token-help"><summary>Creating a token, and how it is protected</summary><ul className="editor-hint">
+      <li>{simulated ? "Simulated provider: use the synthetic development token from the documentation." : "In " + name + ": Account › Settings › Approved Integrations › New Access Token. Paste it only here, never in a chat, email, GitHub or a file."}</li>
+      <li>It is sent once to this server, checked with {name}, and stored encrypted (AES-256-GCM) with a key only the server holds; only {host || "the configured address"} receives it. Never shown again, logged or given to AI.</li>
+      <li>A personal token can do whatever your account can; NORTHSTAR makes only the read-only requests listed above.</li>
+      <li>Disconnecting deletes it from NORTHSTAR; also delete it in {name} to revoke it.</li>
+    </ul></details>
   </section>;
 }

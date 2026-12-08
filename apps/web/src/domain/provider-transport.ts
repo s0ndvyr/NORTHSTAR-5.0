@@ -1,5 +1,5 @@
 import { parseAiAnswer, parseAiStatus, type AiAnswer, type AiRequestBody, type AiServerStatus } from "./ai-contract";
-import { BFF_BASE_PATH, BFF_HEADER, parseBffError, parseConnectionStatus, parseReadResponse, parseRevocation, type BffConnectionStatus, type DisconnectResult } from "./bff-contract";
+import { BFF_BASE_PATH, BFF_HEADER, credentialErrorMessage, parseBffError, parseConnectionStatus, parseReadResponse, parseRevocation, type BffConnectionStatus, type CredentialErrorClass, type DisconnectResult } from "./bff-contract";
 import type { ProviderReadRequest } from "./canvas-resources";
 import type { ProviderTransport, TransportResult } from "./provider-sync";
 
@@ -54,6 +54,16 @@ export type AiResult = { ok: true; answer: AiAnswer } | { ok: false; reason: str
 
 /** Owner sign-in on the NORTHSTAR server. null: this host has no owner sign-in (development and preview). */
 export interface ServerOwner { configured: boolean; authenticated: boolean }
+
+/**
+ * 5.0.5.4: the answer to saving a personal Canvas token. Success carries the server's status (never the token); a
+ * failure carries only an error class, a message for the owner and, when limited, when to retry.
+ */
+export type TokenConnectResult =
+  | { ok: true; status: BffConnectionStatus }
+  | { ok: false; errorClass: CredentialErrorClass; message: string; retryAfterMs: number | null };
+
+const CREDENTIAL_ERRORS: CredentialErrorClass[] = ["institution-invalid", "institution-not-allowed", "token-format", "token-rejected", "token-forbidden", "canvas-unavailable", "reauthentication-required", "rate-limited", "gate-closed", "invalid-request", "schema", "owner-auth-required", "network"];
 
 /**
  * The NORTHSTAR server (the northstar-505 Worker) as this app reached it, from GET /health (5.0.5.2). "connected" only
@@ -122,6 +132,27 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
       if (unavailable?.class === "bridge-unavailable") return { available: false, reason: "not-configured", message: unavailable.message };
       const status = parseConnectionStatus(body);
       return status ? { available: true, status } : { available: false, reason: "invalid-response" };
+    },
+    /**
+     * 5.0.5.4 personal-token mode: sends the token ONCE, in the body of a same-origin POST, to the NORTHSTAR server, which
+     * validates it with Canvas and stores it encrypted. Nothing here keeps, logs or returns the token; messages are
+     * NORTHSTAR's own (credentialErrorMessage), never text from Canvas.
+     */
+    async connectWithToken(institution: string, token: string, institutionHost: string | null): Promise<TokenConnectResult> {
+      let response: Response;
+      try {
+        response = await call(fetcher, "/credential", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ institution, token }) });
+      } catch { return { ok: false, errorClass: "network", message: credentialErrorMessage("network", institutionHost), retryAfterMs: null }; }
+      const body = await json(response);
+      if (response.ok) {
+        const status = parseConnectionStatus(body);
+        return status ? { ok: true, status } : { ok: false, errorClass: "schema", message: credentialErrorMessage("schema", institutionHost), retryAfterMs: null };
+      }
+      const error = errorOf(body) as { class?: unknown; retryAfterMs?: unknown };
+      const errorClass = CREDENTIAL_ERRORS.includes(error.class as CredentialErrorClass) ? error.class as CredentialErrorClass
+        : response.status === 503 ? "canvas-unavailable" : "invalid-request";
+      const retryAfterMs = typeof error.retryAfterMs === "number" && Number.isFinite(error.retryAfterMs) ? error.retryAfterMs : null;
+      return { ok: false, errorClass, message: credentialErrorMessage(errorClass, institutionHost), retryAfterMs };
     },
     /** Revokes the provider authorization server-side and reports what Canvas confirmed. NORTHSTAR-owned data is untouched. */
     async disconnect(): Promise<DisconnectResult> {

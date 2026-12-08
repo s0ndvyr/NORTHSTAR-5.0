@@ -1,5 +1,5 @@
 import { BFF_BASE_PATH } from "../src/domain/bff-contract";
-import { createCanvasConfigFromEnv, createSimulatedConfig, type BffConfig } from "./bff/config";
+import { createCanvasConfigFromEnv, createSimulatedConfig, parseAuthMode, type BffConfig } from "./bff/config";
 import { createBffHandler, type BffHandler } from "./bff/handler";
 
 /**
@@ -54,10 +54,10 @@ export function northstarBffPlugin(env: Record<string, string | undefined>) {
     if (mode !== "simulated" && mode !== "canvas") return;
     const origin = env.NORTHSTAR_PUBLIC_ORIGIN?.replace(/\/+$/, "") || "http://127.0.0.1:" + port;
     handler ??= (mode === "simulated"
-      ? createSimulatedConfig({ publicOrigin: origin, log: event => console.info("[northstar-bff]", JSON.stringify(event)) })
+      ? createSimulatedConfig({ publicOrigin: origin, authMode: parseAuthMode(env.NORTHSTAR_CANVAS_AUTH), log: event => console.info("[northstar-bff]", JSON.stringify(event)) })
       : createCanvasConfigFromEnv({ ...env, NORTHSTAR_PUBLIC_ORIGIN: origin }, event => console.info("[northstar-bff]", JSON.stringify(event)))
     ).then((config: BffConfig) => {
-      console.info("[northstar-bff] " + (config.mode === "simulated" ? "SIMULATED provider (not Canvas)" : "Canvas mode, tenant " + config.tenantOrigin + ", gate " + (config.authorizationRecord ? "open" : "closed (NSX-027)")) + " at " + origin + BFF_BASE_PATH);
+      console.info("[northstar-bff] " + (config.mode === "simulated" ? "SIMULATED provider (not Canvas)" : "Canvas mode, tenant " + config.tenantOrigin + ", gate " + (config.authorizationRecord ? "open" : "closed (NSX-027)")) + ", " + config.authMode + " authentication at " + origin + BFF_BASE_PATH);
       return createBffHandler(config);
     });
     server.middlewares.use((request, response, next) => {

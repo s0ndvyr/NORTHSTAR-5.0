@@ -578,3 +578,4 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-blue-75
 @media(max-width:740px){.assignment-summary-wide{grid-template-columns:repeat(3,1fr)}.state-badges{max-width:none;justify-content:flex-start}.storage-warning.qualification-banner,.storage-warning.upgrade-notice{margin:10px 12px 0;flex-wrap:wrap}}
 .course-assignment-link{display:inline-flex;align-items:center;min-height:24px;color:inherit}
 .work-destination{display:grid;gap:8px;margin:12px 0}.work-destination>.data-upgrade-actions{align-items:center}
+.token-form{display:grid;gap:9px;margin:12px 0;max-width:560px}.token-form .filter-control{height:auto;min-height:44px}.token-form .filter-control input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:16px 'DM Sans',sans-serif}.token-help{margin-top:12px}.token-help summary{cursor:pointer;font-size:11px;min-height:44px;display:flex;align-items:center}.token-help ul{padding-left:18px;display:grid;gap:5px}

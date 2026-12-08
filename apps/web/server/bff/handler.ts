@@ -207,7 +207,8 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
   /** The account's personal token, opened server-side for one read. The token never leaves this function's caller. */
   function tokenAuth(accountId: string): ReadAuth {
     return {
-      binding: ("acct-" + accountId).slice(0, 16),
+      // The whole account id (never truncated): a cursor signed for one account must not verify for another.
+      binding: "acct:" + accountId,
       async credential() {
         const record = await credentials.get(accountId);
         if (!record || record.state !== "active" || !record.envelope) return { ok: false, response: errorResponse("unauthorized", 401, "Connect Canvas with a personal access token first") };

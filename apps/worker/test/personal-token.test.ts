@@ -148,3 +148,18 @@ describe("personal-token mode fails closed without its encryption key", () => {
     } finally { await worker.server.close(); }
   });
 });
+
+describe("the AI path cannot reach the Canvas credential ($0 AI policy, 5.0.5.4)", () => {
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  it("the AI modules import nothing that holds, opens or stores the token or its key", () => {
+    for (const path of ["../src/ai.ts", "../src/ai-routes.ts"]) {
+      const text = source(path);
+      for (const forbidden of ["credential-store", "d1-credential-store", "canvas_credentials", "NORTHSTAR_CREDENTIAL_KEY", "openCredential", "sealCredential", "./bff", "bff/handler"])
+        expect(text, path + " must not reference " + forbidden).not.toContain(forbidden);
+    }
+  });
+  it("only the BFF wiring reads the credential keys and the credential table", () => {
+    const files = ["../src/index.ts", "../src/audit.ts", "../src/http.ts", "../src/rate-limit.ts", "../src/owner-auth.ts", "../src/d1-session-store.ts", "../src/model-qualification.ts"];
+    for (const path of files) expect(source(path), path).not.toMatch(/NORTHSTAR_CREDENTIAL_KEY_G|canvas_credentials|openCredential/);
+  });
+});

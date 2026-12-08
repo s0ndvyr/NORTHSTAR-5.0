@@ -85,5 +85,7 @@ export default defineConfig({
   preview: { allowedHosts: [".app.github.dev"] },
   // Per-chunk warning aligned with the project JavaScript budget (scripts/bundle-budget.mjs): Vite warns only when one
   // chunk alone would exceed the whole approved budget; the qualification step checks the totals.
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: VITE_CHUNK_WARNING_KB },
+  // 5.0.5.4: terser (Vite's supported alternative minifier) instead of the esbuild default: about 13 KiB smaller output
+  // for the same code, which keeps the owner-approved bundle budget (scripts/bundle-budget.mjs) without raising it.
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: VITE_CHUNK_WARNING_KB, minify: "terser", terserOptions: { compress: { passes: 2 } } },
 });
