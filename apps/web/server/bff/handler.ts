@@ -20,6 +20,7 @@ import { createMemoryCredentialStore, normalizeInstitutionOrigin, plausibleToken
  *   POST /disconnect           revokes the provider token (best effort) and forgets it
  *   GET  /provider/read        one allowlisted read-only Canvas GET, one page at a time
  *   POST /simulated/scenario   simulated mode only: switch the fixture scenario (tests/demos)
+ *   GET  /simulated/requests   simulated mode only: the requests the fixture tenant received (method, path, query)
  *
  * Controls: exact route and method allowlist; custom-header CSRF defence and Origin/Sec-Fetch-Site checks; HttpOnly
  * session cookie; sealed tokens; refresh before expiry and once after a 401; one upstream request per session at a
@@ -634,6 +635,12 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       if (!FIXTURE_SCENARIOS.includes(scenario as FixtureScenario)) return errorResponse("invalid-request", 400, "Unknown scenario");
       config.fixture.setScenario(scenario as FixtureScenario);
       return jsonResponse({ scenario });
+    }
+
+    // Simulated mode only (local qualification): what the simulated tenant received, as method + path + query. It never
+    // holds headers or tokens. A deployed Worker never runs simulated mode (refused unless the origin is local).
+    if (route === "/simulated/requests" && method === "GET" && config.mode === "simulated" && config.fixture) {
+      return jsonResponse({ requests: [...config.fixture.log] });
     }
 
     return errorResponse("invalid-request", route === "/connection" || route === "/disconnect" || route === "/provider/read" ? 405 : 404, "Not found");

@@ -25,7 +25,10 @@ export interface ProviderController {
   /** Owner sign-in on the NORTHSTAR server; null where the host has none (development and preview). */
   serverOwner: ServerOwner | null;
   ownerLogin(passphrase: string): Promise<{ ok: boolean; message: string }>;
-  ownerLogout(): Promise<void>;
+  /** Signs the owner out; a reason (for example an expired sign-in for a sensitive action) is shown at the next sign-in. */
+  ownerLogout(reason?: string): Promise<void>;
+  /** Why the owner was signed out, until the next successful sign-in (5.0.5.4 Stage D). */
+  signInNotice: string | null;
   online: boolean;
   syncing: SyncRun | null;
   storageMessage: string;
@@ -103,6 +106,7 @@ export function useProviderStore(): ProviderController {
   const [ready, setReady] = useState(false);
   const [bridge, setBridge] = useState<BridgeProbe | null>(null);
   const [serverOwner, setServerOwner] = useState<ServerOwner | null>(null);
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   const [syncing, setSyncing] = useState<SyncRun | null>(null);
   const [storageMessage, setStorageMessage] = useState("");
@@ -327,12 +331,14 @@ export function useProviderStore(): ProviderController {
 
   const ownerLogin = useCallback(async (passphrase: string) => {
     const result = await client.ownerLogin(passphrase);
+    if (result.ok) setSignInNotice(null);
     await probe();
     return result;
   }, [client, probe]);
 
-  const ownerLogout = useCallback(async () => {
+  const ownerLogout = useCallback(async (reason?: string) => {
     await client.ownerLogout();
+    setSignInNotice(reason ?? null);
     await probe();
   }, [client, probe]);
 
@@ -374,7 +380,7 @@ export function useProviderStore(): ProviderController {
   }, [update, announce]);
 
   return {
-    ready, state, bridge, serverOwner, ownerLogin, ownerLogout, online, syncing, storageMessage, durable: persistence.durable, storage, storageProblem,
+    ready, state, bridge, serverOwner, ownerLogin, ownerLogout, signInNotice, online, syncing, storageMessage, durable: persistence.durable, storage, storageProblem,
     removePersonalCanvasData, startNewProviderStore, inspectRaw: inspectRawProviderData,
     exportPersonal: () => JSON.stringify(createProviderPersonalExport(state, new Date().toISOString()), null, 2),
     previewRestore: raw => previewProviderPersonalRestore(state, raw),

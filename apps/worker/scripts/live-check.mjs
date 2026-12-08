@@ -4,7 +4,7 @@
 //
 //   node scripts/live-check.mjs [base URL] [expected version] [--json results.json] [--wait 120]
 //
-// It only reads, except for one POST /owner/login with a deliberately wrong passphrase when sign-in is configured
+// It only reads, except for one signed-out POST /credential with empty values (refused before routing) and one POST /owner/login with a deliberately wrong passphrase when sign-in is configured
 // (it counts once against the sign-in limit of 5 failures per 15 minutes and is recorded in the audit log as a
 // failure). It never sends a real passphrase, never signs in, never calls Canvas or AI, and never writes academic data.
 // Run by the deploy workflow (.github/workflows/northstar-505-deploy.yml) after every deployment, and usable anywhere.
@@ -70,6 +70,9 @@ for (const path of ["/ai/status", "/connection", "/owner/audit", "/provider/read
 }
 const start = await get(API + "/oauth/start");
 check("A-4c", "Canvas authorization start without owner: back to sign-in, never to Canvas", start.status === 302 && (start.headers.get("location") ?? "").startsWith("/integrations/canvas"), start.headers.get("location"));
+// 5.0.5.4: saving a Canvas token signed out is refused before routing (any stage); no token is sent, nothing is stored.
+const save = await get(API + "/credential", { ...app, "content-type": "application/json" }, { method: "POST", body: JSON.stringify({ institution: "", token: "" }) });
+check("A-4g", "Canvas token save signed out: 401 owner-auth-required", save.status === 401 && (await jsonOf(save))?.error?.class === "owner-auth-required", save.status);
 const cross = await get(API + "/owner/session", { "x-northstar-bff": "1", origin: "https://cross-site.invalid", "sec-fetch-site": "cross-site" });
 check("A-4d", "cross-site request refused (403), no CORS", cross.status === 403 && !cross.headers.get("access-control-allow-origin"), cross.status);
 const noHeader = await get(API + "/owner/session", { origin: base, "sec-fetch-site": "same-origin" });

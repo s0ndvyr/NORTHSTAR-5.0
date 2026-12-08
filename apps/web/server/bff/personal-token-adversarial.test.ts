@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createHarness } from "../test-support";
 import { BFF_HEADER } from "../../src/domain/bff-contract";
 import { FIXTURE_PERSONAL_TOKEN } from "../fixtures/fixture-canvas";
-import { FIXTURE_TENANT_ORIGIN, FIXTURE_TENANT_SCOPE } from "../fixtures/canvas-fixture-data";
+import { FIXTURE_TENANT_ORIGIN, FIXTURE_TENANT_SCOPE, IDS } from "../fixtures/canvas-fixture-data";
+import { CANVAS_ENDPOINTS } from "./canvas-allowlist";
+import { PROVIDER_RESOURCES } from "../../src/domain/canvas-resources";
 import { createMemoryCredentialStore } from "./credential-store";
 import { openCredential, redact } from "./crypto";
 
@@ -128,5 +130,64 @@ describe("adversarial: personal-token mode", () => {
     const canvasShaped = "7~" + "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz01";
     const text = redact("request failed: Authorization: Bearer " + canvasShaped + " for " + canvasShaped);
     expect(text).not.toContain(canvasShaped.slice(2));
+  });
+});
+
+// Stage D (5.0.5.4): Canvas is only ever asked for allowlisted GETs, whatever the browser sends. The simulated tenant
+// records every request it receives (method, path and query; never headers), so the test sees exactly what Canvas
+// would have received.
+describe("adversarial: no route, method or parameter can make Canvas perform a write (personal-token mode)", () => {
+  const allowed = Object.values(CANVAS_ENDPOINTS).map(endpoint => new RegExp("^" + endpoint.path.replace(/:[a-z]+/g, "[^/?#]+") + "(\\?|$)"));
+  const isAllowlistedGet = (entry: string) => {
+    const [method, target] = entry.split(" ", 2);
+    return method === "GET" && allowed.some(pattern => pattern.test(target));
+  };
+
+  it("every upstream request is an allowlisted GET after a battery of write-shaped requests", async () => {
+    const { harness, connect } = await setup();
+    expect((await connect()).status).toBe(200);
+    const course = IDS.hist;
+    const scoped: Record<string, string> = { profile: "", courses: "", enrollments: "", "calendar-events": "&contexts=" + IDS.bio + "&startDate=2026-12-01&endDate=2026-12-31", "module-items": "&course=" + IDS.bio + "&module=801", "page-body": "&course=" + IDS.bio + "&page=enzyme-kinetics-overview" };
+    for (const resource of PROVIDER_RESOURCES) {
+      const response = await harness.browserFetch(read(resource, scoped[resource] ?? "&course=" + IDS.bio), { headers: app });
+      expect([resource, response.status]).toEqual([resource, 200]);
+    }
+    const methods = ["POST", "PUT", "PATCH", "DELETE"];
+    const targets = [
+      read("courses"), read("assignments", "&course=" + course), read("submissions", "&course=" + course),
+      "/api/northstar/v1/provider/write", "/api/northstar/v1/provider/proxy?url=https://canvas.simulated.northstar.invalid/api/v1/courses",
+      "/api/northstar/v1/canvas/api/v1/courses/" + course + "/assignments/1/submissions", "/api/northstar/v1/proxy?url=%2Fapi%2Fv1%2Fcourses",
+    ];
+    const outcomes: number[] = [];
+    for (const method of methods) for (const target of targets) {
+      const response = await harness.browserFetch(target, { method, headers: app, body: method === "DELETE" ? undefined : JSON.stringify({ submission: { body: "x" } }) });
+      outcomes.push(response.status);
+    }
+    expect(outcomes.every(status => status === 404 || status === 405 || status === 400 || status === 403)).toBe(true);
+    // Method-override headers and parameters are not honoured.
+    for (const override of ["POST", "PUT", "DELETE"]) {
+      const response = await harness.browserFetch(read("assignments", "&course=" + course), { headers: { ...app, "x-http-method-override": override, "x-method-override": override } });
+      expect(response.status).toBe(200);
+      expect((await harness.browserFetch(read("courses", "&_method=" + override), { headers: app })).status).toBe(400);
+      expect((await harness.browserFetch(read("courses", "&method=" + override), { headers: app })).status).toBe(400);
+    }
+    // Path and parameter injection cannot reach another Canvas path.
+    for (const injected of ["1/submissions", "1%2Fsubmissions", "1/../../users/self", "1?x=1", "../accounts/1"]) {
+      expect((await harness.browserFetch(read("assignments", "&course=" + encodeURIComponent(injected)), { headers: app })).status).toBe(400);
+    }
+    expect((await harness.browserFetch("/api/northstar/v1/disconnect", { method: "POST", headers: app })).status).toBe(200);
+    const log = harness.config.fixture!.log;
+    expect(log.length).toBeGreaterThan(PROVIDER_RESOURCES.length);
+    expect(log.filter(entry => !isAllowlistedGet(entry))).toEqual([]);
+  });
+
+  it("the read route answers only GET; every other method is refused before Canvas is contacted", async () => {
+    const { harness, connect, upstream } = await setup();
+    await connect();
+    const before = upstream.length;
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      expect((await harness.browserFetch(read("courses"), { method, headers: app, body: method === "DELETE" ? undefined : "{}" })).status).toBe(405);
+    }
+    expect(upstream.length).toBe(before);
   });
 });

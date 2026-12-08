@@ -14,7 +14,8 @@ QUALIFY_GENERATED_OUTPUTS=(
   "apps/web/qualification-0000000.log"     # this script's own log
   "apps/web/node_modules/.package-lock.json"
   "apps/worker/node_modules/.package-lock.json"
-  "apps/worker/.wrangler/local-qualification.env" # Worker local qualification (test-only secrets)
+  "apps/worker/.wrangler/local-qualification-8788.env" # Worker local qualification (test-only secrets), OAuth mode
+  "apps/worker/.wrangler/local-qualification-8789.env" # the same, personal-token mode (5.0.5.4)
   "apps/worker/src/worker-configuration.d.ts"     # wrangler types
 )
 

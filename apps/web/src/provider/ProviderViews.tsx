@@ -290,7 +290,7 @@ function ServerSignIn({ configured }: { configured: boolean }) {
       <label className="filter-control">Owner passphrase<input type="password" autoComplete="current-password" value={passphrase} maxLength={512} onChange={event => setPassphrase(event.target.value)}/></label>
       <button className="primary-action" type="submit" disabled={busy || !passphrase}>{busy ? "Signing in…" : "Sign in"}</button>
     </form> : <p className="editor-hint">Owner sign-in is not configured on this server, so its Canvas and AI features stay closed.</p>}
-    {message && <p className="form-error" role="alert">{message}</p>}
+    {message ? <p className="form-error" role="alert">{message}</p> : provider.signInNotice && <p className="form-error" role="alert" data-testid="sign-in-notice">{provider.signInNotice}</p>}
     <p className="editor-hint">Your passphrase is sent only to this NORTHSTAR server and is never stored in the browser. Everything kept on this device works without signing in.</p>
   </section>;
 }
@@ -300,8 +300,8 @@ const TOKEN_STATE = { active: "Encrypted on the server; accepted at last use", i
 /**
  * 5.0.5.4 connection center for personal-token mode (owner decision D-5054-01). The token is in this component's state
  * only while typed: on submit it is copied for the single request and the field is cleared at once. It is never written
- * to storage, the URL or logs, and the server never returns it. A save that needs a fresh sign-in signs the owner out,
- * so the existing sign-in panel asks for the passphrase again.
+ * to storage, the URL or logs, and the server never returns it. A save that needs a fresh sign-in signs the owner out
+ * with the reason, which the sign-in panel shows while it asks for the passphrase again (Stage D, J118).
  */
 function PersonalTokenPanel({ status, name, simulated }: { status: BffConnectionStatus; name: string; simulated: boolean }) {
   const provider = useProvider();
@@ -322,8 +322,9 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
     const result = await provider.connectToken(institution, value);
     setBusy(false);
     if (result.ok) setReplacing(false);
-    else if (result.errorClass === "reauthentication-required") await provider.ownerLogout();
-    setMessage(result.ok ? [true, "Checked with " + name + " and saved encrypted on this server. Synchronizing."] : [false, result.message + (result.errorClass === "reauthentication-required" ? " Then paste the token again; it was not kept." : "")]);
+    // A save needs a recent sign-in: sign out with the reason, which the sign-in panel shows (this panel is hidden then).
+    if (!result.ok && result.errorClass === "reauthentication-required") return provider.ownerLogout(result.message + " Then paste the token again; it was not kept.");
+    setMessage(result.ok ? [true, "Checked with " + name + " and saved encrypted on this server. Synchronizing."] : [false, result.message]);
   };
   const field = (label: string, input: ReactNode) => <label className="filter-control">{label}{input}</label>;
   const plain = { autoComplete: "off", autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const;

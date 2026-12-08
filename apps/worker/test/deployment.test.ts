@@ -188,6 +188,10 @@ describe("live checks (scripts/live-check.mjs)", () => {
     expect(passphrases).toEqual(['passphrase: "deliberately wrong live-check value" ']);
     expect(text).not.toMatch(/process\.env/);
   });
+  it("its only Canvas token request is a signed-out save with empty values (5.0.5.4)", () => {
+    expect(text.match(/token: [^}]+/g) ?? []).toEqual(['token: "" ']);
+    expect(text).not.toMatch(/~[A-Za-z0-9]{8,}/);
+  });
 });
 
 describe("5.0.5.4 Stage D with the personal token (deploy guard)", () => {
