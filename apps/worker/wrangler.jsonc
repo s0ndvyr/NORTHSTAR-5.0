@@ -1,0 +1,68 @@
+{
+  // NORTHSTAR Worker `northstar-505` (application 5.0.5.1). A separate Worker with its own configuration (Addendum §4).
+  // It is NOT the frozen 4.4 `northstar-bridge` Worker (repository root wrangler.jsonc), and shares no configuration,
+  // credential or route with it.
+  //
+  // STAGE A ONLY (owner authorization of 2026-12-07, docs/5.0.5/OWNER-DECISION-REGISTER-5.0.5.md): this file is what
+  // `wrangler deploy` uploads. Canvas stays off and there is no AI binding; a test (apps/worker/test/worker.test.ts)
+  // fails if a later-stage switch is committed. Stages B-D need their own authorizations
+  // (docs/5.0.5/LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md). Local runs (tests, `wrangler dev --local`) override
+  // NORTHSTAR_PUBLIC_ORIGIN with their own local address.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "northstar-505",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": false,
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Every request passes through the Worker so security headers apply to the app's files too.
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "northstar-505",
+      // Created by `wrangler d1 create northstar-505` on 2026-12-07 (Stage A). An identifier, not a secret.
+      "database_id": "3bf7063f-3945-45c9-a9c9-d1e6c8c78968",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // "off" (default): Canvas routes answer unavailable. "simulated": the fixture provider, accepted only on a
+    // 127.0.0.1/localhost origin. "canvas": the real tenant; the NSX-027 gate stays closed without the record below.
+    // Stage D (5.0.5.4), authorized by the owner on 2026-12-08: the read-only Canvas connection with the owner's personal
+    // token at the school's Canvas host. NSX-027 evidence: a written letter from the school office dated 2026-12-08, held
+    // by the owner (docs/5.0.5.4/STAGE-D-5.0.5.4.md). Resources empty = all 12 read-only resources, as the owner chose.
+    "NORTHSTAR_BFF_MODE": "canvas",
+    "NORTHSTAR_PUBLIC_ORIGIN": "https://northstar-505.s0ndvyr.workers.dev",
+    "NORTHSTAR_CANVAS_ORIGIN": "https://nnps.instructure.com",
+    "NORTHSTAR_CANVAS_CLIENT_ID": "",
+    "NORTHSTAR_CANVAS_RESOURCES": "",
+    // NSX-027 / NS-CAN-011 written authorization reference. Empty = gate closed (binding, Addendum §2).
+    "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD": "NSX-027 owner attestation 2026-12-08 school office permission",
+    // 5.0.5.4: how NORTHSTAR authenticates to Canvas. Empty or "oauth" = the institution's developer key;
+    // "personal-token" = the owner's personal access token, stored encrypted (owner decision D-5054-01). Stage D only.
+    "NORTHSTAR_CANVAS_AUTH": "personal-token",
+    // Personal-token encryption key generation n (secret NORTHSTAR_CREDENTIAL_KEY_G<n>). Empty = 1. Raised by 1 to rotate.
+    "NORTHSTAR_CREDENTIAL_KEY_GENERATION": "",
+    // Owner-recorded strict-$0 account verification (Addendum §8). Empty = live inference disabled.
+    "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION": "",
+    // The one QUALIFIED text model to use (apps/web/src/domain/ai-models.ts). Empty, unknown, candidate-only or
+    // paid-billing-required = AI unavailable. There is never a fallback model.
+    "NORTHSTAR_AI_MODEL": "",
+    // Optional lower daily Neuron cap. Never above 9,000 (Addendum §8); a higher or invalid value is clamped to 9,000.
+    "NORTHSTAR_AI_DAILY_NEURON_CAP": "",
+    // Owner's separate authorization reference for live model-qualification tests (Addendum §8). Empty = refused.
+    "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION": ""
+  }
+  // Secrets (never in this file; `.dev.vars` locally, `wrangler secret put` at an authorized deployment):
+  //   NORTHSTAR_OWNER_PASSPHRASE_HASH  output of `npm run owner:hash` (PBKDF2-SHA-256)
+  //   NORTHSTAR_BFF_SECRET             32+ random bytes, base64url (seals tokens, signs cursors, keys audit HMACs)
+  //   NORTHSTAR_CANVAS_CLIENT_SECRET   the school-issued developer key secret (only after NSX-027)
+  //   NORTHSTAR_CREDENTIAL_KEY_G<n>    personal-token encryption key, 32 random bytes base64url (Stage D personal-token;
+  //                                    created by the deploy workflow if missing; never in D1, never displayed)
+}

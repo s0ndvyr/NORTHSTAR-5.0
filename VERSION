@@ -1,0 +1,17 @@
+NORTHSTAR 5.0.0
+Release channel: development (not a release)
+Phase 0: Setup & Repository Readiness — closed, user-approved (sign-off recorded 2026-11-25; see docs/5.0.0/DECISIONS-AND-RETIREMENT-REGISTER.md)
+Application: apps/web React/TypeScript/Vite implementation in progress on northstar-5.0.0-development; see docs/5.0.0/IMPLEMENTATION-STATUS.md
+Source baseline: northstar-4.4.8.3.1-stabilization
+Source commit: df0427304e0f03aa822a1c8fe99547355e9c0bfc
+Created: 2026-11-25
+Updated: 2026-11-26 (record reconciliation; earlier text preserved below)
+
+This marker identifies the NORTHSTAR 5.0.0 project baseline. It does not assert that
+the React/TypeScript application is complete, deployed, or released. Release readiness
+is governed by docs/5.0.0/EXECUTION-PLAN-AND-EVIDENCE-REGISTER.md.
+
+Superseded original markers (commit ff2f6f6, 2026-11-25):
+  Release channel: setup-baseline
+  Phase: 0 — Setup & Repository Readiness
+  Status: Prepared for user sign-off; not an application release

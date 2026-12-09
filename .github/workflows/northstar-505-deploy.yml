@@ -1,0 +1,299 @@
+name: NORTHSTAR 505 — Qualify and deploy
+
+# Workflow B: controlled deployment of the NORTHSTAR app and server to the ONE approved target, the Cloudflare Worker
+# northstar-505 (https://northstar-505.s0ndvyr.workers.dev) with its D1 database northstar-505. Nothing else.
+#
+#   1. Qualification: the full qualification workflow (Workflow A) on exactly this commit. If any step fails, nothing
+#      below runs.
+#   2. Deploy: waits for the owner's approval in the GitHub environment "northstar-505" (Required reviewers), then
+#      checks the configuration (Stage A, or Stage D after NSX-027), checks the deployed database read-only, deploys with wrangler, makes sure the
+#      server secret exists, applies the owner passphrase if the owner provided one, runs the live checks and confirms
+#      that no other Worker changed. The run page shows an owner-readable report.
+#      Database (5.0.5.4): a pending migration still stops the deployment, unless the owner has approved exactly the
+#      pending migrations (environment variable NORTHSTAR_D1_MIGRATION_APPROVAL) AND each is additive (new tables or
+#      indexes only; scripts/d1-migration-plan.mjs). Only then are they applied, inside this approved deploy job.
+#
+# Starts on a push to the 5.0.5 deployment branch (app, server or workflow changes) or manually (Actions > this
+# workflow > Run workflow, once this file is on the default branch). The deploy job always waits for approval.
+# Credentials come only from the environment's secrets (CLOUDFLARE_API_TOKEN, optional CLOUDFLARE_ACCOUNT_ID,
+# NORTHSTAR_OWNER_PASSPHRASE and, at Stage D with the developer key only, NORTHSTAR_CANVAS_CLIENT_SECRET). None is printed.
+# At Stage D with the personal token (D-5054-01) the token's encryption key is generated on the runner and stored only as
+# a Worker secret; the token itself is never in GitHub: the owner enters it in NORTHSTAR's Canvas page. Owner set-up: docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md.
+
+on:
+  push:
+    branches:
+      - claude/northstar-5-0-1-impl-re525z
+    paths:
+      - "apps/web/**"
+      - "apps/worker/**"
+      - ".github/workflows/northstar-505-deploy.yml"
+      - ".github/workflows/northstar-web-qualification.yml"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deployment target (the only approved one)"
+        type: choice
+        options:
+          - northstar-505
+        default: northstar-505
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  qualification:
+    name: Qualification
+    uses: ./.github/workflows/northstar-web-qualification.yml
+
+  approval-gate:
+    name: Check that deployments need the owner's approval
+    needs: qualification
+    if: github.ref == 'refs/heads/claude/northstar-5-0-1-impl-re525z' && (github.event_name == 'push' || inputs.target == 'northstar-505')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      # Fails closed: without an environment "northstar-505" that has Required reviewers, a push could deploy unseen,
+      # so nothing is deployed until the owner has set that rule (docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md, Part A).
+      - name: Read the protection rules of the GitHub environment northstar-505
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code="$(curl -sS -o "$RUNNER_TEMP/environment.json" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/environments/northstar-505")"
+          node - "$code" "$RUNNER_TEMP/environment.json" <<'NODE'
+          const [code, file] = process.argv.slice(2);
+          let body = null; try { body = JSON.parse(require("node:fs").readFileSync(file, "utf8")); } catch {}
+          const rules = Array.isArray(body?.protection_rules) ? body.protection_rules : [];
+          const reviewers = rules.find(rule => rule.type === "required_reviewers" && Array.isArray(rule.reviewers) && rule.reviewers.length > 0);
+          const lines = [];
+          let ok = false;
+          if (code === "404") lines.push("The GitHub environment **northstar-505** does not exist yet.");
+          else if (code !== "200") lines.push("The environment's rules could not be read (HTTP " + code + ").");
+          else if (!reviewers) lines.push("The GitHub environment **northstar-505** exists but has no **Required reviewers** rule.");
+          else { ok = true; lines.push("Environment northstar-505 requires approval by: " + reviewers.reviewers.map(r => r.reviewer?.login ?? r.reviewer?.name ?? r.type).join(", ") + "."); }
+          const summary = ok ? "### ✅ Deployment approval rule in place\n\n" + lines.join("\n") + " The deploy job waits for that approval."
+            : "### ⏸️ OWNER ACTION REQUIRED: deployment approval rule\n\n" + lines.join("\n") + "\n\nNothing was deployed. In GitHub: Settings → Environments → northstar-505 → tick **Required reviewers**, add yourself, Save protection rules. Then re-run this workflow. (docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md, Part A)";
+          require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+          if (!ok) { console.log("::error title=Owner action required::" + lines.join(" ") + " Add Required reviewers to the environment northstar-505, then re-run."); process.exitCode = 1; }
+          else console.log(lines.join(" "));
+          NODE
+
+  deploy:
+    name: Deploy to northstar-505
+    needs: [qualification, approval-gate]
+    # Only the approved branch and target; never a pull request or another branch.
+    if: github.ref == 'refs/heads/claude/northstar-5-0-1-impl-re525z' && (github.event_name == 'push' || inputs.target == 'northstar-505')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: northstar-505
+      url: https://northstar-505.s0ndvyr.workers.dev
+    # One deployment at a time; a deployment in progress is never cancelled by a newer one.
+    concurrency:
+      group: northstar-505-deployment
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      NORTHSTAR_URL: https://northstar-505.s0ndvyr.workers.dev
+      WRANGLER_SEND_METRICS: "false"
+      CI: "1"
+    steps:
+      - name: Check out exactly the qualified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build identity (the checked-out commit is the qualified commit)
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "qualified and deploying: $GITHUB_SHA; checked out: $actual"
+          [ "$actual" = "$GITHUB_SHA" ] || { echo "::error title=Build identity mismatch::Checked out $actual, but this run qualified $GITHUB_SHA. Nothing was deployed."; exit 1; }
+      - name: Check that the deployment credentials are configured (values are never shown)
+        id: credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error title=Owner action required::The GitHub environment northstar-505 has no CLOUDFLARE_API_TOKEN secret. Add it (docs/5.0.5/IPAD-FIRST-WORKFLOW-5.0.5.md, Part A), then re-run this workflow."
+            exit 1
+          fi
+          echo "CLOUDFLARE_API_TOKEN is configured."
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare
+        run: |
+          npm install --global npm@11.6.2
+          echo "REPORT=$RUNNER_TEMP/northstar-deploy" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/northstar-deploy"
+          echo "APP_VERSION=$(node -p "require('./apps/web/package.json').version")" >> "$GITHUB_ENV"
+      - name: Build the app (production build, as qualified)
+        id: build
+        working-directory: apps/web
+        env:
+          NORTHSTAR_EXPECT_COMMIT: ${{ github.sha }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run check:bundle
+      - name: Install the Worker's dependencies
+        working-directory: apps/worker
+        run: npm ci --no-audit --no-fund
+      - name: Confirm the deployment target and the approved stage (A Canvas off, or D Canvas read-only with NSX-027)
+        id: guard
+        working-directory: apps/worker
+        run: node scripts/deploy-guard.mjs
+      - name: Record the account's Workers before deploying (names and times only)
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/cf-workers-snapshot.mjs "$REPORT/workers-before.json"
+      - name: Check the deployed database (read-only; a pending migration stops the deployment unless the owner approved it)
+        id: d1
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NORTHSTAR_D1_MIGRATION_APPROVAL: ${{ vars.NORTHSTAR_D1_MIGRATION_APPROVAL }}
+        run: |
+          npx wrangler d1 migrations list DB --remote 2>&1 | tee "$REPORT/d1.log"
+          node scripts/d1-migration-plan.mjs "$REPORT/d1.log"
+      # 5.0.5.4: only migrations the owner named in NORTHSTAR_D1_MIGRATION_APPROVAL, only additive ones (checked above),
+      # only in this approved job, and before the new code is deployed. Afterwards nothing may remain pending.
+      - name: Apply the owner-approved additive database migrations
+        id: d1-apply
+        if: steps.d1.outputs.apply == 'yes'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PENDING: ${{ steps.d1.outputs.pending }}
+        run: |
+          npx wrangler d1 migrations apply DB --remote 2>&1 | tee "$REPORT/d1-apply.log"
+          npx wrangler d1 migrations list DB --remote 2>&1 | tee -a "$REPORT/d1-apply.log"
+          grep -q "No migrations to apply" "$REPORT/d1-apply.log" || { echo "::error title=Database migration incomplete::Migrations remain unapplied after the approved apply. Nothing was deployed."; exit 1; }
+          [[ "$PENDING" =~ ^[0-9A-Za-z_,-]*$ ]] && echo "D1_MIGRATIONS_APPLIED=$PENDING" >> "$GITHUB_ENV"
+      # Stage D only (5.0.5.3): the school-issued developer key's secret, from the GitHub environment secret, through
+      # standard input. Before the deployment, so the Canvas-mode code never runs without it. Stage A never touches it.
+      - name: Canvas developer key secret (Stage D only; from the environment secret; never displayed)
+        id: canvas-secret
+        if: steps.guard.outputs.stage == 'D' && steps.guard.outputs.canvas_auth == 'oauth'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANVAS_KEY_SECRET: ${{ secrets.NORTHSTAR_CANVAS_CLIENT_SECRET }}
+        run: |
+          if [ -n "$CANVAS_KEY_SECRET" ]; then
+            printf '%s' "$CANVAS_KEY_SECRET" | npx wrangler secret put NORTHSTAR_CANVAS_CLIENT_SECRET
+            echo "NORTHSTAR_CANVAS_CLIENT_SECRET set from the environment secret (not displayed)."
+          else
+            names="$(npx wrangler secret list --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))')"
+            if [[ " $names " != *" NORTHSTAR_CANVAS_CLIENT_SECRET "* ]]; then
+              echo "::error title=Owner action required::Stage D needs the Canvas developer key's secret. Add it as the secret NORTHSTAR_CANVAS_CLIENT_SECRET of the GitHub environment northstar-505 (docs/5.0.5/CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.md), then re-run. Nothing was deployed."
+              exit 1
+            fi
+            echo "NORTHSTAR_CANVAS_CLIENT_SECRET is already set on the Worker; kept."
+          fi
+      # Stage D with the personal token only (5.0.5.4, D-5054-01): the token's AES-256-GCM key. Generated here once, sent
+      # to the Worker through standard input, never displayed, never stored in GitHub or D1. An existing key is kept (a
+      # new key would make the stored token unreadable). Rotation = raise NORTHSTAR_CREDENTIAL_KEY_GENERATION.
+      - name: Canvas token encryption key (Stage D personal-token only; created once if missing; never displayed)
+        id: credential-key
+        if: steps.guard.outputs.stage == 'D' && steps.guard.outputs.canvas_auth == 'personal-token'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KEY_NAME: ${{ steps.guard.outputs.credential_key }}
+        run: |
+          [[ "$KEY_NAME" =~ ^NORTHSTAR_CREDENTIAL_KEY_G[1-9][0-9]?$ ]] || { echo "::error title=Deployment refused::Unexpected credential key name."; exit 1; }
+          names="$(npx wrangler secret list --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))')"
+          if [[ " $names " == *" $KEY_NAME "* ]]; then
+            echo "$KEY_NAME is already set; kept."
+            echo "CREDENTIAL_KEY_ACTION=kept" >> "$GITHUB_ENV"
+          else
+            key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+            echo "::add-mask::$key"
+            printf '%s' "$key" | npx wrangler secret put "$KEY_NAME"
+            unset key
+            echo "$KEY_NAME created (random, not displayed)."
+            echo "CREDENTIAL_KEY_ACTION=created" >> "$GITHUB_ENV"
+          fi
+      - name: Deploy the Worker and the app to northstar-505
+        id: deploy
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --message "NORTHSTAR ${APP_VERSION} from ${GITHUB_SHA::12} (GitHub Actions run ${GITHUB_RUN_ID})"
+      - name: Server secret NORTHSTAR_BFF_SECRET (created once if missing; never displayed)
+        id: bff-secret
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          names="$(npx wrangler secret list --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))')"
+          if [[ " $names " == *" NORTHSTAR_BFF_SECRET "* ]]; then
+            echo "NORTHSTAR_BFF_SECRET is already set; kept."
+            echo "BFF_SECRET_ACTION=kept" >> "$GITHUB_ENV"
+          else
+            secret="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+            echo "::add-mask::$secret"
+            printf '%s' "$secret" | npx wrangler secret put NORTHSTAR_BFF_SECRET
+            unset secret
+            echo "NORTHSTAR_BFF_SECRET created (random, not displayed)."
+            echo "BFF_SECRET_ACTION=created" >> "$GITHUB_ENV"
+          fi
+      - name: Owner sign-in (only when the environment secret NORTHSTAR_OWNER_PASSPHRASE is present)
+        id: owner-secret
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NORTHSTAR_OWNER_PASSPHRASE: ${{ secrets.NORTHSTAR_OWNER_PASSPHRASE }}
+        run: |
+          if [ -z "${NORTHSTAR_OWNER_PASSPHRASE:-}" ]; then
+            echo "No NORTHSTAR_OWNER_PASSPHRASE secret in this environment: the Worker's current owner sign-in setting is kept."
+            echo "OWNER_SECRET_ACTION=kept" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # The existing hashing (scripts/hash-passphrase.mjs, PBKDF2-SHA-256, 100,000 iterations, random salt) reads the
+          # passphrase from standard input; only the hash goes to Cloudflare. Nothing is printed.
+          hash="$(printf '%s' "$NORTHSTAR_OWNER_PASSPHRASE" | node scripts/hash-passphrase.mjs)"
+          echo "::add-mask::$hash"
+          [[ "$hash" == pbkdf2-sha256\$* ]] || { echo "::error title=Owner passphrase not set::The passphrase could not be hashed."; exit 1; }
+          printf '%s' "$hash" | npx wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH
+          unset hash
+          echo "NORTHSTAR_OWNER_PASSPHRASE_HASH set from the environment secret (hash only)."
+          echo "OWNER_SECRET_ACTION=set" >> "$GITHUB_ENV"
+      - name: Live checks of the deployed app and server
+        id: live
+        working-directory: apps/worker
+        run: node scripts/live-check.mjs "$NORTHSTAR_URL" "$APP_VERSION" --json "$REPORT/live.json" --wait 180
+      - name: Confirm that no other Worker changed
+        id: workers
+        if: always() && steps.deploy.outcome != 'skipped'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/cf-workers-snapshot.mjs "$REPORT/workers-after.json"
+          node scripts/cf-workers-snapshot.mjs --compare "$REPORT/workers-before.json" "$REPORT/workers-after.json" | tee "$REPORT/workers-compare.txt"
+      - name: Owner acceptance report
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          QUALIFICATION_RESULT: ${{ needs.qualification.result }}
+        run: |
+          LIVE_JSON="${REPORT:-/nonexistent}/live.json" WORKERS_COMPARE="${REPORT:-/nonexistent}/workers-compare.txt" \
+            node apps/worker/scripts/deploy-summary.mjs

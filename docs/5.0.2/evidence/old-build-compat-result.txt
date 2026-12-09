@@ -1,0 +1,12 @@
+PASS 5.0.1 seeds a schema-1 workspace
+5.0.2 gate mode: owner-authorized
+PASS 5.0.2 (authorized) opening the v1 workspace writes nothing
+PASS 5.0.2 wrote schema v2 after the first change
+PASS 5.0.2 kept the exact original (byte for byte) as a pre-upgrade copy before writing v2
+PASS 5.0.1 shows the recovery banner for v2 data (does not load it as its own)
+PASS 5.0.1 never overwrites the v2 text while browsing
+PASS 5.0.1 leaves the pre-upgrade copies untouched
+PASS 5.0.1 imports the older-version backup (stored text is v1 again)
+PASS 5.0.1 kept the replaced v2 text in its recovery store before the import
+PASS the completed item reads In progress in 5.0.1 (the stated loss)
+RESULT: ALL OLD-BUILD CHECKS PASSED

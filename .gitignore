@@ -1,1 +1,8 @@
 node_modules/
+test-results/
+apps/web/e2e/offline-qualification/dist/
+apps/web/qualification-*.log
+apps/web/dist/
+apps/web/audit-report.json
+apps/web/playwright-report/
+apps/web/*.tsbuildinfo

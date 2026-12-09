@@ -1,0 +1,206 @@
+name: NORTHSTAR Web Qualification
+
+# Workflow A: the full NORTHSTAR 5.0.x qualification (the same steps, in the same order, as apps/web/scripts/qualify.sh).
+# It uses the project's own scripts and tests only; the Canvas provider in these tests is the SIMULATED one (test data),
+# and the Worker runs in the LOCAL Cloudflare runtime. No Cloudflare account, secret or deployment is used here.
+#
+# Runs on:
+#   - pull requests (opened or updated) into the development lines and main;
+#   - pushes to the 5.0.x development branches, except the 5.0.5 deployment branch, whose pushes run this workflow
+#     as the first job of .github/workflows/northstar-505-deploy.yml (so a push is qualified once, and a deployment can
+#     only follow a qualification that passed);
+#   - manually (Actions > NORTHSTAR Web Qualification > Run workflow), and as a reusable workflow (workflow_call).
+# Like qualify.sh, every step runs even if an earlier one failed (a step is skipped only when its own prerequisite, for
+# example the install or the build it tests, did not succeed), so one failure never hides the result of another check;
+# the job still fails if any step failed.
+# The run page shows an owner-readable summary (scripts/ci-summary.mjs) with each step's result and what a failure means.
+
+on:
+  push:
+    branches:
+      - northstar-5.0.0-development
+      - northstar-5.0.1-*
+    paths:
+      - "apps/web/**"
+      - "apps/worker/**"
+      - ".github/workflows/northstar-web-qualification.yml"
+  pull_request:
+    branches:
+      - main
+      - northstar-5.0.0-development
+      - northstar-5.0.1-*
+      - claude/northstar-5-0-1-impl-re525z
+    paths:
+      - "apps/web/**"
+      - "apps/worker/**"
+      - ".github/workflows/northstar-web-qualification.yml"
+      - ".github/workflows/northstar-505-deploy.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: northstar-web-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck-and-build:
+    name: Typecheck and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/web
+        # bash -eo pipefail: a step whose output is copied to a log with `tee` still fails when its command fails.
+        shell: bash
+    env:
+      # The preview-identity journey checks that the build names exactly the checked-out commit (as qualify.sh does).
+      NORTHSTAR_EXPECT_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      # Wrangler is used only locally (tests, dry run); its anonymous usage telemetry stays off (as qualify.sh sets it).
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      # Exactly the commit under qualification, never a branch name. A branch name resolves to the branch's CURRENT head,
+      # which on a re-run (or a run that starts late) can be a newer commit than github.sha: the build would then be
+      # stamped with, and test, different code from the commit this run reports and the deploy job deploys.
+      - name: Check out exactly the commit under qualification
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.NORTHSTAR_EXPECT_COMMIT }}
+          persist-credentials: false
+      - name: Build identity (the checked-out commit is the commit under qualification)
+        id: identity
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "commit under qualification: $NORTHSTAR_EXPECT_COMMIT"
+          echo "checked-out commit:         $actual"
+          if [ "$actual" != "$NORTHSTAR_EXPECT_COMMIT" ]; then
+            echo "::error title=Build identity mismatch::Checked out $actual but this run qualifies $NORTHSTAR_EXPECT_COMMIT."
+            exit 1
+          fi
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare the step logs
+        run: mkdir -p "$RUNNER_TEMP/qualification-logs" && echo "LOGS=$RUNNER_TEMP/qualification-logs" >> "$GITHUB_ENV"
+      - name: Update npm installer
+        id: npm
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
+        run: npm install --global npm@11.6.2
+      - name: Install dependencies from lockfile
+        id: install
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.npm.outcome == 'success' }}
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        id: typecheck
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+      - name: Architecture, persistence-boundary and scope guard
+        id: architecture
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm run check:architecture
+      - name: Application version consistency (docs/VERSIONING-POLICY.md)
+        id: version
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm run version:status 2>&1 | tee "$LOGS/version.log"
+      - name: Qualification tooling self-test (Node gate, clean-tree check)
+        id: tooling
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: bash scripts/test-qualify-lib.sh
+      - name: Production dependency audit
+        id: audit
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm audit --omit=dev --audit-level=high
+      - name: Report development dependency advisories
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          npm audit --json > audit-report.json || true
+          node -e 'const report=require("./audit-report.json"); for (const [name,item] of Object.entries(report.vulnerabilities || {})) console.log(name + ": " + item.severity + " range=" + item.range + " fix=" + JSON.stringify(item.fixAvailable) + " via=" + JSON.stringify(item.via))'
+      - name: Domain tests
+        id: tests
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm run test 2>&1 | tee "$LOGS/tests.log"
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm run build
+      - name: Bundle budget
+        id: bundle
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run check:bundle 2>&1 | tee "$LOGS/bundle.log"
+      - name: Install ephemeral browser test runner
+        id: playwright-runner
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - name: Install Chromium for browser qualification
+        id: chromium
+        if: ${{ !cancelled() && steps.playwright-runner.outcome == 'success' }}
+        run: npx playwright install --with-deps chromium
+      - name: Browser workflow qualification
+        id: journeys
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        run: npx playwright test 2>&1 | tee "$LOGS/journeys.log"
+      # Phase 5.0.5: the separate northstar-505 Worker in the LOCAL Cloudflare runtime only. No account; nothing deployed.
+      - name: "Worker: install dependencies from lockfile"
+        id: worker-install
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.npm.outcome == 'success' }}
+        run: npm --prefix ../worker ci --no-audit --no-fund
+      - name: "Worker: typecheck"
+        id: worker-typecheck
+        if: ${{ !cancelled() && steps.worker-install.outcome == 'success' }}
+        run: npm --prefix ../worker run typecheck
+      - name: "Worker: production dependency audit"
+        id: worker-audit
+        if: ${{ !cancelled() && steps.worker-install.outcome == 'success' }}
+        run: npm --prefix ../worker audit --omit=dev --audit-level=high
+      - name: "Worker: D1 migrations apply in order to an empty LOCAL database (never the deployed one)"
+        id: migrations
+        if: ${{ !cancelled() && steps.worker-install.outcome == 'success' }}
+        working-directory: apps/worker
+        run: |
+          npx wrangler d1 migrations apply DB --local --persist-to "$RUNNER_TEMP/d1-migration-check" 2>&1 | tee "$LOGS/migrations.log"
+          npx wrangler d1 migrations list DB --local --persist-to "$RUNNER_TEMP/d1-migration-check" 2>&1 | tee -a "$LOGS/migrations.log" | grep -q "No migrations to apply"
+      - name: "Worker: bundle and validate the configuration (wrangler deploy --dry-run; nothing is uploaded)"
+        id: worker-build
+        if: ${{ !cancelled() && steps.worker-install.outcome == 'success' && steps.build.outcome == 'success' }}
+        run: npm --prefix ../worker run build
+      - name: "Worker: tests in the local Cloudflare runtime"
+        id: worker-tests
+        if: ${{ !cancelled() && steps.worker-install.outcome == 'success' && steps.build.outcome == 'success' }}
+        run: npm --prefix ../worker test 2>&1 | tee "$LOGS/worker-tests.log"
+      - name: "Worker: browser journeys (the default build served by the Worker, local runtime)"
+        id: worker-journeys
+        if: ${{ !cancelled() && steps.worker-install.outcome == 'success' && steps.build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        run: npx playwright test -c playwright.worker.config.mjs 2>&1 | tee "$LOGS/worker-journeys.log"
+      - name: Build with the opt-in Content-Security-Policy (NSX-025)
+        id: csp-build
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: NORTHSTAR_CSP=enforce npm run build
+      - name: Browser qualification under the enforced policy (fails on any CSP violation)
+        id: csp-journeys
+        if: ${{ !cancelled() && steps.csp-build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        run: npx playwright test 2>&1 | tee "$LOGS/csp-journeys.log"
+      - name: Build the O-2 verification build (upgrade switched off; the owner authorized the upgrade for normal builds, D-502-01)
+        id: o2-build
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' && steps.install.outcome == 'success' }}
+        run: NORTHSTAR_O2_GATE=closed npm run build
+      - name: Browser qualification with the O-2 gate closed (a build that may not upgrade; disposable browser profile)
+        id: o2-journeys
+        if: ${{ !cancelled() && steps.o2-build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        run: npx playwright test 2>&1 | tee "$LOGS/o2-journeys.log"
+      - name: Owner-readable qualification summary
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          QUALIFIED_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci-summary.mjs
+      - name: Upload browser qualification traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-browser-qualification
+          path: apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

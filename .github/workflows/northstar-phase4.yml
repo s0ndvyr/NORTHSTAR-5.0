@@ -7,8 +7,16 @@ on:
       - northstar-0.4.4-phase-4-assignment-workspace
       - northstar-0.4.4.1-native-assignment-experience
       - northstar-0.4.4.2-quiz-continuity
+      - northstar-4.4.7.6-canvas-pdf-recovery
+      - northstar-4.4.7.7-canvas-download-ua
+      - northstar-4.4.7.8-canvas-public-url
       - northstar-4.4.8.0-native-pdf-delivery
       - northstar-4.4.8.1-document-studio
+      - northstar-4.4.8.1.1-document-studio-verification
+      - northstar-4.4.8.2-canvas-submission
+      - northstar-4.4.8.3-assignment-routing
+      - northstar-4.4.8.3.1-stabilization
+      - northstar-4.4.7.9-canvas-signed-preview-fix
   pull_request:
     branches:
       - main

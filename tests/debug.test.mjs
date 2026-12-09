@@ -146,15 +146,18 @@ assert.equal(dbg.redact(sample), sample);
 
 // --- safe Canvas attachment report: useful stage metadata, never credentials or signed URLs ---
 const fileReport=dbg.buildFileDiagnosticReport({
-  environment:'preview',stage:'content',code:'CANVAS_FILE_CONTENT_FAILED',bridgeStatus:406,upstreamStatus:406,workerVersion:'0.4.16 (4.4.7.2)',
+  environment:'preview',stage:'content',code:'CANVAS_FILE_CONTENT_FAILED',bridgeStatus:406,upstreamStatus:406,workerVersion:'0.4.17 (4.4.7.6)',
   requestId:'outer-ray-406',assignmentId:123,courseId:11,fileId:42,fileName:'worksheet.pdf',
   canvasHost:'https://school.instructure.com',bridgeHost:'https://bridge.example',
-  diagnostics:{stage:'content',upstreamStatus:406,upstreamHost:'storage.example.net',upstreamServer:'cloudflare',upstreamContentType:'text/html',upstreamRayId:'upstream-ray-406',redirectCount:1,redirectHosts:['school.instructure.com'],courseScoped:true},
-  browserDelivery:{attempted:true,result:'http_error',status:406,host:'cdn.inscloudgate.net',contentType:'text/html'}
+  diagnostics:{stage:'content',upstreamStatus:406,upstreamHost:'storage.example.net',upstreamServer:'cloudflare',upstreamContentType:'text/html',upstreamRayId:'upstream-ray-406',redirectCount:1,redirectHosts:['school.instructure.com'],courseScoped:true,
+    publicUrlAttempt:{endpointResult:'url_returned',endpointStatus:200,endpointContentType:'application/json',urlReturned:true,urlHost:'cdn.inscloudgate.net',fetchResult:'http_error',fetchStatus:406,fetchHost:'cdn.inscloudgate.net',fetchContentType:'text/html',fetchServer:'cloudflare',fetchRayId:'preview-ray-406',redirectCount:2,redirectHosts:['cdn.inscloudgate.net','storage.inscloudgate.net']}},
+
+  browserDelivery:{attempted:true,result:'http_error',status:406,host:'cdn.inscloudgate.net',contentType:'text/html'},
+  publicPreviewDelivery:{publicUrlEndpointResult:'response',publicUrlEndpointStatus:200,attempted:true,result:'browser_fetch_blocked',status:null,host:'cdn.inscloudgate.net',contentType:'',canvasViewerAvailable:true,previewUrl:'https://cdn.inscloudgate.net/preview.pdf?signature=must-not-leak'}
 });
 const parsedFileReport=JSON.parse(fileReport);
 assert.equal(parsedFileReport.stage,'content');
-assert.equal(parsedFileReport.workerVersion,'0.4.16 (4.4.7.2)');
+assert.equal(parsedFileReport.workerVersion,'0.4.17 (4.4.7.6)');
 assert.equal(parsedFileReport.canvasUpstreamHttpStatus,406);
 assert.equal(parsedFileReport.request.upstreamHost,'storage.example.net');
 assert.equal(parsedFileReport.request.redirectCount,1);
@@ -163,6 +166,20 @@ assert.equal(parsedFileReport.request.browserDelivery.attempted,true);
 assert.equal(parsedFileReport.request.browserDelivery.result,'http_error');
 assert.equal(parsedFileReport.request.browserDelivery.httpStatus,406);
 assert.equal(parsedFileReport.request.browserDelivery.host,'cdn.inscloudgate.net');
+assert.equal(parsedFileReport.request.publicUrlAttempt.endpointResult,'url_returned');
+assert.equal(parsedFileReport.request.publicUrlAttempt.endpointStatus,200);
+assert.equal(parsedFileReport.request.publicUrlAttempt.urlHost,'cdn.inscloudgate.net');
+assert.equal(parsedFileReport.request.publicUrlAttempt.fetchResult,'http_error');
+assert.equal(parsedFileReport.request.publicUrlAttempt.fetchStatus,406);
+assert.equal(parsedFileReport.request.publicUrlAttempt.fetchRayId,'preview-ray-406');
+assert.equal(parsedFileReport.request.publicPreviewDelivery.publicUrlEndpointResult,'response');
+assert.equal(parsedFileReport.request.publicPreviewDelivery.publicUrlEndpointStatus,200);
+assert.equal(parsedFileReport.request.publicPreviewDelivery.result,'browser_fetch_blocked');
+assert.equal(parsedFileReport.request.publicPreviewDelivery.host,'cdn.inscloudgate.net');
+assert.equal(parsedFileReport.request.publicPreviewDelivery.canvasViewerAvailable,true);
+assert(!fileReport.includes('must-not-leak'),'native preview diagnostics never include the temporary signed URL');
+assert.deepEqual(parsedFileReport.request.publicUrlAttempt.redirectHosts,['cdn.inscloudgate.net','storage.inscloudgate.net']);
+
 assert(!fileReport.includes('signature='));
 assert.equal(parsedFileReport.connection.canvasHost,'school.instructure.com');
 const secretReport=dbg.buildFileDiagnosticReport({diagnostics:{upstreamHost:'storage.example.net'},fileName:'Bearer supersecrettoken1234567890abcdef',bridgeHost:'https://bridge.example/?token=abc123456789'});

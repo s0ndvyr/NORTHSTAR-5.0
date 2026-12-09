@@ -11,7 +11,6 @@ on:
       - main
       - northstar-0.4.4.2-quiz-continuity
       - northstar-4.4.8.1.1-document-studio-verification
-      - northstar-4.4.8.2-canvas-submission
       - northstar-4.4.8.3-assignment-routing
       - northstar-4.4.8.3.1-stabilization
 
@@ -177,7 +176,6 @@ jobs:
           test -f _site/preview/scripts/assignment-room.js
           test -f _site/preview/scripts/assignment-execution.js
           test -f _site/preview/scripts/external-navigation.js
-          test -f _site/preview/scripts/assignment-execution.js
           test -f _site/preview/scripts/document-editor.js
           test -f _site/preview/scripts/release.js
           test -f _site/preview/scripts/workspace.js

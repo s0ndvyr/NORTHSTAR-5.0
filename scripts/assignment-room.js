@@ -20,6 +20,7 @@ function enter(id,options){
 }
 function exit(options){
   options=options||{};
+  flushPdfDraft();
   if(!options.fromHistory&&routeId())history.replaceState({northstarAssignmentRoom:false},'',cleanUrl());
   document.body.classList.remove('assignment-room-open');
   document.documentElement.classList.remove('assignment-room-open');
@@ -63,11 +64,12 @@ function sanitizeHtml(markup,base){
 }
 function collectFiles(details,base){
  const files=[],seen=new Set();
- const add=(id,name,contentType,url,size)=>{
+ const add=(id,name,contentType,url,size,modifiedAt)=>{
   const n=Number(id);if(!Number.isSafeInteger(n)||n<1||seen.has(n))return;
-  seen.add(n);files.push({id:n,name:String(name||('Canvas file '+n)),contentType:String(contentType||''),url:safeLink(url||'',base)||'',size:Number(size)||null});
+  const filename=String(name||('Canvas file '+n));
+  seen.add(n);files.push({id:n,name:filename,originalName:filename,contentType:String(contentType||''),mimeType:String(contentType||''),url:safeLink(url||'',base)||'',size:Number(size)||null,modifiedAt:modifiedAt||null});
  };
- (Array.isArray(details.attachments)?details.attachments:[]).forEach(f=>add(f.id,f.display_name||f.filename,f['content-type']||f.content_type,f.url,f.size));
+ (Array.isArray(details.attachments)?details.attachments:[]).forEach(f=>add(f.id,f.display_name||f.filename||f.name,f['content-type']||f.content_type||f.mime_type,f.url||f.html_url,f.size,f.updated_at||f.modified_at));
  const parser=new DOMParser(),doc=parser.parseFromString(String(details.description||''),'text/html');
  doc.querySelectorAll('a').forEach(a=>{
   const candidate=a.getAttribute('data-api-endpoint')||a.getAttribute('href')||'';
@@ -77,16 +79,105 @@ function collectFiles(details,base){
  if(details.annotatable_attachment_id)add(details.annotatable_attachment_id,'Document to annotate','application/pdf','');
  return files;
 }
-const pdfState={assignment:null,file:null,bytes:null,doc:null,page:1,scale:1.15,tool:'pen',inputMode:'hand',color:'#c4e87b',width:2.8,annotations:{},history:[],redo:[],host:null,renderToken:0,viewports:{},activePointers:new Map(),activeGesture:null,preview:null};
+const pdfState={assignment:null,file:null,identity:null,bytes:null,doc:null,page:1,scale:1.15,tool:'pen',inputMode:'hand',color:'#c4e87b',width:2.8,annotations:{},history:[],redo:[],host:null,renderToken:0,openToken:0,viewports:{},activePointers:new Map(),activeGesture:null,preview:null,persistQueue:Promise.resolve(),persistenceMode:'unavailable',persistenceWarning:null,sourcePersisted:false};
+const draftSaveQueues=new Map();
 function pdfKey(){const preview=String(location.pathname||'').includes('/preview/');return 'northstar_'+(preview?'preview_':'')+'pdf_markup_v2_'+String(pdfState.assignment?.id||'assignment')+'_'+String(pdfState.file?.id||'file');}
+function pdfIdentityKey(){return pdfKey().replace('_pdf_markup_v2_','_pdf_identity_v1_');}
+function persistPdfIdentity(){
+ const file=pdfState.file||{},assignment=pdfState.assignment||{};
+ const localAssignmentKey=String(assignment.id||'');
+ const canvasAssignmentId=Number(assignment.canvasAssignmentId)||(Number(assignment.id)>0?Number(assignment.id):null);
+ const identity={schemaVersion:2,canvasFileId:Number(file.id)||null,courseId:Number(assignment.canvasCourseId)||null,canvasAssignmentId:Number.isSafeInteger(canvasAssignmentId)&&canvasAssignmentId>0?canvasAssignmentId:null,assignmentKey:localAssignmentKey,assignmentId:String(canvasAssignmentId||localAssignmentKey),originalFilename:String(file.originalName||file.name||''),contentType:String(file.contentType||'application/pdf'),size:Number(file.size)||null,canvasFilePath:'/courses/'+Number(assignment.canvasCourseId)+'/files/'+Number(file.id),importedFilename:String(file.importedFileName||'')};
+ pdfState.identity=identity;
+ try{localStorage.setItem(pdfIdentityKey(),JSON.stringify(identity));return true;}catch{return false;}
+}
 function legacyPdfKey(){return pdfKey().replace('_pdf_markup_v2_','_pdf_markup_v1_');}
 function getPageState(page){const key=String(page);if(!pdfState.annotations[key])pdfState.annotations[key]={strokes:[],texts:[]};return pdfState.annotations[key];}
-function persistAnnotations(){try{localStorage.setItem(pdfKey(),JSON.stringify(pdfState.annotations));return true;}catch{notify('The annotation could not be saved on this device. Export a copy to keep it.');return false;}}
+function currentPdfIdentity(){if(pdfState.identity)return pdfState.identity;persistPdfIdentity();return pdfState.identity;}
+function samePdfIdentity(a,b){
+ if(!a||!b||Number(a.canvasFileId)<=0||Number(a.canvasFileId)!==Number(b.canvasFileId)||Number(a.courseId)<=0||Number(a.courseId)!==Number(b.courseId))return false;
+ const aCanvas=Number(a.canvasAssignmentId)||null,bCanvas=Number(b.canvasAssignmentId)||null;
+ if(aCanvas&&bCanvas)return aCanvas===bCanvas;
+ const aKey=String(a.assignmentKey||a.assignmentId||''),bKey=String(b.assignmentKey||b.assignmentId||'');
+ return !!aKey&&aKey===bKey;
+}
+function normalizePdfAnnotations(value){
+ const annotations=value&&typeof value==='object'?value:{};
+ Object.keys(annotations).forEach(key=>{
+  if(!/^\d+$/.test(key))return;
+  const page=annotations[key];if(!page||typeof page!=='object'){delete annotations[key];return;}
+  page.strokes=Array.isArray(page.strokes)?page.strokes:[];
+  page.texts=root.NorthstarDocumentEditor?root.NorthstarDocumentEditor.migrateTextAnnotations(page.texts):Array.isArray(page.texts)?page.texts:[];
+ });
+ annotations.__schemaVersion=2;return annotations;
+}
+async function restoreStoredPdf(key,identity){
+ const storage=root.NorthstarDocumentStorage;if(!storage?.getDocument)return {warning:{stage:'open',name:'NotSupportedError',message:'IndexedDB is not available in this browser.'}};
+ const pending=draftSaveQueues.get(key);if(pending)await pending.catch(()=>false);
+ let documentRecord=null,draft=null,documentError=null,draftError=null;
+ try{documentRecord=await storage.getDocument(key);}catch(error){documentError=error;}
+ try{draft=await storage.getDraft(key);}catch(error){draftError=error;}
+ const warning=documentError||draftError?{stage:documentError?'document-read':'draft-read',name:String((documentError||draftError)?.name||'StorageError'),message:String((documentError||draftError)?.message||'Document storage could not be read.')}:(storage.getLastError?.()||null);
+ const draftMatches=!!(draft&&samePdfIdentity(draft.identity,identity));
+ const draftWarning=draft&&!draftMatches?{stage:'identity-mismatch',name:'IdentityMismatchError',message:'A saved annotation draft did not match this Canvas attachment. It was not applied.'}:null;
+ if(!documentRecord)return {documentRecord:null,draft:draftMatches?draft:null,warning:warning||draftWarning||null};
+ if(!samePdfIdentity(documentRecord.identity,identity))return {identityMismatch:true,documentRecord,draft,warning:{stage:'identity-mismatch',name:'IdentityMismatchError',message:'Saved PDF identity does not match the selected Canvas course, assignment and file. The stored record was left untouched.'}};
+ const bytes=documentRecord.bytes instanceof Uint8Array?documentRecord.bytes:new Uint8Array(documentRecord.bytes||[]);
+ if(bytes.byteLength<5||String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')return {invalidSource:true,documentRecord,draft,warning:{stage:'source-validation',name:'InvalidPdfError',message:'The saved PDF recovery copy is incomplete or invalid. The stored draft was preserved; NORTHSTAR will try the current Canvas attachment.'}};
+ return {documentRecord,draft:draftMatches?draft:null,bytes,warning:warning||draftWarning,draftUpdatedAt:Number(draft?.updatedAt)||null};
+}
+function storageFailureMessage(error,fallback){
+ const name=String(error?.name||''),stage=String(error?.stage||'');
+ if(name==='QuotaExceededError')return 'Device storage is full. Your last saved draft remains intact; free Safari storage or export a backup.';
+ if(name==='NotSupportedError'||stage==='open')return 'IndexedDB is unavailable in this Safari session. The localStorage compatibility copy is retained; export a backup before closing.';
+ if(name==='IdentityMismatchError')return 'The saved document belongs to a different Canvas attachment and was not overwritten.';
+ if(stage==='document-read'||stage==='draft-read'||stage==='write'||stage==='abort')return 'Device storage could not complete the save ('+(name||'storage error')+'). Your previous saved copy was not deliberately deleted; export a backup.';
+ return fallback||'Device storage is unavailable. Export a backup before leaving this document.';
+}
+async function persistPdfSource(bytes,context){
+ const storage=root.NorthstarDocumentStorage;if(!storage?.saveDocument)return false;
+ const key=context?.key||pdfKey(),identity=context?.identity||currentPdfIdentity(),file=context?.file||pdfState.file||{};
+ try{
+  const saved=await storage.saveDocument({key,identity,bytes,filename:file.name||'Assignment PDF',contentType:file.contentType||'application/pdf',updatedAt:Date.now()});
+  if(saved){if(!context||context.token===pdfState.openToken){pdfState.persistenceMode='IndexedDB';pdfState.sourcePersisted=true;pdfState.persistenceWarning=null;}return true;}
+  const error=storage.getLastError?.();if(!context||context.token===pdfState.openToken){pdfState.sourcePersisted=false;pdfState.persistenceWarning=error||{stage:'document-write',name:'StorageWriteError',message:'The original PDF could not be stored.'};}
+  return false;
+ }catch(error){
+  if(!context||context.token===pdfState.openToken){pdfState.sourcePersisted=false;pdfState.persistenceWarning={stage:'document-write',name:String(error?.name||'StorageWriteError'),message:String(error?.message||'The original PDF could not be stored.')};}
+  return false;
+ }
+}
+function queuePdfDraftSave(){
+ const storage=root.NorthstarDocumentStorage;if(!storage?.saveDraft)return Promise.resolve(false);
+ let annotations;try{annotations=JSON.parse(JSON.stringify(pdfState.annotations));}catch{return Promise.resolve(false);}
+ const record={key:pdfKey(),identity:currentPdfIdentity(),annotations,page:pdfState.page,scale:pdfState.scale,updatedAt:Date.now()},key=record.key;
+ const previous=draftSaveQueues.get(key)||Promise.resolve(false);
+ const queued=previous.catch(()=>false).then(()=>storage.saveDraft(record)).then(saved=>{
+  if(saved){if(key===pdfKey()){pdfState.persistenceMode='IndexedDB';if(pdfState.sourcePersisted){pdfState.persistenceWarning=null;setSaveState('Saved on this iPad · PDF and annotations recover automatically.');}else setSaveState('Annotations saved, but the original PDF recovery copy is unavailable. Export a backup before leaving.');}}
+  else{const error=storage.getLastError?.();if(key===pdfKey())setSaveState(storageFailureMessage(error,'Draft remains in browser storage; IndexedDB recovery is unavailable. Export a backup.'));}
+  return !!saved;
+ }).catch(error=>{
+  if(key===pdfKey())setSaveState(storageFailureMessage({stage:'write',name:error?.name,message:error?.message},'Draft remains in browser storage; IndexedDB recovery failed. Export a backup.'));
+  return false;
+ });
+ draftSaveQueues.set(key,queued);
+ queued.then(()=>{if(draftSaveQueues.get(key)===queued)draftSaveQueues.delete(key);});
+ pdfState.persistQueue=queued;
+ return queued;
+}
+function persistAnnotations(){
+ let localSaved=false;try{localStorage.setItem(pdfKey(),JSON.stringify(pdfState.annotations));localSaved=true;}catch{}
+ if(root.NorthstarDocumentStorage?.saveDraft){setSaveState('Saving draft to this iPad…');queuePdfDraftSave();if(!localSaved)setSaveState('Saving to IndexedDB; the local compatibility copy is unavailable.');return true;}
+ if(localSaved){pdfState.persistenceMode='localStorage';return true;}
+ notify('The annotation could not be saved on this device. Export a copy to keep it.');return false;
+}
+function flushPdfDraft(){try{if(pdfState.textEditor?.flush)pdfState.textEditor.flush();else persistAnnotations();}catch{persistAnnotations();}}
 function notify(message){if(typeof root.toast==='function')root.toast(message);else{const n=$('#toast');if(n){n.textContent=message;n.classList.add('show');}}}
 function isPenPointer(pointerType){return pointerType==='pen';}
 function loadPdfEngine(){
  if(pdfState.pdfEngine)return Promise.resolve(pdfState.pdfEngine);
  if(pdfState.pdfEnginePromise)return pdfState.pdfEnginePromise;
+ if(root.NorthstarPdfJs){pdfState.pdfEngine=root.NorthstarPdfJs;return Promise.resolve(pdfState.pdfEngine);}
  pdfState.pdfEnginePromise=import('https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs').then(lib=>{
    lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';pdfState.pdfEngine=lib;return lib;
  });
@@ -504,15 +595,26 @@ function richTextRuns(note){
 }
 async function exportAnnotatedPdf(){
  if(!pdfState.bytes||!pdfState.doc)throw Error('Open a PDF first.');
- const lib=await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
+ if(pdfState.textEditor?.flush)pdfState.textEditor.flush();
+ if(pdfState.persistQueue)await pdfState.persistQueue.catch(()=>false);
+ const lib=root.NorthstarPdfLib||await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
  const pdf=await lib.PDFDocument.load(pdfState.bytes),pages=pdf.getPages(),rgb=lib.rgb;
+ if(pages.length!==pdfState.doc.numPages)throw Error('The exported PDF page count does not match the original. The source document was not changed.');
  for(const key of Object.keys(pdfState.annotations)){
   if(!/^\d+$/.test(key))continue;
   const index=Number(key)-1,page=pages[index];if(!page)continue;const width=page.getWidth(),height=page.getHeight(),s=pdfState.annotations[key];
+  if(!pdfState.viewports[index+1]){const renderedPage=await pdfState.doc.getPage(index+1);pdfState.viewports[index+1]=renderedPage.getViewport({scale:pdfState.scale});}
   (s.strokes||[]).forEach(stroke=>{
    const points=stroke.points||[];if(!points.length)return;
    const viewport=pdfState.viewports[index+1]||{width,height,convertToPdfPoint:(x,y)=>[x,height-y]};
-   const convert=p=>{const point=viewport.convertToPdfPoint(p.x*viewport.width,p.y*viewport.height);return {x:point[0],y:point[1]};};
+   const convert=p=>{
+    const px=Number(p?.x)*Number(viewport.width),py=Number(p?.y)*Number(viewport.height);
+    const point=viewport.convertToPdfPoint(px,py);
+    if(!Array.isArray(point)||!Number.isFinite(Number(point[0]))||!Number.isFinite(Number(point[1]))){
+     throw Error('PDF export could not map an annotation on page '+(index+1)+' to the original PDF page geometry. Check the page dimensions and try again; the original document and saved draft are unchanged. Details: '+JSON.stringify({page:index+1,input:{x:p?.x,y:p?.y},viewport:{width:viewport.width,height:viewport.height,transform:viewport.transform},pixel:{x:px,y:py}}));
+    }
+    return {x:Number(point[0]),y:Number(point[1])};
+   };
    const first=convert(points[0]),last=convert(points[points.length-1]),color=stroke.color||'#c4e87b',match=color.match(/^#([0-9a-f]{6})$/i),hex=match?match[1]:'c4e87b',r=parseInt(hex.slice(0,2),16)/255,g=parseInt(hex.slice(2,4),16)/255,b=parseInt(hex.slice(4,6),16)/255,ink=rgb(r,g,b),thickness=Math.max(.8,stroke.width||pdfState.width);
    if(stroke.tool==='rectangle'){
     page.drawRectangle({x:Math.min(first.x,last.x),y:Math.min(first.y,last.y),width:Math.abs(last.x-first.x),height:Math.abs(last.y-first.y),borderColor:ink,borderWidth:thickness,opacity:1});
@@ -525,9 +627,13 @@ async function exportAnnotatedPdf(){
      for(const offset of [-Math.PI/6,Math.PI/6])page.drawLine({start:last,end:{x:last.x-head*Math.cos(angle+offset),y:last.y-head*Math.sin(angle+offset)},thickness,color:ink});
     }
    }else if(points.length===1){
-    page.drawCircle({x:first.x,y:first.y,size:Math.max(1,thickness/2),color:ink,opacity:stroke.tool==='highlight'?.28:1});
+    const pressure=Math.max(.12,Math.min(1,Number(points[0].pressure)||.5));
+    page.drawCircle({x:first.x,y:first.y,size:Math.max(.5,thickness*pressure/2),color:ink,opacity:stroke.tool==='highlight'?.28:1});
    }else{
-    for(let i=1;i<points.length;i++)page.drawLine({start:convert(points[i-1]),end:convert(points[i]),thickness:thickness*(stroke.tool==='highlight'?4:1),color:ink,opacity:stroke.tool==='highlight'?.28:1});
+    for(let i=1;i<points.length;i++){
+     const pressure=Math.max(.12,Math.min(1,((Number(points[i-1].pressure)||.5)+(Number(points[i].pressure)||.5))/2));
+     page.drawLine({start:convert(points[i-1]),end:convert(points[i]),thickness:Math.max(.35,thickness*(stroke.tool==='highlight'?4:1)*pressure),color:ink,opacity:stroke.tool==='highlight'?.28:1});
+    }
    }
   });
   for(const note of (s.texts||[])){
@@ -555,18 +661,33 @@ async function exportAnnotatedPdf(){
     for(const token of tokens){
      if(!token)continue;
      if(token==='\n'){lines[lines.length-1].paragraphEnd=true;lines.push({tokens:[],width:0,maxSize:12,paragraphEnd:false});continue;}
-     const tokenWidth=font.widthOfTextAtSize(token,size);
-     let line=lines[lines.length-1];
-     if(line.tokens.length&&line.width+tokenWidth>maxWidth&&!/^\s+$/.test(token)){
-      lines.push({tokens:[],width:0,maxSize:12,paragraphEnd:false});line=lines[lines.length-1];
+     const chunks=[];
+     if(!/^\\s+$/.test(token)&&font.widthOfTextAtSize(token,size)>maxWidth){
+      let chunk='';
+      for(const character of Array.from(token)){
+       const candidate=chunk+character;
+       if(chunk&&font.widthOfTextAtSize(candidate,size)>maxWidth){chunks.push(chunk);chunk=character;}else chunk=candidate;
+      }
+      if(chunk)chunks.push(chunk);
+     }else chunks.push(token);
+     for(const piece of chunks){
+      const tokenWidth=font.widthOfTextAtSize(piece,size);
+      if(tokenWidth>maxWidth)throw Error('A text annotation on page '+(index+1)+' contains a character wider than its text box. Widen the box before exporting.');
+      let line=lines[lines.length-1];
+      if(line.tokens.length&&line.width+tokenWidth>maxWidth&&!/^\\s+$/.test(piece)){
+       lines.push({tokens:[],width:0,maxSize:12,paragraphEnd:false});line=lines[lines.length-1];
+      }
+      if(/^\\s+$/.test(piece)&&!line.tokens.length)continue;
+      line.tokens.push({text:piece,style,font,size,width:tokenWidth});line.width+=tokenWidth;line.maxSize=Math.max(line.maxSize,size);
      }
-     if(/^\s+$/.test(token)&&!line.tokens.length)continue;
-     line.tokens.push({text:token,style,font,size,width:tokenWidth});line.width+=tokenWidth;line.maxSize=Math.max(line.maxSize,size);
     }
    }
+   if(lines.length>1&&!lines[lines.length-1].tokens.length)lines.pop();
    if(lines.length)lines[lines.length-1].paragraphEnd=true;
    const maxLines=Math.max(1,Math.floor(Math.max(1,bh-8)/(Math.max(6,Number(note.fontSize)||14)*scaleY*(Number(note.lineHeight)||1.35))));
-   lines.slice(0,maxLines).forEach((line,lineIndex)=>{
+   const requiredBottom=lines.reduce((bottom,line,index)=>Math.max(bottom,6+(index+1)*Math.max(6,line.maxSize/Math.max(.0001,scaleY))*(Number(note.lineHeight)||1.35)+lines.slice(0,index).filter(item=>item.paragraphEnd).length*(Number(note.paragraphSpacing)||0)),0);
+   if(lines.length>maxLines||requiredBottom>Math.max(1,(Number(note.height)||.12)*viewport.height-4))throw Error('A text annotation on page '+(index+1)+' exceeds its text box. Enlarge the box or reduce its font size before exporting; no text was silently clipped.');
+   lines.forEach((line,lineIndex)=>{
     const alignment=note.align||'left',availableWidth=Math.max(8,bw-10*scaleX),spaceCount=line.tokens.filter(token=>/^\\s+$/.test(token.text)).length;
     const justifyGap=alignment==='justify'&&!line.paragraphEnd&&spaceCount?Math.max(0,availableWidth-line.width)/spaceCount:0;
     const offset=alignment==='center'?Math.max(0,(availableWidth-line.width)/2):alignment==='right'?Math.max(0,availableWidth-line.width):0;
@@ -592,41 +713,185 @@ async function exportAnnotatedPdf(){
  return new File([bytes],name,{type:'application/pdf'});
 }
 function downloadBlob(file){const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name||'annotated.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-async function openPdf(host,file,assignment,credentials){
- if(pdfState.textEditor)pdfState.textEditor.unmount();
- pdfState.assignment=assignment;pdfState.file=file;pdfState.host=host;pdfState.page=1;pdfState.scale=1.15;pdfState.tool='pen';pdfState.activePointers.clear();pdfState.activeGesture=null;pdfState.preview=null;pdfState.annotations={};pdfState.history=[];pdfState.redo=[];pdfState.viewports={};
- try{
-  const saved=localStorage.getItem(pdfKey())||localStorage.getItem(legacyPdfKey())||'{}';
-  pdfState.annotations=JSON.parse(saved);
-  Object.keys(pdfState.annotations).forEach(key=>{
-   if(!/^\d+$/.test(key))return;
-   const page=pdfState.annotations[key];if(!page||typeof page!=='object')return;
-   page.strokes=Array.isArray(page.strokes)?page.strokes:[];
-   page.texts=root.NorthstarDocumentEditor?root.NorthstarDocumentEditor.migrateTextAnnotations(page.texts):Array.isArray(page.texts)?page.texts:[];
-  });
-  pdfState.annotations.__schemaVersion=2;
- }catch{pdfState.annotations={__schemaVersion:2};}
- renderToolbar(host);const name=$('#nsPdfFileName');if(name)name.textContent=file.name;
- const api=await root.NorthstarWorkspace.downloadCanvasFile({credentials:credentials,courseId:assignment.canvasCourseId,fileId:file.id});
- pdfState.bytes=api.bytes;if(!/pdf/i.test(api.contentType||'')&&!/\.pdf$/i.test(file.name)&&String.fromCharCode(...pdfState.bytes.slice(0,5))!=='%PDF-')throw Error('This attachment is not a PDF. Document Studio currently supports PDF files.');const lib=await loadPdfEngine();pdfState.doc=await lib.getDocument({data:pdfState.bytes.slice()}).promise;
+async function initializePdfEditor(host,bytes,context){
+ context=context||{token:pdfState.openToken,key:pdfKey(),identity:currentPdfIdentity(),file:pdfState.file};
+ if(context.token!==pdfState.openToken)return false;
+ const data=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes||[]);
+ if(data.byteLength<5||String.fromCharCode(...data.slice(0,5))!=='%PDF-')throw Error('The selected file is not a readable PDF. Choose the original PDF from Files.');
+ pdfState.bytes=data;pdfState.doc=null;pdfState.renderToken++;
+ renderToolbar(host);
+ const name=$('#nsPdfFileName');if(name)name.textContent=pdfState.file?.name||'Assignment PDF';
+ const lib=await loadPdfEngine();
+ if(context.token!==pdfState.openToken)return false;
+ const parseBytes=pdfState.bytes.slice();
+ const parsedDocument=await lib.getDocument({data:parseBytes}).promise;
+ if(context.token!==pdfState.openToken)return false;
+ pdfState.doc=parsedDocument;
+ // Only persist bytes after PDF.js has successfully parsed the source file.
+ setSaveState('Saving the original PDF to this iPad…');
+ const sourceSaved=await persistPdfSource(data,context);
+ if(context.token!==pdfState.openToken)return false;
  attachCanvasEvents();wireToolbar();await renderPage();
+ if(context.token!==pdfState.openToken)return false;
  if(pdfState.textEditor)pdfState.textEditor.unmount();
  if(root.NorthstarDocumentEditor){
   pdfState.textEditor=root.NorthstarDocumentEditor.mount({
    getHost:()=>host,getPageElement:()=>$('#nsPdfCanvas')?.parentElement,getTexts:()=>getPageState(pdfState.page).texts,
    canInteract:pointerType=>canAnnotatePointer(pointerType,pdfState.inputMode),
    getBrushSize:()=>pdfState.width*3,beforeChange:()=>pushHistory(),
-   onChange:()=>{setSaveState('Saving…');const saved=persistAnnotations();setSaveState(saved?'Saved on this device.':'Unable to save. Export a copy to keep it.');}
+   onChange:()=>{setSaveState('Saving…');persistAnnotations();}
   });
   pdfState.textEditor.setMode(pdfState.inputMode);pdfState.textEditor.setTool(pdfState.tool);pdfState.textEditor.render();
   persistAnnotations();
  }
- setSaveState('Ready. Select Text to create editable objects directly on the page.');
+ const completedDraftSave=pdfState.persistQueue;
+ if(completedDraftSave)await completedDraftSave.catch(()=>false);
+ if(context.token!==pdfState.openToken)return false;
+ if(!sourceSaved)setSaveState(storageFailureMessage(pdfState.persistenceWarning,'PDF opened, but its original bytes could not be saved for automatic recovery. Export a backup before leaving.'));
+ else if(pdfState.persistenceWarning)setSaveState('PDF opened and the original is saved. '+storageFailureMessage(pdfState.persistenceWarning,'Some saved annotations could not be read; the compatibility draft was retained.'));
+ else if(pdfState.persistenceMode==='IndexedDB')setSaveState('Saved on this iPad · PDF and annotations recover automatically.');
+ else setSaveState('Draft saved in browser storage. Export a backup before leaving.');
 }
+function renderNativePdfFallback(host,file,assignment,credentials,source){
+ const token=pdfState.openToken;
+ if(Number(pdfState.file?.id)===Number(file.id))file={...file,...pdfState.file};
+ const fileSnapshot={...file},assignmentSnapshot={...assignment},identity=currentPdfIdentity(),key=pdfKey();
+ const previewUrl=String(source?.previewUrl||'');
+ const returnTo=String(source?.canvasReturnTo||('/courses/'+assignment.canvasCourseId+'/files/'+file.id));
+ const browserResult=String(source?.previewDelivery?.result||'');
+ const frame=previewUrl?'<iframe class="ns-pdf-native-preview" title="Canvas original PDF preview" src="'+escapeHtml(previewUrl)+'" referrerpolicy="no-referrer"></iframe>':'<div class="ns-pdf-native-placeholder"><span class="eyebrow">CANVAS FILE</span><h3>Original PDF ready in Canvas</h3><p>Open the official file preview to save a local copy, then import that copy here to edit and export it.</p></div>';
+ host.innerHTML='<div class="ns-pdf-native-fallback">'+
+  '<div class="ns-pdf-native-head"><span class="eyebrow">DOCUMENT STUDIO / BROWSER DELIVERY</span><h2>'+escapeHtml(file.name)+'</h2>'+
+  '<p>Canvas has authorized this attachment, but Safari may be required to open its temporary preview. NORTHSTAR cannot always read cross-origin storage bytes directly. Temporary preview links can expire; use Refresh Canvas preview to request a new one.</p></div>'+
+  '<div class="ns-pdf-native-preview-wrap">'+frame+'</div>'+
+  '<div class="ns-pdf-native-actions">'+
+   (previewUrl?'<a class="btn btn-primary" href="'+escapeHtml(previewUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open original PDF in Safari</a>':'')+
+   '<button class="btn btn-ghost" type="button" id="nsPdfRefreshPreview">Refresh Canvas preview</button>'+
+   '<button class="btn btn-ghost" type="button" id="nsPdfOpenCanvas">Open official Canvas file</button>'+
+   '<button class="btn btn-primary" type="button" id="nsPdfImportLocal">Import downloaded PDF to edit</button>'+
+   '<input id="nsPdfLocalFile" type="file" accept="application/pdf,.pdf" hidden>'+
+  '</div>'+
+  '<p class="ns-pdf-native-help">On iPad: open the original PDF, use Safari’s Share button and choose <strong>Save to Files</strong>. Return here, choose <strong>Import downloaded PDF to edit</strong>, and select that saved file. NORTHSTAR keeps this Canvas attachment’s file, course and assignment IDs as the working context; verify that the selected PDF is the intended attachment. Your annotations can then be edited and exported for Canvas.</p>'+
+  '<p class="ns-pdf-native-status" id="nsPdfNativeStatus" role="status" aria-live="polite">'+
+   (browserResult==='browser_fetch_blocked'?'Safari could not expose the PDF bytes to JavaScript. The native preview path is being used.':'Preview delivery is using the browser-native route.')+
+  '</p></div>';
+ const input=host.querySelector('#nsPdfLocalFile'),choose=host.querySelector('#nsPdfImportLocal'),status=host.querySelector('#nsPdfNativeStatus');
+ if(choose&&input)choose.onclick=()=>input.click();
+ if(input)input.addEventListener('change',async()=>{
+  const local=input.files?.[0];if(!local)return;
+  const activeToken=token;choose.disabled=true;if(status)status.textContent='Reading '+local.name+'…';
+  try{
+   const bytes=new Uint8Array(await local.arrayBuffer());
+   if(activeToken!==pdfState.openToken)return;
+   if(bytes.byteLength>100*1024*1024)throw Error('This PDF is larger than NORTHSTAR’s 100 MB in-browser editing limit.');
+   const header=String.fromCharCode(...bytes.subarray(0,Math.min(bytes.byteLength,1024)));
+   if(!header.includes('%PDF-'))throw Error('The selected file is not a readable PDF. Choose the PDF for this Canvas attachment.');
+   pdfState.file={...fileSnapshot,originalName:String(fileSnapshot.originalName||fileSnapshot.name||''),importedFileName:String(local.name||''),name:String(fileSnapshot.originalName||fileSnapshot.name||'Canvas PDF')};
+   persistPdfIdentity();
+   const context={token:activeToken,key:pdfKey(),identity:currentPdfIdentity(),file:{...pdfState.file}};
+   await initializePdfEditor(host,bytes,context);
+  }catch(error){if(activeToken===pdfState.openToken&&status)status.textContent='Could not import this PDF: '+error.message;}
+  finally{choose.disabled=false;}
+ });
+ const refreshButton=host.querySelector('#nsPdfRefreshPreview');
+ if(refreshButton)refreshButton.onclick=async()=>{
+  refreshButton.disabled=true;if(status)status.textContent='Requesting a fresh temporary preview from Canvas…';
+  try{
+   const refreshed=await root.NorthstarWorkspace.downloadCanvasFile({credentials,courseId:assignmentSnapshot.canvasCourseId,fileId:fileSnapshot.id});
+   if(token!==pdfState.openToken)return;
+   if(Number(refreshed?.id)!==Number(fileSnapshot.id))throw Error('Canvas returned a different attachment. The current assignment was not changed.');
+   pdfState.file={...fileSnapshot,originalName:String(fileSnapshot.originalName||fileSnapshot.name||''),name:String(refreshed.name||fileSnapshot.name||''),contentType:String(refreshed.contentType||fileSnapshot.contentType||'application/pdf'),size:Number(refreshed.size)||Number(fileSnapshot.size)||null};
+   persistPdfIdentity();
+   if(refreshed.bytes){await initializePdfEditor(host,refreshed.bytes,{token,key:pdfKey(),identity:currentPdfIdentity(),file:{...pdfState.file}});return;}
+   renderNativePdfFallback(host,fileSnapshot,assignmentSnapshot,credentials,refreshed);
+   const refreshedStatus=host.querySelector('#nsPdfNativeStatus');
+   if(refreshedStatus)refreshedStatus.textContent=refreshed.previewUrl?'A fresh Canvas preview is ready. Open it in Safari if the embedded preview does not load.':'Canvas did not provide a usable preview. Open the official Canvas file or try again.';
+  }catch(error){if(token===pdfState.openToken&&status)status.textContent='Could not refresh the Canvas preview: '+error.message+' You can retry when your connection is available.';if(token===pdfState.openToken)refreshButton.disabled=false;}
+ };
+ const canvasButton=host.querySelector('#nsPdfOpenCanvas');
+ if(canvasButton)canvasButton.onclick=async()=>{
+  const tab=root.open('about:blank','_blank');
+  if(!tab){if(status)status.textContent='Safari blocked the new tab. Use the original PDF link above instead.';return;}
+  canvasButton.disabled=true;if(status)status.textContent='Creating a temporary Canvas browser session…';
+  try{
+   const session=await root.NorthstarWorkspace.getCanvasSessionUrl({credentials,returnTo});
+   tab.location.href=session.sessionUrl;
+   if(status)status.textContent='Canvas file opened in a new tab. Save a copy to Files, then import it here to edit.';
+  }catch(error){try{tab.close();}catch{}if(status)status.textContent='Canvas preview could not be opened: '+error.message;}
+  finally{canvasButton.disabled=false;}
+ };
+}
+async function openPdf(host,file,assignment,credentials){
+ const token=++pdfState.openToken;
+ if(pdfState.textEditor)pdfState.textEditor.unmount();
+ pdfState.assignment=assignment;pdfState.file={...file,originalName:String(file.originalName||file.name||'')};pdfState.host=host;pdfState.identity=null;persistPdfIdentity();
+ pdfState.page=1;pdfState.scale=1.15;pdfState.tool='pen';pdfState.activePointers.clear();pdfState.activeGesture=null;pdfState.preview=null;pdfState.annotations={};pdfState.history=[];pdfState.redo=[];pdfState.viewports={};pdfState.bytes=null;pdfState.doc=null;pdfState.persistenceMode='unavailable';pdfState.persistenceWarning=null;pdfState.sourcePersisted=false;pdfState.renderToken++;
+ try{
+  const saved=localStorage.getItem(pdfKey())||localStorage.getItem(legacyPdfKey())||'{}';
+  pdfState.annotations=normalizePdfAnnotations(JSON.parse(saved));
+ }catch{pdfState.annotations={__schemaVersion:2};}
+ const loading=host.querySelector('.ns-room-loading');if(!loading)host.innerHTML='<div class="ns-room-loading"><h2>Opening '+escapeHtml(file.name)+'</h2><p>Restoring your saved document or requesting Canvas…</p></div>';
+ const key=pdfKey(),identity=currentPdfIdentity();
+ let cached=null,recoveryError=null;
+ try{cached=await restoreStoredPdf(key,identity);}catch(error){recoveryError={stage:'recovery-read',name:String(error?.name||'StorageReadError'),message:String(error?.message||'The saved recovery copy could not be read.')};}
+ if(token!==pdfState.openToken)return false;
+ if(recoveryError)pdfState.persistenceWarning=recoveryError;
+ if(cached?.draft&&samePdfIdentity(cached.draft.identity,identity)){pdfState.annotations=normalizePdfAnnotations(cached.draft.annotations);pdfState.page=Math.max(1,Math.min(500,Number(cached.draft.page)||1));pdfState.scale=Math.max(.65,Math.min(2.5,Number(cached.draft.scale)||1.15));}
+ if(cached?.identityMismatch)throw Error(storageFailureMessage(cached.warning,'Saved PDF identity does not match this assignment. The record was preserved and not overwritten.'));
+ if(cached?.warning)pdfState.persistenceWarning=cached.warning;
+ if(cached?.bytes)pdfState.sourcePersisted=true;
+ const context={token,key,identity,file:{...pdfState.file}};
+ if(cached?.bytes){
+  try{
+   const restored=await initializePdfEditor(host,cached.bytes,context);
+   if(token!==pdfState.openToken)return false;
+   if(restored===false)return false;
+   const restoredAt=cached.draftUpdatedAt?new Date(cached.draftUpdatedAt).toLocaleString():'previously saved';
+   if(cached.warning)setSaveState('Restored the saved PDF and draft ('+restoredAt+'). '+storageFailureMessage(cached.warning,'A storage warning was recorded.'));
+   else setSaveState('Restored your saved PDF and annotations from this iPad · '+restoredAt+'.');
+   return true;
+  }catch(error){
+   if(token!==pdfState.openToken)return false;
+   pdfState.persistenceWarning={stage:'cached-pdf-parse',name:String(error?.name||'InvalidPdfError'),message:'The saved PDF could not be reopened: '+String(error?.message||'PDF parser rejected the saved document.')};
+   setSaveState('Saved recovery copy could not be opened. The saved annotation draft was retained; checking Canvas for the original attachment…');
+  }
+ }
+ const api=await root.NorthstarWorkspace.downloadCanvasFile({credentials,courseId:assignment.canvasCourseId,fileId:file.id});
+ if(token!==pdfState.openToken)return false;
+ if(Number(api?.id)!==Number(file.id))throw Error('Canvas returned a different attachment. The saved recovery copy was not replaced.');
+ if(api.bytes){
+  pdfState.file={...file,originalName:String(file.originalName||file.name||''),name:api.name||file.name,contentType:api.contentType||file.contentType||'application/pdf',size:Number(api.size)||Number(file.size)||null};
+  persistPdfIdentity();
+  const liveContext={token,key:pdfKey(),identity:currentPdfIdentity(),file:{...pdfState.file}};
+  try{
+   const initialized=await initializePdfEditor(host,api.bytes,liveContext);
+   if(token!==pdfState.openToken)return false;
+   if(initialized===false)return false;
+  }catch(error){
+   if(token!==pdfState.openToken)return false;
+   error.browserDelivery=api.previewDelivery||null;
+   error.publicPreviewDelivery={
+    publicUrlEndpointResult:api.publicUrlEndpoint?.result||'not_recorded',
+    publicUrlEndpointStatus:api.publicUrlEndpoint?.status??null,
+    ...(api.previewDelivery||{}),
+    canvasViewerAvailable:true
+   };
+   throw error;
+  }
+ }else{
+  pdfState.file={...file,originalName:String(file.originalName||file.name||''),name:api.name||file.name,contentType:api.contentType||file.contentType||'application/pdf',size:Number(api.size)||Number(file.size)||null};
+  persistPdfIdentity();
+  renderNativePdfFallback(host,file,assignment,credentials,api);
+ }
+ return true;
+}
+
 function getAnnotatedFile(){return exportAnnotatedPdf();}
 const api={enter,exit,close,routeId,loadingMarkup,sanitizeHtml,collectFiles,openPdf,getAnnotatedFile,isPenPointer,canAnnotatePointer,canUseAnnotationTool,setInputMode,setActiveTool,getInputState,distanceToSegment,pointHitsStroke,wrapTextLines,textBoxFromDrag,richTextRuns,notify};
 root.NorthstarAssignmentRoom=api;
 root.closeAssignmentRoom=close;
+root.addEventListener('pagehide',flushPdfDraft);
+root.document?.addEventListener('visibilitychange',()=>{if(root.document.visibilityState==='hidden')flushPdfDraft();});
 const appCloseOverlay=root.closeOverlay;root.closeOverlay=function(id){if(id==='wsOverlay')return close();if(typeof appCloseOverlay==='function')return appCloseOverlay.call(root,id);};
 root.addEventListener('popstate',()=>{
  const id=routeId();

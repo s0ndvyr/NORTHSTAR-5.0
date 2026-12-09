@@ -1,12 +1,14 @@
 // NORTHSTAR Canvas bridge — narrowly allowlisted student reads and submissions.
-// Build marker: redeploy after deployment-workflow credential setup; behavior is unchanged.
+// Build marker: 0.4.22 — validated Canvas discussion entry edits.
+// Delivery invariant: this Worker may fetch Canvas API JSON, never file-storage bytes.
 const ALLOWED_ORIGIN = 'https://s0ndvyr.github.io';
 const CANVAS_ORIGIN = 'https://nnps.instructure.com';
-const WORKER_BUILD = '0.4.16 (4.4.7.2)';
+const WORKER_BUILD = '0.4.22 (4.4.8.2)';
 const cors = {'Access-Control-Allow-Origin': ALLOWED_ORIGIN, 'Access-Control-Allow-Methods':'GET, POST, PUT, OPTIONS', 'Access-Control-Allow-Headers':'Authorization, Accept, Content-Type', 'Access-Control-Expose-Headers':'Content-Type, Content-Length, Content-Disposition, Content-Range, Accept-Ranges, X-Northstar-Stage, X-Northstar-Upstream-Status, X-Northstar-Request-Id, X-Northstar-Failure, X-Northstar-Worker-Version', 'X-Northstar-Worker-Version':WORKER_BUILD, 'Vary':'Origin', 'Cache-Control':'no-store'};
 function reply(message,status){return new Response(JSON.stringify({error:message}),{status,headers:{...cors,'Content-Type':'application/json'}});}
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const isQuizFlagPath=path=>/^\/api\/v1\/quiz_submissions\/\d+\/questions\/\d+\/(?:flag|unflag)$/.test(path);
+const isDiscussionEntryEditPath=path=>/^\/api\/v1\/courses\/\d+\/discussion_topics\/\d+\/entries\/\d+$/.test(path);
 const keysOnly=(o,keys)=>isObject(o)&&Object.keys(o).every(k=>keys.includes(k));
 function validAnswer(v){
   if(v===null)return true;
@@ -33,6 +35,16 @@ function allowedRead(path){
     const returnTo=requested.searchParams.get('return_to');
     return returnTo===null||safeCanvasReturnTo(returnTo);
   }
+  const discussionRepliesPath=requested.pathname.match(/^\/api\/v1\/courses\/\d+\/discussion_topics\/\d+\/entries\/\d+\/replies$/);
+  if(discussionRepliesPath){
+    const params=[...requested.searchParams.entries()];
+    return params.length<=2&&params.every(([key,value])=>(key==='per_page'&&/^\d+$/.test(value)&&Number(value)>0&&Number(value)<=100)||(key==='page'&&/^\d+$/.test(value)&&Number(value)>0&&Number(value)<=10000));
+  }
+  const entryListPath=requested.pathname.match(/^\/api\/v1\/courses\/(\d+)\/discussion_topics\/(\d+)\/entry_list$/);
+  if(entryListPath){
+    const ids=[...requested.searchParams.entries()];
+    return ids.length>0&&ids.length<=10&&ids.every(([key,value])=>key==='ids[]'&&/^\d+$/.test(value)&&Number(value)>0&&Number.isSafeInteger(Number(value)));
+  }
   if(/^\/api\/v1\/courses\/\d+\/external_tools\/sessionless_launch$/.test(requested.pathname)){
     const params=[...requested.searchParams.entries()];
     return params.length===2&&requested.searchParams.get('launch_type')==='assessment'&&/^\d+$/.test(requested.searchParams.get('assignment_id')||'');
@@ -44,8 +56,7 @@ function allowedRead(path){
     /^\/api\/v1\/courses\/\d+\/assignments\/\d+(?:\?(?:[^#]*))?$/.test(path) ||
     /^\/api\/v1\/courses\/\d+\/assignments\/\d+\/submissions\/\d+(?:\?(?:[^#]*))?$/.test(path) ||
     /^\/api\/v1\/courses\/\d+\/files\/\d+(?:\?(?:[^#]*))?$/.test(path) ||
-    /^\/api\/v1\/files\/\d+\/download$/.test(path) ||
-    /^\/api\/v1\/courses\/\d+\/files\/\d+\/download$/.test(path) ||
+    /^\/api\/v1\/files\/\d+\/public_url$/.test(path) ||
     /^\/api\/v1\/courses\/\d+\/(?:assignments|assignment_groups|quizzes)(?:\?(?:[^#]*))?$/.test(path) ||
     /^\/api\/v1\/courses\/\d+\/quizzes\/\d+(?:\/(?:questions|submission|submissions\/\d+\/time))?(?:\?(?:[^#]*))?$/.test(path) ||
     /^\/api\/v1\/quiz_submissions\/\d+\/questions(?:\?(?:[^#]*))?$/.test(path) ||
@@ -98,84 +109,6 @@ function validateWrite(path,data){
   }
   return 'Write path not allowed';
 }
-// Canvas file delivery redirects through Instructure-owned storage domains.
- // Keep the bearer token on those verified domains because Canvas now requires
- // authenticated file downloads; never forward it to arbitrary third-party hosts.
-const TRUSTED_CANVAS_FILE_HOST_SUFFIXES=['.instructure.com','.canvas-user-content.com','.inscloudgate.net'];
-function isTrustedCanvasFileHost(hostname){
-  const host=String(hostname||'').toLowerCase();
-  return host===new URL(CANVAS_ORIGIN).hostname||TRUSTED_CANVAS_FILE_HOST_SUFFIXES.some(suffix=>host.endsWith(suffix));
-}
-function fileDiagnosticContext(stage,response,requestId,context){
-  const details=context||{};
-  const headers=response?.headers;
-  return {
-    stage,
-    upstreamStatus:response?.status??null,
-    upstreamHost:details.upstreamHost||'',
-    upstreamContentType:headers?.get('Content-Type')||'',
-    upstreamServer:headers?.get('Server')||'',
-    upstreamRayId:headers?.get('cf-ray')||'',
-    redirectCount:Number(details.redirectCount)||0,
-    redirectHosts:Array.isArray(details.redirectHosts)?details.redirectHosts.slice(0,6):[],
-    courseScoped:!!details.courseScoped,
-    failureType:details.failureType||'http'
-  };
-}
-function fileDiagnosticFailure(stage,code,status,message,requestId,context,response){
-  const diagnostics=fileDiagnosticContext(stage,response||null,requestId,{...(context||{}),failureType:context?.failureType||'http'});
-  // Only safe metadata is logged: never bearer tokens, signed URLs, query strings, response bodies or file contents.
-  console.warn(JSON.stringify({event:'northstar_canvas_file_failure',...diagnostics,requestId:requestId||null,code}));
-  const headers={...cors,'Content-Type':'application/json','Cache-Control':'no-store','X-Northstar-Stage':stage,'X-Northstar-Failure':diagnostics.failureType,...(diagnostics.upstreamStatus!==null?{'X-Northstar-Upstream-Status':String(diagnostics.upstreamStatus)}:{}),...(requestId?{'X-Northstar-Request-Id':requestId}:{})};
-  return new Response(JSON.stringify({error:message,code,stage,upstreamStatus:diagnostics.upstreamStatus,requestId:requestId||null,diagnostics}),{status,headers});
-}
-function fileUpstreamFailure(stage,response,requestId,context){
-  const code=stage==='metadata'?'CANVAS_FILE_METADATA_FAILED':'CANVAS_FILE_CONTENT_FAILED';
-  const status=response.status>=400&&response.status<=599?response.status:502;
-  return fileDiagnosticFailure(stage,code,status,'Canvas rejected the file request',requestId,context,response);
-}
-function fileTransportFailure(stage,requestId,context){
-  const code=stage==='metadata'?'CANVAS_FILE_METADATA_NETWORK_FAILED':'CANVAS_FILE_CONTENT_NETWORK_FAILED';
-  const message=stage==='metadata'?'Could not reach Canvas while retrieving attachment metadata':'Could not reach the file host while downloading the attachment';
-  return fileDiagnosticFailure(stage,code,502,message,requestId,{...(context||{}),failureType:'network'});
-}
-function fileRedirectFailure(code,message,requestId,context){
-  return fileDiagnosticFailure('redirect',code,502,message,requestId,{...(context||{}),failureType:'redirect'});
-}
-async function downloadCanvasFile(fileId,courseId,authorization,userAgent,requestId){
-  const apiUrl=CANVAS_ORIGIN+(courseId?'/api/v1/courses/'+courseId+'/files/'+fileId:'/api/v1/files/'+fileId);
-  let metaResponse;
-  try{metaResponse=await fetch(apiUrl,{headers:{Authorization:authorization,Accept:'application/json','User-Agent':userAgent},redirect:'manual'});}
-  catch{return fileTransportFailure('metadata',requestId,{upstreamHost:new URL(apiUrl).hostname,courseScoped:!!courseId});}
-  if(!metaResponse.ok)return fileUpstreamFailure('metadata',metaResponse,requestId,{upstreamHost:new URL(apiUrl).hostname,courseScoped:!!courseId});
-  let metadata;try{metadata=await metaResponse.json();}catch{return fileDiagnosticFailure('metadata','CANVAS_FILE_METADATA_INVALID',502,'Canvas file metadata was unreadable',requestId,{upstreamHost:new URL(apiUrl).hostname,courseScoped:!!courseId},metaResponse);}
-  const raw=metadata.url||metadata.download_url;
-  if(typeof raw!=='string'||!raw)return fileDiagnosticFailure('metadata','CANVAS_FILE_METADATA_NO_DOWNLOAD_URL',502,'Canvas did not provide a file download URL',requestId,{upstreamHost:new URL(apiUrl).hostname,courseScoped:!!courseId},metaResponse);
-  let current;try{current=new URL(raw,CANVAS_ORIGIN);}catch{return fileRedirectFailure('CANVAS_FILE_URL_INVALID','Canvas returned an invalid file destination',requestId,{upstreamHost:new URL(apiUrl).hostname,courseScoped:!!courseId});}
-  if(current.protocol!=='https:'||current.username||current.password||current.searchParams.has('access_token'))return fileRedirectFailure('CANVAS_FILE_URL_UNSAFE','Canvas file destination failed the HTTPS security check',requestId,{upstreamHost:current.hostname,courseScoped:!!courseId});
-  const redirectHosts=[];
-  for(let hop=0;hop<6;hop++){
-    const headers={Accept:'application/pdf,application/octet-stream,*/*','User-Agent':userAgent};
-    // Canvas's authenticated file flow requires the bearer token on its own
-    // storage hosts after redirects. Restrict forwarding to verified Instructure domains.
-    if(isTrustedCanvasFileHost(current.hostname))headers.Authorization=authorization;
-    let response;
-    try{response=await fetch(current.href,{method:'GET',headers,redirect:'manual'});}
-    catch{return fileTransportFailure('content',requestId,{upstreamHost:current.hostname,redirectCount:redirectHosts.length,redirectHosts,courseScoped:!!courseId});}
-    if(response.status>=300&&response.status<400){
-      if(redirectHosts.length<6)redirectHosts.push(current.hostname);
-      const location=response.headers.get('Location');if(!location)return fileRedirectFailure('CANVAS_FILE_REDIRECT_LOCATION_MISSING','The file host returned a redirect without a destination',requestId,{upstreamHost:current.hostname,redirectCount:redirectHosts.length,redirectHosts,courseScoped:!!courseId});
-      try{current=new URL(location,current);}catch{return fileRedirectFailure('CANVAS_FILE_REDIRECT_DESTINATION_INVALID','The file host returned an invalid redirect destination',requestId,{upstreamHost:current.hostname,redirectCount:redirectHosts.length,redirectHosts,courseScoped:!!courseId});}
-      if(current.protocol!=='https:'||current.username||current.password||current.searchParams.has('access_token'))return fileRedirectFailure('CANVAS_FILE_REDIRECT_UNSAFE','The file redirect destination failed the HTTPS security check',requestId,{upstreamHost:current.hostname,redirectCount:redirectHosts.length,redirectHosts,courseScoped:!!courseId});
-      continue;
-    }
-    if(!response.ok)return fileUpstreamFailure('content',response,requestId,{upstreamHost:current.hostname,redirectCount:redirectHosts.length,redirectHosts,courseScoped:!!courseId});
-    const responseHeaders={...cors,'Content-Type':response.headers.get('Content-Type')||metadata['content-type']||'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','X-Northstar-Stage':'complete',...(requestId?{'X-Northstar-Request-Id':requestId}:{})};
-    for(const name of ['Content-Length','Content-Disposition','Content-Range','Accept-Ranges']){const value=response.headers.get(name);if(value)responseHeaders[name]=value;}
-    return new Response(response.body,{status:response.status,headers:responseHeaders});
-  }
-  return fileRedirectFailure('CANVAS_FILE_REDIRECT_LIMIT','The file host redirected too many times',requestId,{upstreamHost:current.hostname,redirectCount:redirectHosts.length,redirectHosts,courseScoped:!!courseId});
-}
 async function uploadCanvasFile(request,requestUrl,authorization){
   const kind=requestUrl.searchParams.get('kind')||'',courseId=requestUrl.searchParams.get('course_id')||'',resourceId=requestUrl.searchParams.get('resource_id')||'';
   const validId=value=>/^\d+$/.test(value)&&Number(value)>0&&Number.isSafeInteger(Number(value));
@@ -193,7 +126,15 @@ async function uploadCanvasFile(request,requestUrl,authorization){
   const upload=Array.isArray(init.attachments)?init.attachments[0]:init;
   if(!upload||typeof upload.upload_url!=='string'||!upload.upload_url||!isObject(upload.upload_params))return reply('Canvas did not return a valid signed upload request',502);
   let uploadUrl;try{uploadUrl=new URL(upload.upload_url);}catch{return reply('Canvas returned an invalid signed upload destination',502);}
-  if(uploadUrl.protocol!=='https:'||uploadUrl.username||uploadUrl.password||uploadUrl.searchParams.has('access_token'))return reply('Canvas signed upload destination failed security validation',502);
+  const uploadHost=uploadUrl.hostname.toLowerCase();
+  const trustedStorageHost=uploadHost===new URL(CANVAS_ORIGIN).hostname||
+    uploadHost.endsWith('.instructure.com')||
+    uploadHost==='s3.amazonaws.com'||
+    uploadHost.endsWith('.s3.amazonaws.com')||
+    /^s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(uploadHost)||
+    /^[a-z0-9.-]+\.s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(uploadHost)||
+    uploadHost.endsWith('.canvas-user-content.com');
+  if(uploadUrl.protocol!=='https:'||uploadUrl.username||uploadUrl.password||uploadUrl.port||uploadUrl.hash||uploadUrl.searchParams.has('access_token')||!trustedStorageHost)return reply('Canvas signed upload destination failed security validation',502);
   const signedForm=new FormData();
   for(const [key,value] of Object.entries(upload.upload_params)){if(!key||!['string','number','boolean'].includes(typeof value))return reply('Canvas returned unsupported signed upload parameters',502);signedForm.append(key,String(value));}
   signedForm.append('file',file,file.name);
@@ -228,20 +169,14 @@ export default {
     if(url.origin!==CANVAS_ORIGIN||url.searchParams.has('access_token')||url.hash)return reply('Path not allowed',403);
     if(request.method!=='GET'&&url.search)return reply('Query parameters are not allowed on writes',403);
     if(request.method==='GET'&&!allowedRead(url.pathname+url.search))return reply('Read path not allowed',403);
-    if(request.method==='GET'){
-      const courseFileMatch=url.pathname.match(/^\/api\/v1\/courses\/(\d+)\/files\/(\d+)\/download$/);
-      if(courseFileMatch){try{return await downloadCanvasFile(courseFileMatch[2],courseFileMatch[1],auth,request.headers.get('User-Agent')||'NORTHSTAR/1.0',request.headers.get('cf-ray')||'');}catch{return reply('Could not download the Canvas file',502);}}
-      const fileMatch=url.pathname.match(/^\/api\/v1\/files\/(\d+)\/download$/);
-      if(fileMatch){try{return await downloadCanvasFile(fileMatch[1],null,auth,request.headers.get('User-Agent')||'NORTHSTAR/1.0',request.headers.get('cf-ray')||'');}catch{return reply('Could not download the Canvas file',502);}}
-    }
     let body;
     if(request.method==='POST'||request.method==='PUT'){
       if(request.method==='POST'&&!isWritePath(url.pathname))return reply('Write path not allowed',405);
-      if(request.method==='PUT'&&!isQuizFlagPath(url.pathname))return reply('Write path not allowed',405);
+      if(request.method==='PUT'&&!isQuizFlagPath(url.pathname)&&!isDiscussionEntryEditPath(url.pathname))return reply('Write path not allowed',405);
       if(!request.headers.get('Content-Type')?.startsWith('application/json'))return reply('JSON required',415);
       const raw=await request.text();if(new TextEncoder().encode(raw).length>200000)return reply('Request too large',413);
       let data;try{data=JSON.parse(raw);}catch{return reply('Invalid JSON',400);}
-      const invalid=request.method==='PUT'?(!keysOnly(data,['attempt','validation_token','access_code'])||!Number.isSafeInteger(data.attempt)||data.attempt<1||typeof data.validation_token!=='string'||!data.validation_token||data.validation_token.length>512||(data.access_code!==undefined&&data.access_code!==null&&typeof data.access_code!=='string')?'Invalid quiz flag request':null):validateWrite(url.pathname,data);if(invalid)return reply(invalid,400);
+      const invalid=request.method==='PUT'?(isDiscussionEntryEditPath(url.pathname)?(!keysOnly(data,['message'])||typeof data.message!=='string'||!data.message.trim()||data.message.length>16000?'Invalid discussion edit message':null):(!keysOnly(data,['attempt','validation_token','access_code'])||!Number.isSafeInteger(data.attempt)||data.attempt<1||typeof data.validation_token!=='string'||!data.validation_token||data.validation_token.length>512||(data.access_code!==undefined&&data.access_code!==null&&typeof data.access_code!=='string')?'Invalid quiz flag request':null)):validateWrite(url.pathname,data);if(invalid)return reply(invalid,400);
       body=JSON.stringify(data);
     }
     try{

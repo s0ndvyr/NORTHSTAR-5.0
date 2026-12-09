@@ -77,10 +77,25 @@ assert.equal((await worker.fetch(put({attempt:0,validation_token:'v'},'/api/v1/q
 assert.equal((await worker.fetch(put({attempt:1,validation_token:'v'},'/api/v1/courses/1/assignments/2/submissions'))).status,405,'PUT remains restricted to quiz flag paths');
 assert.equal((await worker.fetch(post({attempt:1,validation_token:'v'},'/api/v1/courses/1/quizzes/2/submissions/8/complete'))).status,200);
 
-for(const p of ['/api/v1/courses/1/discussion_topics','/api/v1/courses/1/discussion_topics/4','/api/v1/courses/1/discussion_topics/4/entries?per_page=50'])assert.equal((await worker.fetch(request(p))).status,200);
+for(const p of ['/api/v1/courses/1/discussion_topics','/api/v1/courses/1/discussion_topics/4','/api/v1/courses/1/discussion_topics/4/entries?per_page=50','/api/v1/courses/1/discussion_topics/4/entry_list?ids%5B%5D=7','/api/v1/courses/1/discussion_topics/4/entries/7/replies?per_page=50&page=1'])assert.equal((await worker.fetch(request(p))).status,200);
+assert.equal((await worker.fetch(request('/api/v1/courses/1/discussion_topics/4/entry_list?ids%5B%5D=7&foo=bar'))).status,403,'discussion entry lookup accepts only bounded IDs');
+assert.equal((await worker.fetch(request('/api/v1/courses/1/discussion_topics/4/entry_list?ids%5B%5D=abc'))).status,403,'discussion entry lookup rejects non-numeric IDs');
+assert.equal((await worker.fetch(request('/api/v1/courses/1/discussion_topics/4/entries/7/replies?per_page=1000'))).status,403,'discussion reply pagination is capped at 100 entries');
+assert.equal((await worker.fetch(request('/api/v1/courses/1/discussion_topics/4/entries/7/replies?sort=oldest'))).status,403,'discussion reply reads do not accept unrecognized query parameters');
 assert.equal((await worker.fetch(post({message:'My initial response'},'/api/v1/courses/1/discussion_topics/4/entries'))).status,200);
 assert.equal((await worker.fetch(post({message:'My reply'},'/api/v1/courses/1/discussion_topics/4/entries/7/replies'))).status,200);
 assert.equal((await worker.fetch(post({message:' '},'/api/v1/courses/1/discussion_topics/4/entries'))).status,400);
+const editEntryPath='/api/v1/courses/1/discussion_topics/4/entries/7';
+const edited=await worker.fetch(put({message:'Updated by the original author'},editEntryPath));
+assert.equal(edited.status,200,'the bridge permits the official Canvas edit endpoint for one exact discussion entry');
+assert.equal(upstream.at(-1).opts.method,'PUT');
+assert.equal(upstream.at(-1).url,'https://school.instructure.com'+editEntryPath);
+assert.deepEqual(JSON.parse(upstream.at(-1).opts.body),{message:'Updated by the original author'});
+assert.equal((await worker.fetch(put({message:'Edited',user_id:999},editEntryPath))).status,400,'discussion edits accept only the message field; Canvas verifies authorship');
+assert.equal((await worker.fetch(put({attempt:1,validation_token:'v'},editEntryPath))).status,400,'quiz flag payloads cannot be sent to discussion routes');
+assert.equal((await worker.fetch(put({message:'edit'},'/api/v1/courses/1/discussion_topics/4/entries/7/replies'))).status,405,'discussion reply edit paths are not confused with entry edits');
+assert.equal((await worker.fetch(put({message:'edit'},'/api/v1/courses/1/assignments/2/submissions'))).status,405,'other Worker write routes remain restricted');
+assert.equal(edited.headers.get('X-Northstar-Worker-Version'),'0.4.22 (4.4.8.2)');
 
 for(const [path,data] of [
  ['/api/v1/courses/1/quizzes/2/submissions',{preview:true}],
@@ -95,88 +110,37 @@ assert.equal((await worker.fetch(request('/api/quiz/v1/courses/1/quizzes/12'))).
 assert.equal((await worker.fetch(request('/api/quiz/v1/courses/1/quizzes/12/items'))).status,200,'New Quiz items are readable');
 assert.equal((await worker.fetch(request('/api/quiz/v1/courses/1/quizzes/12/items',{method:'POST'}))).status,405,'New Quiz writes remain disallowed');
 assert.equal((await worker.fetch(request('/api/v1/courses/1/files/42'))).status,200,'course file metadata is readable');
-let fileCalls=[];
+// The Worker authenticates Canvas's public_url API request, but never fetches
+// the returned storage URL. The browser owns native navigation and PDF bytes.
+const previewCalls=[];
+const previewStorageHost='inst-fs-iad-prod.inscloudgate.net';
 globalThis.fetch=async(url,opts)=>{
-  fileCalls.push({url,opts});
-  if(url==='https://school.instructure.com/api/v1/files/123')return new Response(JSON.stringify({url:'https://school.instructure.com/files/123/download'}),{status:200,headers:{'Content-Type':'application/json'}});
-  if(url==='https://school.instructure.com/api/v1/courses/1/files/124')return new Response(JSON.stringify({url:'https://school.instructure.com/files/124/download'}),{status:200,headers:{'Content-Type':'application/json'}});
-  if(url==='https://school.instructure.com/files/124/download')return new Response(null,{status:302,headers:{Location:'https://cdn.inscloudgate.net/private/file.pdf'}});
-  if(url==='https://school.instructure.com/files/123/download')return new Response(null,{status:302,headers:{Location:'https://cdn.inscloudgate.net/private/file.pdf'}});
-  if(url==='https://cdn.inscloudgate.net/private/file.pdf'){assert.equal(opts.headers.Authorization,'Bearer test-secret','Canvas bearer token must follow redirects to trusted Instructure file storage');return new Response(new Uint8Array([37,80,68,70]),{status:200,headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="worksheet.pdf"'}});}
-  throw Error('unexpected URL '+url);
+  previewCalls.push({url,opts});
+  const target=new URL(url);
+  if(target.pathname==='/api/v1/courses/1/files/124')return new Response(JSON.stringify({
+    id:124,display_name:'ionic nomenclature problem set 2026.pdf',size:34567,
+    url:'https://school.instructure.com/files/124/download'
+  }),{status:200,headers:{'Content-Type':'application/json'}});
+  if(target.pathname==='/api/v1/files/124/public_url'){
+    assert.equal(opts.headers.Authorization,'Bearer test-secret','the public-preview URL is generated through authenticated Canvas API access');
+    assert.equal(opts.headers['User-Agent'],'Mozilla/5.0 (test browser)','the Canvas API request retains the browser User-Agent');
+    return new Response(JSON.stringify({public_url:'https://'+previewStorageHost+'/inline/61162022?signature=short-lived'}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  if(target.hostname===previewStorageHost)throw Error('The private Worker must never fetch Canvas storage bytes.');
+  throw Error('Unexpected preview API URL '+target.href);
 };
-const fileResponse=await worker.fetch(request('/api/v1/files/123/download'));
-assert.equal(fileResponse.status,200);
-assert.equal(fileResponse.headers.get('Content-Type'),'application/pdf');
-assert.equal(fileResponse.headers.get('Content-Disposition'),'attachment; filename="worksheet.pdf"');
-assert.deepEqual([...new Uint8Array(await fileResponse.arrayBuffer())],[37,80,68,70]);
-assert.equal(fileCalls.length,3,'file metadata, Canvas download redirect and signed binary request are proxied');
-const scopedFileResponse=await worker.fetch(request('/api/v1/courses/1/files/124/download'));
-assert.equal(scopedFileResponse.status,200,'course-scoped file download uses the course-scoped Canvas metadata endpoint');
-assert(fileCalls.some(x=>x.url==='https://school.instructure.com/api/v1/courses/1/files/124'),'scoped attachment metadata request retains course context');
-
-// A rejected binary download returns actionable, URL-free diagnostics to NORTHSTAR.
-globalThis.fetch=async(url,opts)=>{
-  if(url==='https://school.instructure.com/api/v1/courses/1/files/124')return new Response(JSON.stringify({url:'https://cdn.inscloudgate.net/private/signed-file?signature=must-not-leak'}),{status:200,headers:{'Content-Type':'application/json'}});
-  if(url==='https://cdn.inscloudgate.net/private/signed-file?signature=must-not-leak'){assert.equal(opts.headers.Authorization,'Bearer test-secret','authenticated Canvas file storage receives the Canvas bearer token');return new Response('private upstream error body',{status:406,headers:{'Content-Type':'text/html','Server':'cloudflare','cf-ray':'upstream-ray-406'}});}
-  throw Error('unexpected diagnostic URL '+url);
-};
-const failedFile=await worker.fetch(request('/api/v1/courses/1/files/124/download',{headers:{'cf-ray':'outer-ray-406'}}));
-assert.equal(failedFile.status,406);
-const failedDetails=await failedFile.json();
-assert.equal(failedFile.headers.get('X-Northstar-Worker-Version'),'0.4.16 (4.4.7.2)');
-assert.match(failedFile.headers.get('Access-Control-Expose-Headers'),/X-Northstar-Worker-Version/);
-assert.equal(failedDetails.stage,'content');
-assert.equal(failedDetails.upstreamStatus,406);
-assert.equal(failedDetails.requestId,'outer-ray-406');
-assert.equal(failedDetails.diagnostics.upstreamHost,'cdn.inscloudgate.net');
-assert.equal(failedDetails.diagnostics.upstreamRayId,'upstream-ray-406');
-assert.equal(failedDetails.diagnostics.courseScoped,true);
-assert.equal(failedDetails.diagnostics.redirectCount,0);
-assert(!JSON.stringify(failedDetails).includes('signature='));
-assert(!JSON.stringify(failedDetails).includes('private upstream error body'));
-assert(!JSON.stringify(failedDetails).includes('test-secret'),'diagnostics never include the Canvas bearer token');
-
-// Network failures are stage-specific and never include exception messages or signed URLs.
-globalThis.fetch=async()=>{throw Error('network failed for https://storage.example.net/private?signature=do-not-leak');};
-const metadataNetwork=await worker.fetch(request('/api/v1/courses/1/files/124/download',{headers:{'cf-ray':'outer-metadata-network'}}));
-assert.equal(metadataNetwork.status,502);
-const metadataNetworkDetails=await metadataNetwork.json();
-assert.equal(metadataNetworkDetails.code,'CANVAS_FILE_METADATA_NETWORK_FAILED');
-assert.equal(metadataNetworkDetails.stage,'metadata');
-assert.equal(metadataNetworkDetails.diagnostics.failureType,'network');
-assert.equal(metadataNetworkDetails.upstreamStatus,null);
-assert(!JSON.stringify(metadataNetworkDetails).includes('signature='));
-assert(!JSON.stringify(metadataNetworkDetails).includes('test-secret'));
-
-globalThis.fetch=async(url,opts)=>{
-  if(url==='https://school.instructure.com/api/v1/courses/1/files/124')return new Response(JSON.stringify({url:'https://storage.example.net/private/signed-file?signature=do-not-leak'}),{status:200,headers:{'Content-Type':'application/json'}});
-  throw Error('network failed for '+url);
-};
-const contentNetwork=await worker.fetch(request('/api/v1/courses/1/files/124/download',{headers:{'cf-ray':'outer-content-network'}}));
-const contentNetworkDetails=await contentNetwork.json();
-assert.equal(contentNetwork.status,502);
-assert.equal(contentNetworkDetails.code,'CANVAS_FILE_CONTENT_NETWORK_FAILED');
-assert.equal(contentNetworkDetails.stage,'content');
-assert.equal(contentNetworkDetails.diagnostics.upstreamHost,'storage.example.net');
-assert.equal(contentNetworkDetails.diagnostics.failureType,'network');
-assert(!JSON.stringify(contentNetworkDetails).includes('signature='));
-
-// Redirect errors are categorized without exposing the redirect target URL.
-globalThis.fetch=async(url,opts)=>{
-  if(url==='https://school.instructure.com/api/v1/courses/1/files/124')return new Response(JSON.stringify({url:'https://school.instructure.com/files/124/download'}),{status:200,headers:{'Content-Type':'application/json'}});
-  if(url==='https://school.instructure.com/files/124/download')return new Response(null,{status:302});
-  throw Error('unexpected URL '+url);
-};
-const redirectFailure=await worker.fetch(request('/api/v1/courses/1/files/124/download'));
-const redirectDetails=await redirectFailure.json();
-assert.equal(redirectFailure.status,502);
-assert.equal(redirectDetails.code,'CANVAS_FILE_REDIRECT_LOCATION_MISSING');
-assert.equal(redirectDetails.stage,'redirect');
-assert.equal(redirectDetails.diagnostics.failureType,'redirect');
-
-console.log('PASS: bridge file diagnostics cover HTTP failures, network failures and unsafe redirects without exposing secrets');
-
+const previewResponse=await worker.fetch(request('/api/v1/files/124/public_url'));
+assert.equal(previewResponse.status,200);
+assert.equal(previewResponse.headers.get('Content-Type'),'application/json');
+const previewData=await previewResponse.json();
+assert.equal(new URL(previewData.public_url).hostname,previewStorageHost);
+assert.equal(previewCalls.length,1,'the Worker only calls the authenticated Canvas API');
+assert.equal(previewCalls[0].opts.headers.Authorization,'Bearer test-secret');
+assert.equal((await worker.fetch(request('/api/v1/courses/1/files/124'))).status,200,'course file metadata remains readable');
+assert.equal((await worker.fetch(request('/api/v1/files/124/download'))).status,403,'legacy server-side file downloads are no longer exposed');
+assert.equal((await worker.fetch(request('/api/v1/courses/1/files/124/download'))).status,403,'course-scoped server-side file downloads are no longer exposed');
+assert.equal((await worker.fetch(request('/api/v1/files/124/public_url?access_token=secret'))).status,403,'public-preview requests cannot smuggle credentials in the query string');
+console.log('PASS: Canvas preview URL is authenticated and proxied without any Worker-to-storage fetch');
 
 // Full Canvas signed upload: storage never receives the bearer token, and the
 // authenticated Canvas create_success GET is required before a file ID is returned.
@@ -192,9 +156,9 @@ globalThis.fetch=async(url,opts)=>{
   if(target.origin==='https://school.instructure.com'&&target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files'){
     assert.equal(opts.method,'POST');assert.equal(opts.headers.Authorization,'Bearer test-secret');
     const body=JSON.parse(opts.body);assert.equal(body.name,'annotated.pdf');assert.equal(body.size,12);assert.equal(body.content_type,'application/pdf');
-    return new Response(JSON.stringify({upload_url:'https://storage.example/signed',upload_params:{key:'opaque-key',policy:'opaque-policy'}}),{status:200,headers:{'Content-Type':'application/json'}});
+    return new Response(JSON.stringify({upload_url:'https://northstar-test-bucket.s3.us-east-1.amazonaws.com/signed',upload_params:{key:'opaque-key',policy:'opaque-policy'}}),{status:200,headers:{'Content-Type':'application/json'}});
   }
-  if(target.origin==='https://storage.example'){
+  if(target.origin==='https://northstar-test-bucket.s3.us-east-1.amazonaws.com'){
     assert.equal(opts.method,'POST');assert.equal(opts.redirect,'manual');assert.equal(opts.headers?.Authorization,undefined,'Canvas token is never sent to signed storage');
     assert.deepEqual([...opts.body.keys()],['key','policy','file']);assert.equal(opts.body.get('file').name,'annotated.pdf');
     return new Response(null,{status:302,headers:{Location:'https://school.instructure.com/api/v1/files/501/create_success?uuid=opaque-finalize-token'}});
@@ -218,9 +182,9 @@ globalThis.fetch=async(url,opts)=>{
   const target=new URL(url);quizSequence.push({url:target.href,opts});
   if(target.pathname==='/api/v1/courses/1/quizzes/3/submissions/self/files'){
     assert.equal(opts.headers.Authorization,'Bearer test-secret');assert.deepEqual(JSON.parse(opts.body),{name:'quiz-answer.pdf'});
-    return new Response(JSON.stringify({upload_url:'https://storage.example/quiz',upload_params:{key:'quiz-key'}}),{status:200,headers:{'Content-Type':'application/json'}});
+    return new Response(JSON.stringify({upload_url:'https://northstar-test-bucket.s3.us-east-1.amazonaws.com/quiz',upload_params:{key:'quiz-key'}}),{status:200,headers:{'Content-Type':'application/json'}});
   }
-  if(target.origin==='https://storage.example'){
+  if(target.origin==='https://northstar-test-bucket.s3.us-east-1.amazonaws.com'){
     assert.equal(opts.headers?.Authorization,undefined);assert.deepEqual([...opts.body.keys()],['key','file']);
     return new Response(null,{status:201,headers:{Location:'https://school.instructure.com/api/v1/files/502/create_success?uuid=opaque'}});
   }
@@ -234,19 +198,44 @@ const quizUploadFile=new File(['quiz-answer'],'quiz-answer.pdf',{type:'applicati
 finalized=await worker.fetch(uploadActionRequest('quiz',3,quizUploadFile));
 assert.equal(finalized.status,200);assert.equal((await finalized.json()).id,502);assert.equal(quizSequence.length,3);
 
+// A Canvas response cannot redirect uploaded document bytes to an arbitrary HTTPS host.
+let untrustedStorageFetches=0;
+globalThis.fetch=async(url,opts)=>{
+  untrustedStorageFetches++;
+  const target=new URL(url);
+  if(target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files')
+    return new Response(JSON.stringify({upload_url:'https://evil.example/signed',upload_params:{key:'k'}}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('Untrusted signed storage hosts must not receive file bytes');
+};
+const untrustedStorage=await worker.fetch(uploadActionRequest('assignment',2,annotatedFile));
+assert.equal(untrustedStorage.status,502,'arbitrary HTTPS storage hosts are rejected');
+assert.equal(untrustedStorageFetches,1,'the Worker rejects the host before transferring any file bytes');
+
+let fragmentStorageFetches=0;
+globalThis.fetch=async(url,opts)=>{
+  fragmentStorageFetches++;
+  const target=new URL(url);
+  if(target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files')
+    return new Response(JSON.stringify({upload_url:'https://northstar-test-bucket.s3.us-east-1.amazonaws.com/signed#fragment',upload_params:{key:'k'}}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('Fragment-bearing signed storage URLs must not be followed');
+};
+const fragmentStorage=await worker.fetch(uploadActionRequest('assignment',2,annotatedFile));
+assert.equal(fragmentStorage.status,502);
+assert.equal(fragmentStorageFetches,1,'fragment-bearing storage URLs are rejected before transfer');
+
 // Unsafe and missing finalization locations must never be followed.
 globalThis.fetch=async(url,opts)=>{
   const target=new URL(url);
-  if(target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files')return new Response(JSON.stringify({upload_url:'https://storage.example/signed',upload_params:{key:'k'}}),{status:200,headers:{'Content-Type':'application/json'}});
-  if(target.origin==='https://storage.example')return new Response(null,{status:302,headers:{Location:'https://evil.example/api/v1/files/503/create_success'}});
+  if(target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files')return new Response(JSON.stringify({upload_url:'https://northstar-test-bucket.s3.us-east-1.amazonaws.com/signed',upload_params:{key:'k'}}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(target.origin==='https://northstar-test-bucket.s3.us-east-1.amazonaws.com')return new Response(null,{status:302,headers:{Location:'https://evil.example/api/v1/files/503/create_success'}});
   throw Error('Unsafe finalization destination must never be fetched: '+target.href);
 };
 const unsafe=await worker.fetch(uploadActionRequest('assignment',2,annotatedFile));
 assert.equal(unsafe.status,502);const unsafeBody=await unsafe.text();assert(!unsafeBody.includes('test-secret'));assert(!unsafeBody.includes('evil.example'));
 globalThis.fetch=async(url,opts)=>{
   const target=new URL(url);
-  if(target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files')return new Response(JSON.stringify({upload_url:'https://storage.example/signed',upload_params:{key:'k'}}),{status:200,headers:{'Content-Type':'application/json'}});
-  if(target.origin==='https://storage.example')return new Response(null,{status:302});
+  if(target.pathname==='/api/v1/courses/1/assignments/2/submissions/self/files')return new Response(JSON.stringify({upload_url:'https://northstar-test-bucket.s3.us-east-1.amazonaws.com/signed',upload_params:{key:'k'}}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(target.origin==='https://northstar-test-bucket.s3.us-east-1.amazonaws.com')return new Response(null,{status:302});
   throw Error('Missing finalization Location must not be fetched');
 };
 const missingLocation=await worker.fetch(uploadActionRequest('assignment',2,annotatedFile));

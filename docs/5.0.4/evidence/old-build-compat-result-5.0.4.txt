@@ -1,0 +1,37 @@
+Phase 5.0.4 old-build compatibility check (2026-12-04 UTC)
+
+Method: data was written by the 5.0.4 code (old-build-compat-generate-5.0.4.ts): a demo event edited with a location and a
+reminder, a personal event created with a location and a reminder (saved as schema v2 and as its v1 downgrade), and a
+simulated-provider store (never real Canvas) holding two Canvas event adjustments (calendar-event overlays), one active and
+one cleared with "Use Canvas values". The code of the closed 5.0.3 build (commit 3279a7f, a git worktree) loaded the
+academic data, projected it, used calendar, notifications and search, edited the personal event and saved; it projected the
+provider store, ran a refresh over it, exported personal data, ran its integrity check and previewed restoring the 5.0.4
+personal export. Script: old-build-compat-check-5.0.4.ts (run in the 5.0.3 worktree with vitest; not part of the 5.0.4
+tree). The Dashboard Studio store uses new keys (inventory section 14) that 5.0.3 never reads or writes.
+
+Result:
+v2 load status=loaded storedVersion=2
+v2 save {"ok":true,"kind":"written","version":2}
+v2 after-save demo: title=Writing seminar (moved) location=Library room 3 reminderMinutes=2880; own: title=Office visit (edited in 5.0.3) location=Room 12 reminderMinutes=15
+v1 load status=loaded storedVersion=1
+v1 save {"ok":true,"kind":"written","version":2,"upgrade":"migrated"}
+v1 after-save demo: title=Writing seminar (moved) location=Library room 3 reminderMinutes=2880; own: title=Office visit (edited in 5.0.3) location=Room 12 reminderMinutes=15
+provider projection: title shown="Lab Section — Room 214" (Canvas "Lab Section — Room 214"; the adjustment is not shown by 5.0.3)
+provider refresh by 5.0.3: adjustment kept={"eventTitle":"My lab slot","eventLocation":"Library 3F","reminderMinutes":30} cleared one kept={"eventTitle":null}
+personal export by 5.0.3 includes the adjustments: 2
+Verify data integrity (5.0.3): THROWS TypeError: Cannot read properties of undefined (reading 'includes')
+restore preview of a 5.0.4 personal export (5.0.3): {"ok":false,"reason":"The export contains an invalid entry."}
+
+Reading:
+- Academic data: the 5.0.3 build loads 5.0.4 data (v2 and v1), shows it, edits it, and its own saves keep `location` and
+  `reminderMinutes` (it does not show them). No data is lost. The v1 save upgrading to v2 is existing 5.0.2/5.0.3 behaviour.
+- Canvas event adjustments: 5.0.3 shows Canvas's values (it does not know adjustments) but keeps every adjustment through its
+  refreshes and includes them in its personal export; they reappear when 5.0.4 is used again. No data is lost.
+- Two 5.0.3 functions do not work while any calendar-event adjustment record exists (including a cleared one):
+  1. Canvas page › "Verify data integrity" throws (TypeError in the click handler): no result message appears; nothing is
+     changed or lost.
+  2. Restoring a personal export made by 5.0.4 that contains event adjustments is refused as a whole ("The export contains
+     an invalid entry."); nothing is changed. A 5.0.3 export restores in 5.0.3 as before only if it holds no adjustments.
+  The closed 5.0.3 build cannot be changed (frozen, closed phase). This is recorded as a rollback limitation in
+  docs/5.0.4/DASHBOARD-PERSISTENCE-AND-RECOVERY.md and the risk register (R-504-03), and is put to the owner for
+  acknowledgement in the decision register.

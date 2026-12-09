@@ -10,6 +10,26 @@ assert.equal(S.richTextPayload('<p>é🙂</p>').submission.body,'<p>é🙂</p>',
 assert.throws(()=>S.richTextPayload('<p>'+('x'.repeat(16000))+'</p>'),/16 KB/);
 assert.deepEqual(S.payload('online_upload','42'),{submission:{submission_type:'online_upload',file_ids:[42]}});
 assert.throws(()=>S.payload('online_upload','not-a-file-id'));
+const receiptBase={workflow_state:'submitted',attempt:2,submission_type:'online_upload',submitted_at:'2026-11-24T18:00:00.000Z',attachments:[{id:501,display_name:'work.pdf'}]};
+assert.equal(S.verifyReceipt({submission:receiptBase,expectedAttempt:2,submissionType:'online_upload',fileIds:[501],baselineSubmittedAt:'2026-11-23T18:00:00.000Z'}).confirmed,true,'exact Canvas attempt, timestamp, type and finalized attachment are independently confirmed');
+assert.equal(S.verifyReceipt({submission:{...receiptBase,attempt:3},expectedAttempt:2,submissionType:'online_upload',fileIds:[501]}).confirmed,false,'a later unrelated attempt is not mistaken for this submission');
+assert.equal(S.verifyReceipt({submission:{...receiptBase,attempt:1},expectedAttempt:2,submissionType:'online_upload',fileIds:[501]}).confirmed,false,'an earlier attempt cannot confirm the current request');
+assert.equal(S.verifyReceipt({submission:{...receiptBase,submission_type:'online_url'},expectedAttempt:2,submissionType:'online_upload',fileIds:[501]}).confirmed,false,'a different submission type cannot confirm the request');
+assert.equal(S.verifyReceipt({submission:{...receiptBase,submitted_at:'not-a-date'},expectedAttempt:2,submissionType:'online_upload',fileIds:[501]}).confirmed,false,'an invalid Canvas timestamp cannot produce a receipt');
+assert.equal(S.verifyReceipt({submission:{...receiptBase,attachments:[]},expectedAttempt:2,submissionType:'online_upload',fileIds:[501]}).confirmed,false,'missing finalized file IDs cannot produce a receipt');
+assert.equal(S.verifyReceipt({submission:receiptBase,expectedAttempt:2,submissionType:'online_upload',fileIds:['not-a-file-id']}).confirmed,false,'invalid expected file IDs cannot be silently discarded');
+assert.equal(S.verifyReceipt({submission:receiptBase,expectedAttempt:2,submissionType:'online_upload',fileIds:[501,501]}).confirmed,true,'duplicate selected references normalize to the same unique Canvas file ID payload');
+assert.equal(S.verifyReceipt({submission:{workflow_state:'pending_review',attempt:1,submission_type:'online_text_entry',submitted_at:'2026-11-24T18:00:00.000Z'},expectedAttempt:1,submissionType:'online_text_entry'}).confirmed,true,'a matching text-entry attempt in pending review is accepted');
+assert.equal(S.verifyReceipt({submission:{...receiptBase,submitted_at:'2026-11-22T18:00:00.000Z'},expectedAttempt:2,submissionType:'online_upload',fileIds:[501],baselineSubmittedAt:'2026-11-23T18:00:00.000Z'}).confirmed,false,'a timestamp older than the previous attempt is rejected');
+assert.equal(S.verifyReceipt({submission:receiptBase,expectedAttempt:2,submissionType:'online_upload',fileIds:[501],baselineSubmittedAt:'not-a-date'}).confirmed,false,'an invalid prior timestamp cannot weaken receipt verification');
+assert.equal(S.isDefinitivelyUnsubmitted({submission:{workflow_state:'unsubmitted',attempt:0},baselineAttempt:0}),true,'an explicit unsubmitted record at the baseline attempt permits a safe retry');
+assert.equal(S.isDefinitivelyUnsubmitted({submission:{workflow_state:'unsubmitted',attempt:1},baselineAttempt:0}),false,'an unexpected newer attempt does not clear an uncertain request');
+assert.equal(S.isDefinitivelyUnsubmitted({submission:{workflow_state:'unsubmitted',attempt:0},baselineAttempt:1}),false,'a stale lower attempt does not clear an uncertain request');
+assert.equal(S.isDefinitivelyUnsubmitted({submission:{workflow_state:'unsubmitted'},baselineAttempt:1}),false,'a missing attempt number cannot clear uncertainty after prior submissions');
+assert.equal(S.isDefinitivelyUnsubmitted({submission:{workflow_state:'submitted',attempt:1,submitted_at:'2026-11-24T18:00:00Z'},baselineAttempt:0}),false,'a submitted record is never treated as unsubmitted');
+assert.equal(S.isDefinitivelyUnsubmitted({submission:null,baselineAttempt:0}),false,'a missing submission record is not proof that an ambiguous write failed');
+
+
 let calls=0;
 const args={credentials:{proxy:'https://bridge.example',token:'secret'},courseId:1,assignmentId:2,data:S.payload('online_url','https://example.com')};
 const result=await S.send({...args,fetchImpl:async(url,opts)=>{calls++;assert(!url.includes('secret'));assert.equal(opts.headers.Authorization,'Bearer secret');assert.equal(opts.redirect,'error');return {ok:true,json:async()=>({workflow_state:'submitted',attempt:2})};}});

@@ -1,0 +1,48 @@
+# Phase 5.0.3 negative controls (development evidence, 2026-12-02 UTC). Each entry names a deliberate defect injected into
+# the working copy, the domain tests (Vitest) that failed against it, and confirms the original file text was written back
+# byte for byte (the tree was clean before and after the run).
+
+NC-1 archive also removes the course's assignments (orphan/deletion) => exit 1 failing: 8 (restored: yes)
+    × active planning excludes archived and hidden courses' work; archived history stays reachable in the full view
+    × archived courses leave the default calendar but stay available as history
+    × archived: changes only the course's own fields; every linked record stays, still linked, and the workspace stays valid
+    × hidden: changes only the course's own fields; every linked record stays, still linked, and the workspace stays valid
+    × is reversible: making the course active again restores the original record (visibility stored as absence)
+    × notifications and the assistant context leave out an archived course; the full view still has every record
+    × search finds archived history and says so
+    × survives save formats: the v1 downgrade keeps the personal course fields (no loss) and v2 validates them
+NC-2 compact day drops the items beyond the visible ones (no +N) => exit 1 failing: 1 (restored: yes)
+    × compact cells show the most important first and count every other item exactly
+NC-3 time grid discards overlapping items instead of counting them => exit 1 failing: 1 (restored: yes)
+    × the time grid places the most important overlapping items side by side and puts the rest in a +N chip, never hiding one
+NC-4 a personal target replaces the official deadline => exit 1 failing: 1 (restored: yes)
+    × one deadline item per assignment; the target is separate; due-date changes and completion flow through at once
+NC-5 skipped dates of a series are shown anyway => exit 1 failing: 1 (restored: yes)
+    × supports daily intervals, counts, skipped occurrences and one-occurrence changes without copying the series
+NC-6 spring-forward gap resolved with the later offset => exit 1 failing: 1 (restored: yes)
+    × converts wall times to instants in the event's zone, including both 2026 transitions
+NC-7 active planning includes archived courses => exit 1 failing: 3 (restored: yes)
+    × a personal archive of a Canvas course changes only the overlay; Canvas facts and coursework are unchanged
+    × active planning excludes archived and hidden courses' work; archived history stays reachable in the full view
+    × notifications and the assistant context leave out an archived course; the full view still has every record
+NC-8 rejected suggestions are suggested again => exit 1 failing: 1 (restored: yes)
+    × suggests same-module assignments, records instruction links as definite, and applies your confirm/reject
+NC-9 overlay accepts a field the authority matrix does not list (Canvas displayName) => exit 1 failing: 2 (restored: yes)
+    × every field the overlay validator accepts is a NORTHSTAR-owned matrix row (and no other field is accepted)
+    × only allowed personal fields can be written to a resource overlay
+NC-10 a study item may store a score => exit 1 failing: 1 (restored: yes)
+    × a study item never stores a score or attempts (self-guided only)
+NC-11 the sync history stops recording a file's previous name => exit 1 failing: 1 (restored: yes)
+    × a Canvas file rename is recorded with its previous name, size and Canvas time; a page body change records no value
+
+# Version safeguards (2026-12-02 UTC, against the real repository files; owner version-correction assignment).
+NC-12 the application version goes back to the stale 5.0.2 (package.json and lockfile) => exit 1 failing: 2 (restored: yes)
+    × package.json, package-lock.json, the newest phase and the ledger agree, and the code is what the ledger recorded
+    × the current version is the Phase 5.0.3 build (not the stale 5.0.2 label)
+NC-13 a CSS change after 5.0.3 was frozen, without a new version => exit 1 failing: 1 (restored: yes)
+    × package.json, package-lock.json, the newest phase and the ledger agree, and the code is what the ledger recorded
+NC-14 a second, hard-coded version in the application => exit 1 failing: 2 (restored: yes)
+    × package.json, package-lock.json, the newest phase and the ledger agree, and the code is what the ledger recorded
+    × the build reads its version from package.json only (no second hard-coded version in the application)
+NC-15 a malformed version (5.0.3.0) stops the production build => exit 1 failing: 1 (restored: yes)
+    × Error: apps/web/package.json: "5.0.3.0" is not a NORTHSTAR application version (5.0.3 or 5.0.3.1; see docs/VERSIONING-POLICY.md).

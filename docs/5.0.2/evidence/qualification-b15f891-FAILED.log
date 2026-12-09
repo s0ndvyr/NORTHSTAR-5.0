@@ -1,0 +1,526 @@
+NORTHSTAR qualification
+commit:  b15f89150c8b68161d42513a849522ab47c52e50
+tree:    909cf4ebdda4b8d8341f8ddd6fb9e89b8591b4c7
+branch:  claude/northstar-5-0-1-impl-re525z
+node:    v22.23.5   npm (before the npm step): 11.6.2   os: Linux x86_64
+codespace: no
+started: 2026-12-01T18:01:57Z
+
+=== Precondition: Node.js 22, as CI (actions/setup-node node-version 22)
+v22.23.5
+=== PASS: Node.js 22, as CI (actions/setup-node node-version 22)
+
+=== Precondition: Generated build and test outputs are ignored by Git
+ignored: apps/web/tsconfig.tsbuildinfo
+ignored: apps/web/dist/index.html
+ignored: apps/web/audit-report.json
+ignored: apps/web/test-results/.last-run.json
+ignored: apps/web/playwright-report/index.html
+ignored: apps/web/qualification-0000000.log
+ignored: apps/web/node_modules/.package-lock.json
+=== PASS: Generated build and test outputs are ignored by Git
+
+=== Precondition: Working tree is clean: no tracked change and no untracked file (the log must describe exactly b15f89150c8b68161d42513a849522ab47c52e50)
+changed paths: 0
+=== PASS: Working tree is clean: no tracked change and no untracked file (the log must describe exactly b15f89150c8b68161d42513a849522ab47c52e50)
+
+=== Update npm installer (CI: npm install --global npm@11.6.2)
+$ npm_as_ci
+npm 11.6.2
+=== PASS: Update npm installer (CI: npm install --global npm@11.6.2)
+
+=== Install dependencies from lockfile
+$ npm ci --no-audit --no-fund
+
+added 104 packages in 4s
+=== PASS: Install dependencies from lockfile
+
+=== Typecheck (tsc -b)
+$ npm run typecheck
+
+> @northstar/web@5.0.2 typecheck
+> tsc -b --pretty tsconfig.json tsconfig.server.json
+
+=== PASS: Typecheck (tsc -b)
+
+=== Architecture, persistence-boundary and scope guard
+$ npm run check:architecture
+
+> @northstar/web@5.0.2 check:architecture
+> node scripts/check-architecture.mjs
+
+Architecture check passed over 45 source files (35 domain), 8 server files, 10 persistent names.
+=== PASS: Architecture, persistence-boundary and scope guard
+
+=== Qualification tooling self-test (Node gate, clean-tree check)
+$ bash scripts/test-qualify-lib.sh
+PASS  node v22.23.4 accepted
+PASS  node v22.0.0 accepted
+PASS  node v24.22.2 rejected (the A-1 case)
+PASS  node v20.19.0 rejected
+PASS  node v220.1.0 rejected
+PASS  empty version rejected
+PASS  .nvmrc names Node 22
+PASS  CI uses Node 22
+PASS  fresh checkout is clean
+PASS  every expected generated output is ignored
+PASS  generated outputs leave the tree clean (tsbuildinfo, dist, audit, Playwright, log, node_modules)
+PASS  an untracked source file is detected
+PASS  an untracked file inside a new directory is detected
+PASS  a modified tracked file is detected
+PASS  a staged deletion is detected
+PASS  restored tree is clean again
+PASS  a file that only resembles a generated name is detected
+PASS  a .tsbuildinfo outside apps/web root is still detected
+PASS  negative control: old .gitignore counts tsconfig.tsbuildinfo as a change
+PASS  negative control: old .gitignore fails the generated-outputs precondition
+PASS  qualify.sh on Node 24 with nvm switches the whole run to Node 22 and says so
+PASS  qualify.sh on Node 24 without nvm stops before any step, with the fix
+PASS  qualify.sh stops (once, no loop) when nvm cannot provide Node 22
+PASS  a stopped run still writes its log, naming the commit
+PASS  qualify.sh on Node 22 with only generated tsconfig.tsbuildinfo passes the preconditions and names commit and tree
+PASS  qualify.sh stops on a real untracked source file and names it
+RESULT: 26 passed, 0 failed
+=== PASS: Qualification tooling self-test (Node gate, clean-tree check)
+
+=== Production dependency audit
+$ npm audit --omit=dev --audit-level=high
+found 0 vulnerabilities
+=== PASS: Production dependency audit
+
+=== Development dependency advisories (report only, as in CI)
+found 0 vulnerabilities
+
+=== Domain tests (Vitest)
+$ npm run test
+
+> @northstar/web@5.0.2 test
+> vitest run
+
+
+ RUN  v4.1.12 /home/user/NORTHSTAR-2.0/apps/web
+
+
+ Test Files  29 passed (29)
+      Tests  288 passed (288)
+   Start at  18:02:09
+   Duration  3.37s (transform 938ms, setup 0ms, import 1.52s, tests 5.73s, environment 2ms)
+
+=== PASS: Domain tests (Vitest)
+
+=== Production build (tsc -b && vite build)
+$ npm run build
+
+> @northstar/web@5.0.2 build
+> tsc -b tsconfig.json tsconfig.server.json && vite build
+
+[36mvite v6.4.6 [32mbuilding for production...[36m[39m
+transforming...
+[32m✓[39m 2033 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m  0.92 kB[22m[1m[22m[2m │ gzip:   0.45 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-BDYwBugi.css  [39m[1m[2m100.67 kB[22m[1m[22m[2m │ gzip:  18.77 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-DGhYNbrB.js   [39m[1m[2m716.76 kB[22m[1m[22m[2m │ gzip: 215.00 kB[22m
+[32m✓ built in 2.44s[39m
+=== PASS: Production build (tsc -b && vite build)
+
+=== Bundle budget
+$ npm run check:bundle
+
+> @northstar/web@5.0.2 check:bundle
+> node scripts/check-bundle-budget.mjs
+
+JavaScript raw: 699.96 KiB / 800 KiB budget
+JavaScript gzip: 209.96 KiB / 250 KiB budget
+CSS raw: 98.31 KiB / 125 KiB budget
+CSS gzip: 18.33 KiB / 30 KiB budget
+Total gzip: 228.29 KiB / 300 KiB budget
+Production bundle budgets passed.
+=== PASS: Bundle budget
+
+=== Install ephemeral Playwright test runner
+$ npm install --no-save --package-lock=false @playwright/test@1.56.1
+
+added 3 packages, removed 1 package, changed 13 packages, and audited 107 packages in 9s
+
+19 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+=== PASS: Install ephemeral Playwright test runner
+
+=== Install Chromium and its system dependencies
+$ npx playwright install --with-deps chromium
+Installing dependencies...
+Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:2 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:4 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:5 https://download.docker.com/linux/ubuntu noble InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+libasound2t64 is already the newest version (1.2.11-1ubuntu0.5).
+libatk-bridge2.0-0t64 is already the newest version (2.52.0-1build1).
+libatk1.0-0t64 is already the newest version (2.52.0-1build1).
+libatspi2.0-0t64 is already the newest version (2.52.0-1build1).
+libcairo2 is already the newest version (1.18.0-3build1).
+libcups2t64 is already the newest version (2.4.7-1.2ubuntu7.14).
+libdbus-1-3 is already the newest version (1.14.10-4ubuntu4.1).
+libdrm2 is already the newest version (2.4.125-1ubuntu0.1~24.04.2).
+libgbm1 is already the newest version (25.2.8-0ubuntu0.24.04.5).
+libglib2.0-0t64 is already the newest version (2.80.0-6ubuntu3.10).
+libnspr4 is already the newest version (2:4.35-1.1build1).
+libnss3 is already the newest version (2:3.98-1ubuntu0.3).
+libpango-1.0-0 is already the newest version (1.52.1+ds-1build1).
+libx11-6 is already the newest version (2:1.8.7-1ubuntu0.1).
+libxcb1 is already the newest version (1.15-1ubuntu2).
+libxcomposite1 is already the newest version (1:0.4.5-1build3).
+libxdamage1 is already the newest version (1:1.1.6-1build1).
+libxext6 is already the newest version (2:1.3.4-1build2).
+libxfixes3 is already the newest version (1:6.0.0-2build1).
+libxkbcommon0 is already the newest version (1.6.0-1build1).
+libxrandr2 is already the newest version (2:1.5.2-2build1).
+xvfb is already the newest version (2:21.1.12-1ubuntu1.9).
+fonts-noto-color-emoji is already the newest version (2.047-0ubuntu0.24.04.1).
+fonts-unifont is already the newest version (1:15.1.01-1build1).
+libfontconfig1 is already the newest version (2.15.0-1.1ubuntu2).
+libfreetype6 is already the newest version (2.13.2+dfsg-1ubuntu0.2).
+xfonts-cyrillic is already the newest version (1:1.0.5+nmu1).
+xfonts-scalable is already the newest version (1:1.0.3-1.3).
+fonts-liberation is already the newest version (1:2.1.5-3).
+fonts-ipafont-gothic is already the newest version (00303-21ubuntu1).
+fonts-wqy-zenhei is already the newest version (0.9.45-8).
+fonts-tlwg-loma-otf is already the newest version (1:0.7.3-1).
+fonts-freefont-ttf is already the newest version (20211204+svn4273-2).
+0 upgraded, 0 newly installed, 0 to remove and 67 not upgraded.
+=== PASS: Install Chromium and its system dependencies
+
+=== Browser qualification (default build; only the CSP journey skips without a policy, as in CI)
+$ npx playwright test
+
+Running 68 tests using 2 workers
+
+  -   1 [workspace] › e2e/csp.pw.mjs:5:1 › enforced Content-Security-Policy causes no violations across every workspace and core action
+  ✓   3 [workspace] › e2e/service-worker.pw.mjs:27:1 › each build registers its own worker; a new deployment replaces the old cache, and the app still opens offline (3.3s)
+  ✓   4 [workspace] › e2e/service-worker.pw.mjs:60:1 › a malformed build ID cannot choose an arbitrary cache name (2.5s)
+  ✓   5 [workspace] › e2e/service-worker.pw.mjs:67:1 › the asset cache stays bounded and never evicts the app shell or its entry bundle (2.7s)
+  ✓   6 [workspace] › e2e/workspaces.pw.mjs:19:1 › dashboard, skip navigation, command palette and workspace navigation (735ms)
+  ✓   7 [workspace] › e2e/workspaces.pw.mjs:39:1 › creates an assignment and updates its local workflow status (1.3s)
+  ✓   2 [workspace] › e2e/accessibility.pw.mjs:21:3 › midnight theme: names, structure and WCAG AA text contrast on every route (11.5s)
+  ✓   8 [workspace] › e2e/workspaces.pw.mjs:58:1 › creates and edits the connected calendar agenda (1.4s)
+  ✓  10 [workspace] › e2e/workspaces.pw.mjs:74:1 › creates a course and exposes its course hub (1.1s)
+  ✓  11 [workspace] › e2e/workspaces.pw.mjs:88:1 › creates a course-linked resource in the personal library (1.9s)
+  ✓  12 [workspace] › e2e/workspaces.pw.mjs:98:1 › records an explicit grade without inferring it from assignment status (1.1s)
+  ✓  13 [workspace] › e2e/workspaces.pw.mjs:111:1 › saves a writing draft and runs the local structural review (1.2s)
+  ✓  14 [workspace] › e2e/workspaces.pw.mjs:122:1 › uses self-guided flashcard practice without timed tests or graded attempts (662ms)
+  ✓  15 [workspace] › e2e/workspaces.pw.mjs:133:1 › persists the selected theme across reloads (1.5s)
+  ✓   9 [workspace] › e2e/accessibility.pw.mjs:21:3 › light theme: names, structure and WCAG AA text contrast on every route (8.7s)
+  ✓  16 [workspace] › e2e/workspaces.pw.mjs:143:1 › keeps AI and Canvas clearly in their unconnected demo boundaries (1.6s)
+  ✓  17 [workspace] › e2e/accessibility.pw.mjs:48:1 › keyboard: every focusable element in the tab order shows a focus indicator and there is no trap (1.8s)
+  ✓  18 [workspace] › e2e/workspaces.pw.mjs:156:1 › keeps the dashboard and assignments usable at an iPad Pro portrait viewport (922ms)
+  ✓  20 [workspace] › e2e/workspaces.pw.mjs:169:1 › loads the cached application shell after network loss (1.0s)
+  ✓  19 [workspace] › e2e/accessibility.pw.mjs:77:3 › 320px reflow (WCAG 1.4.10): no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (3.7s)
+  ✓  21 [workspace] › e2e/workspaces.pw.mjs:183:1 › preserves concurrent edits until the conflict bundle save is acknowledged (3.7s)
+  ✓  23 [workspace] › e2e/workspaces.pw.mjs:238:1 › tells the student when saved data cannot be loaded and never replaces it silently (1.9s)
+  ✓  22 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad mini portrait: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (3.7s)
+  ✓  24 [workspace] › e2e/workspaces.pw.mjs:321:1 › Settings lists archived recovery copies and downloads or removes them only on confirmation (1.9s)
+  ✓  26 [workspace] › e2e/workspaces.pw.mjs:353:1 › attachment check finds a file left by an interrupted attach and removes only that file after confirmation (2.4s)
+  ✓  25 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad Pro 12.9 portrait: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (3.9s)
+  ✓  27 [workspace] › e2e/workspaces.pw.mjs:382:1 › attachment cleanup spares recent files, files named by conflict copies, and files another tab links after the check (1.5s)
+  ✓  29 [workspace] › e2e/workspaces.pw.mjs:414:1 › attachment check refuses to run while saved data is unreadable and deletes nothing (1.3s)
+  ✓  30 [workspace] › e2e/workspaces.pw.mjs:427:1 › removing an attachment from its assignment removes its stored bytes too (1.4s)
+  ✓  28 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad Pro 12.9 landscape: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (4.3s)
+  ✓  31 [workspace] › e2e/workspaces.pw.mjs:439:1 › opens and reloads deep links directly, online and offline (1.5s)
+  ✓  32 [workspace] › e2e/accessibility.pw.mjs:92:1 › reduced motion: no transition or animation runs when the user asks for reduced motion (1.8s)
+  ✓  33 [workspace] › e2e/workspaces.pw.mjs:461:1 › when browser storage is full, start-fresh refuses to replace unreadable data, then succeeds once space is freed (854ms)
+  ✓  34 [workspace] › e2e/workspaces.pw.mjs:486:1 › removing an attachment while the workspace cannot be saved keeps the file bytes the saved workspace still lists (1.2s)
+  ✓  35 [simulated-provider] › e2e/coursework.pw.mjs:52:1 › J59 gate closed: the saved workspace stays version 1; v2-only choices are unavailable and say why (1.4s)
+  ✓  36 [workspace] › e2e/workspaces.pw.mjs:502:1 › resetting the workspace keeps attachment bytes that a preserved conflict copy still names (1.4s)
+  ✓  38 [workspace] › e2e/workspaces.pw.mjs:516:1 › a change saved in one tab appears in another open tab without a reload, and both tabs keep editing safely (1.9s)
+  ✓  39 [workspace] › e2e/workspaces.pw.mjs:540:1 › forged, malformed, duplicate and stale events change nothing (1.4s)
+  ✓  37 [simulated-provider] › e2e/coursework.pw.mjs:76:1 › J60 personal Completed on a Canvas assignment never reads as submitted and survives a refresh (4.7s)
+  ✓  40 [workspace] › e2e/workspaces.pw.mjs:559:1 › a tab showing unreadable-data recovery never adopts another tab's workspace automatically (1.2s)
+  ✓  41 [simulated-provider] › e2e/coursework.pw.mjs:110:1 › J61 workspace archive: attachment bytes survive a reset and come back byte for byte from the archive (2.0s)
+  ✓  42 [workspace] › e2e/workspaces.pw.mjs:574:1 › D-3: demo assignments are labelled DEMO and stay editable; your own assignments are labelled PERSONAL (1.6s)
+  ✓  43 [simulated-provider] › e2e/coursework.pw.mjs:139:1 › J62 a damaged archive is refused and nothing changes (1.1s)
+  ✓  44 [workspace] › e2e/workspaces.pw.mjs:598:1 › FC-1: when browser storage refuses writes from the start, the app says so, keeps working in memory and stores no attachment (1.4s)
+  ✓  45 [simulated-provider] › e2e/coursework.pw.mjs:156:1 › J63 an interrupted restore is reported at the next start; copied files are removed only after confirmation (1.1s)
+  ✓  46 [workspace] › e2e/workspaces.pw.mjs:618:1 › FC-2: when IndexedDB cannot open, attaching reports the failure and the workspace keeps no dangling attachment (727ms)
+  ✓  48 [workspace] › e2e/workspaces.pw.mjs:629:1 › FC-3: while a conflict is open, further changes are preserved as conflicts, never published or adopted (1.8s)
+  ✓  47 [simulated-provider] › e2e/coursework.pw.mjs:177:1 › J64 regression D-502-D1: the JSON backup exports while Canvas is connected (2.2s)
+  ✓  50 [simulated-provider] › e2e/coursework.pw.mjs:190:1 › J65 planning groups and the calendar keep finished work visible but apart (1.0s)
+  -  51 [simulated-provider] › e2e/coursework.pw.mjs:233:1 › J66 @o2 T-M14/T-M15: v1 data opens unchanged, the first change upgrades archive-first, attachments untouched, rollback restores the exact original
+  ✓  49 [workspace] › e2e/workspaces.pw.mjs:667:1 › FC-4: an edit made offline is saved locally and survives an offline reload (1.6s)
+  -  52 [simulated-provider] › e2e/coursework.pw.mjs:280:1 › J67 @o2 a stored workspace from a newer, unknown schema version shows the recovery banner and is never overwritten
+  ✓  53 [workspace] › e2e/workspaces.pw.mjs:682:1 › WC-03: the course editor has no progress field and progress is derived from the course's assignments (2.1s)
+  ✓  55 [workspace] › e2e/workspaces.pw.mjs:737:1 › WC-05: the Gradebook shows Scored while the stored grade status stays graded (1.3s)
+  ✓  54 [simulated-provider] › e2e/coursework.pw.mjs:291:1 › J68 work destinations: Google document from the instructions, external tool through Canvas, writing to the Canvas page (3.4s)
+  ✓  56 [workspace] › e2e/workspaces.pw.mjs:765:1 › preview identity: every screen says the NORTHSTAR version's development preview and names the exact commit (1.1s)
+  ✓  57 [simulated-provider] › e2e/provider.pw.mjs:58:1 › J47 connect the simulated provider: canonical Canvas records appear once in every workspace, read-only and labelled (2.5s)
+  ✓  58 [simulated-provider] › e2e/provider.pw.mjs:96:1 › J48 official record and personal plan stay separate; a provider refresh never overwrites the plan (4.8s)
+  ✓  59 [simulated-provider] › e2e/provider.pw.mjs:120:1 › J49 graded work shows official feedback, rubric points and grade; hidden scores are not shown as zero (2.2s)
+  ✓  60 [simulated-provider] › e2e/provider.pw.mjs:134:1 › J50 course hub: modules in order with coverage disclosure, permission-denied files, page body read on demand and sanitized (3.1s)
+  ✓  61 [simulated-provider] › e2e/provider.pw.mjs:153:1 › J51 offline: cached Canvas data stays readable, an offline plan edit is pending, and reconnect reconciles it (2.1s)
+  ✓  62 [simulated-provider] › e2e/provider.pw.mjs:175:1 › J52 an official due date moving before the personal target becomes a review notice; both dates are kept (3.2s)
+  ✓  63 [simulated-provider] › e2e/provider.pw.mjs:193:1 › J53 cross-tab: a personal plan saved in one tab appears in another without a reload (2.2s)
+  ✓  64 [simulated-provider] › e2e/provider.pw.mjs:207:1 › J54 revoked authorization stops reads, keeps cached data stale-labelled, and disconnect preserves personal data (5.3s)
+  ✓  65 [simulated-provider] › e2e/provider.pw.mjs:229:1 › J56 a sync interrupted by a reload is cancelled, never left running, and the next refresh completes (D2) (3.5s)
+  ✓  66 [simulated-provider] › e2e/provider.pw.mjs:245:1 › J55 accessibility of the connected provider surfaces: names, WCAG AA contrast and 24px targets, both themes (4.3s)
+  ✓  67 [simulated-provider] › e2e/recovery-acceptance.pw.mjs:31:1 › Test A (J57) raw recovery: an unreadable provider store is never replaced; the raw download preserves it; reload keeps it (2.9s)
+  ✓  68 [simulated-provider] › e2e/recovery-acceptance.pw.mjs:94:1 › Test B (J58) remove all Canvas data: provider records are removed, the personal plan and local workspace stay intact (4.4s)
+
+  3 skipped
+  65 passed (1.7m)
+=== PASS: Browser qualification (default build; only the CSP journey skips without a policy, as in CI)
+
+=== Build with the opt-in CSP
+$ env NORTHSTAR_CSP=enforce npm run build
+
+> @northstar/web@5.0.2 build
+> tsc -b tsconfig.json tsconfig.server.json && vite build
+
+[36mvite v6.4.6 [32mbuilding for production...[36m[39m
+transforming...
+[32m✓[39m 2033 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m  1.24 kB[22m[1m[22m[2m │ gzip:   0.59 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-BDYwBugi.css  [39m[1m[2m100.67 kB[22m[1m[22m[2m │ gzip:  18.77 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-BPw2Q5kZ.js   [39m[1m[2m716.76 kB[22m[1m[22m[2m │ gzip: 215.00 kB[22m
+[32m✓ built in 2.41s[39m
+=== PASS: Build with the opt-in CSP
+
+=== Browser qualification (CSP enforced)
+$ npx playwright test
+
+Running 68 tests using 2 workers
+
+  ✓   2 [workspace] › e2e/csp.pw.mjs:5:1 › enforced Content-Security-Policy causes no violations across every workspace and core action (4.4s)
+  ✓   3 [workspace] › e2e/service-worker.pw.mjs:27:1 › each build registers its own worker; a new deployment replaces the old cache, and the app still opens offline (2.8s)
+  ✓   4 [workspace] › e2e/service-worker.pw.mjs:60:1 › a malformed build ID cannot choose an arbitrary cache name (2.5s)
+  ✓   1 [workspace] › e2e/accessibility.pw.mjs:21:3 › midnight theme: names, structure and WCAG AA text contrast on every route (11.1s)
+  ✓   5 [workspace] › e2e/service-worker.pw.mjs:67:1 › the asset cache stays bounded and never evicts the app shell or its entry bundle (2.1s)
+  ✓   7 [workspace] › e2e/workspaces.pw.mjs:19:1 › dashboard, skip navigation, command palette and workspace navigation (887ms)
+  ✓   8 [workspace] › e2e/workspaces.pw.mjs:39:1 › creates an assignment and updates its local workflow status (1.3s)
+  ✓   9 [workspace] › e2e/workspaces.pw.mjs:58:1 › creates and edits the connected calendar agenda (1.2s)
+  ✓  10 [workspace] › e2e/workspaces.pw.mjs:74:1 › creates a course and exposes its course hub (1.3s)
+  ✓  11 [workspace] › e2e/workspaces.pw.mjs:88:1 › creates a course-linked resource in the personal library (1.3s)
+  ✓  12 [workspace] › e2e/workspaces.pw.mjs:98:1 › records an explicit grade without inferring it from assignment status (1.2s)
+  ✓   6 [workspace] › e2e/accessibility.pw.mjs:21:3 › light theme: names, structure and WCAG AA text contrast on every route (8.7s)
+  ✓  13 [workspace] › e2e/workspaces.pw.mjs:111:1 › saves a writing draft and runs the local structural review (1.1s)
+  ✓  15 [workspace] › e2e/workspaces.pw.mjs:122:1 › uses self-guided flashcard practice without timed tests or graded attempts (608ms)
+  ✓  14 [workspace] › e2e/accessibility.pw.mjs:48:1 › keyboard: every focusable element in the tab order shows a focus indicator and there is no trap (1.6s)
+  ✓  16 [workspace] › e2e/workspaces.pw.mjs:133:1 › persists the selected theme across reloads (1.6s)
+  ✓  18 [workspace] › e2e/workspaces.pw.mjs:143:1 › keeps AI and Canvas clearly in their unconnected demo boundaries (1.7s)
+  ✓  19 [workspace] › e2e/workspaces.pw.mjs:156:1 › keeps the dashboard and assignments usable at an iPad Pro portrait viewport (831ms)
+  ✓  17 [workspace] › e2e/accessibility.pw.mjs:77:3 › 320px reflow (WCAG 1.4.10): no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (3.9s)
+  ✓  20 [workspace] › e2e/workspaces.pw.mjs:169:1 › loads the cached application shell after network loss (1.2s)
+  ✓  21 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad mini portrait: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (4.2s)
+  ✓  22 [workspace] › e2e/workspaces.pw.mjs:183:1 › preserves concurrent edits until the conflict bundle save is acknowledged (4.9s)
+  ✓  23 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad Pro 12.9 portrait: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (3.4s)
+  ✓  24 [workspace] › e2e/workspaces.pw.mjs:238:1 › tells the student when saved data cannot be loaded and never replaces it silently (1.8s)
+  ✓  26 [workspace] › e2e/workspaces.pw.mjs:321:1 › Settings lists archived recovery copies and downloads or removes them only on confirmation (1.8s)
+  ✓  27 [workspace] › e2e/workspaces.pw.mjs:353:1 › attachment check finds a file left by an interrupted attach and removes only that file after confirmation (1.7s)
+  ✓  25 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad Pro 12.9 landscape: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (4.8s)
+  ✓  28 [workspace] › e2e/workspaces.pw.mjs:382:1 › attachment cleanup spares recent files, files named by conflict copies, and files another tab links after the check (1.7s)
+  ✓  29 [workspace] › e2e/accessibility.pw.mjs:92:1 › reduced motion: no transition or animation runs when the user asks for reduced motion (1.6s)
+  ✓  30 [workspace] › e2e/workspaces.pw.mjs:414:1 › attachment check refuses to run while saved data is unreadable and deletes nothing (1.4s)
+  ✓  31 [workspace] › e2e/workspaces.pw.mjs:427:1 › removing an attachment from its assignment removes its stored bytes too (1.3s)
+  ✓  32 [simulated-provider] › e2e/coursework.pw.mjs:52:1 › J59 gate closed: the saved workspace stays version 1; v2-only choices are unavailable and say why (1.2s)
+  ✓  33 [workspace] › e2e/workspaces.pw.mjs:439:1 › opens and reloads deep links directly, online and offline (1.3s)
+  ✓  35 [workspace] › e2e/workspaces.pw.mjs:461:1 › when browser storage is full, start-fresh refuses to replace unreadable data, then succeeds once space is freed (924ms)
+  ✓  36 [workspace] › e2e/workspaces.pw.mjs:486:1 › removing an attachment while the workspace cannot be saved keeps the file bytes the saved workspace still lists (1.4s)
+  ✓  34 [simulated-provider] › e2e/coursework.pw.mjs:76:1 › J60 personal Completed on a Canvas assignment never reads as submitted and survives a refresh (4.3s)
+  ✓  37 [workspace] › e2e/workspaces.pw.mjs:502:1 › resetting the workspace keeps attachment bytes that a preserved conflict copy still names (1.3s)
+  ✓  38 [simulated-provider] › e2e/coursework.pw.mjs:110:1 › J61 workspace archive: attachment bytes survive a reset and come back byte for byte from the archive (2.1s)
+  ✓  39 [workspace] › e2e/workspaces.pw.mjs:516:1 › a change saved in one tab appears in another open tab without a reload, and both tabs keep editing safely (2.0s)
+  ✓  40 [simulated-provider] › e2e/coursework.pw.mjs:139:1 › J62 a damaged archive is refused and nothing changes (1.3s)
+  ✓  41 [workspace] › e2e/workspaces.pw.mjs:540:1 › forged, malformed, duplicate and stale events change nothing (1.5s)
+  ✓  42 [simulated-provider] › e2e/coursework.pw.mjs:156:1 › J63 an interrupted restore is reported at the next start; copied files are removed only after confirmation (921ms)
+  ✓  43 [workspace] › e2e/workspaces.pw.mjs:559:1 › a tab showing unreadable-data recovery never adopts another tab's workspace automatically (1.3s)
+  ✓  44 [simulated-provider] › e2e/coursework.pw.mjs:177:1 › J64 regression D-502-D1: the JSON backup exports while Canvas is connected (2.0s)
+  ✓  45 [workspace] › e2e/workspaces.pw.mjs:574:1 › D-3: demo assignments are labelled DEMO and stay editable; your own assignments are labelled PERSONAL (1.4s)
+  ✓  46 [simulated-provider] › e2e/coursework.pw.mjs:190:1 › J65 planning groups and the calendar keep finished work visible but apart (852ms)
+  -  48 [simulated-provider] › e2e/coursework.pw.mjs:233:1 › J66 @o2 T-M14/T-M15: v1 data opens unchanged, the first change upgrades archive-first, attachments untouched, rollback restores the exact original
+  -  49 [simulated-provider] › e2e/coursework.pw.mjs:280:1 › J67 @o2 a stored workspace from a newer, unknown schema version shows the recovery banner and is never overwritten
+  ✓  47 [workspace] › e2e/workspaces.pw.mjs:598:1 › FC-1: when browser storage refuses writes from the start, the app says so, keeps working in memory and stores no attachment (1.7s)
+  ✓  51 [workspace] › e2e/workspaces.pw.mjs:618:1 › FC-2: when IndexedDB cannot open, attaching reports the failure and the workspace keeps no dangling attachment (859ms)
+  ✓  52 [workspace] › e2e/workspaces.pw.mjs:629:1 › FC-3: while a conflict is open, further changes are preserved as conflicts, never published or adopted (2.0s)
+  ✓  50 [simulated-provider] › e2e/coursework.pw.mjs:291:1 › J68 work destinations: Google document from the instructions, external tool through Canvas, writing to the Canvas page (3.4s)
+  ✓  53 [workspace] › e2e/workspaces.pw.mjs:667:1 › FC-4: an edit made offline is saved locally and survives an offline reload (1.4s)
+  ✓  54 [simulated-provider] › e2e/provider.pw.mjs:58:1 › J47 connect the simulated provider: canonical Canvas records appear once in every workspace, read-only and labelled (3.2s)
+  ✓  55 [workspace] › e2e/workspaces.pw.mjs:682:1 › WC-03: the course editor has no progress field and progress is derived from the course's assignments (2.4s)
+  ✓  57 [workspace] › e2e/workspaces.pw.mjs:737:1 › WC-05: the Gradebook shows Scored while the stored grade status stays graded (1.4s)
+  ✓  58 [workspace] › e2e/workspaces.pw.mjs:765:1 › preview identity: every screen says the NORTHSTAR version's development preview and names the exact commit (885ms)
+  ✓  56 [simulated-provider] › e2e/provider.pw.mjs:96:1 › J48 official record and personal plan stay separate; a provider refresh never overwrites the plan (5.3s)
+  ✓  59 [simulated-provider] › e2e/provider.pw.mjs:120:1 › J49 graded work shows official feedback, rubric points and grade; hidden scores are not shown as zero (2.6s)
+  ✓  60 [simulated-provider] › e2e/provider.pw.mjs:134:1 › J50 course hub: modules in order with coverage disclosure, permission-denied files, page body read on demand and sanitized (2.5s)
+  ✓  61 [simulated-provider] › e2e/provider.pw.mjs:153:1 › J51 offline: cached Canvas data stays readable, an offline plan edit is pending, and reconnect reconciles it (2.2s)
+  ✓  62 [simulated-provider] › e2e/provider.pw.mjs:175:1 › J52 an official due date moving before the personal target becomes a review notice; both dates are kept (3.8s)
+  ✓  63 [simulated-provider] › e2e/provider.pw.mjs:193:1 › J53 cross-tab: a personal plan saved in one tab appears in another without a reload (2.8s)
+  ✓  64 [simulated-provider] › e2e/provider.pw.mjs:207:1 › J54 revoked authorization stops reads, keeps cached data stale-labelled, and disconnect preserves personal data (5.7s)
+  ✓  65 [simulated-provider] › e2e/provider.pw.mjs:229:1 › J56 a sync interrupted by a reload is cancelled, never left running, and the next refresh completes (D2) (2.9s)
+  ✓  66 [simulated-provider] › e2e/provider.pw.mjs:245:1 › J55 accessibility of the connected provider surfaces: names, WCAG AA contrast and 24px targets, both themes (4.1s)
+  ✓  67 [simulated-provider] › e2e/recovery-acceptance.pw.mjs:31:1 › Test A (J57) raw recovery: an unreadable provider store is never replaced; the raw download preserves it; reload keeps it (2.8s)
+  ✓  68 [simulated-provider] › e2e/recovery-acceptance.pw.mjs:94:1 › Test B (J58) remove all Canvas data: provider records are removed, the personal plan and local workspace stay intact (4.3s)
+
+  2 skipped
+  66 passed (1.7m)
+=== PASS: Browser qualification (CSP enforced)
+
+=== Build with the O-2 upgrade gate opened for qualification only
+$ env NORTHSTAR_O2_GATE=qualification npm run build
+
+> @northstar/web@5.0.2 build
+> tsc -b tsconfig.json tsconfig.server.json && vite build
+
+[36mvite v6.4.6 [32mbuilding for production...[36m[39m
+transforming...
+[32m✓[39m 2033 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m  0.92 kB[22m[1m[22m[2m │ gzip:   0.45 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-BDYwBugi.css  [39m[1m[2m100.67 kB[22m[1m[22m[2m │ gzip:  18.77 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-BeuPJjoj.js   [39m[1m[2m716.77 kB[22m[1m[22m[2m │ gzip: 215.00 kB[22m
+[32m✓ built in 2.40s[39m
+=== PASS: Build with the O-2 upgrade gate opened for qualification only
+
+=== Browser qualification (O-2 gate open: v1 -> v2 upgrade journeys)
+$ npx playwright test
+
+Running 68 tests using 2 workers
+
+  -   2 [workspace] › e2e/csp.pw.mjs:5:1 › enforced Content-Security-Policy causes no violations across every workspace and core action
+  ✓   3 [workspace] › e2e/service-worker.pw.mjs:27:1 › each build registers its own worker; a new deployment replaces the old cache, and the app still opens offline (3.4s)
+  ✓   4 [workspace] › e2e/service-worker.pw.mjs:60:1 › a malformed build ID cannot choose an arbitrary cache name (2.5s)
+  ✓   5 [workspace] › e2e/service-worker.pw.mjs:67:1 › the asset cache stays bounded and never evicts the app shell or its entry bundle (2.3s)
+  ✓   6 [workspace] › e2e/workspaces.pw.mjs:19:1 › dashboard, skip navigation, command palette and workspace navigation (856ms)
+  ✓   7 [workspace] › e2e/workspaces.pw.mjs:39:1 › creates an assignment and updates its local workflow status (1.5s)
+  ✓   1 [workspace] › e2e/accessibility.pw.mjs:21:3 › midnight theme: names, structure and WCAG AA text contrast on every route (11.4s)
+  ✓   8 [workspace] › e2e/workspaces.pw.mjs:58:1 › creates and edits the connected calendar agenda (1.3s)
+  ✓  10 [workspace] › e2e/workspaces.pw.mjs:74:1 › creates a course and exposes its course hub (1.3s)
+  ✓  11 [workspace] › e2e/workspaces.pw.mjs:88:1 › creates a course-linked resource in the personal library (1.1s)
+  ✓  12 [workspace] › e2e/workspaces.pw.mjs:98:1 › records an explicit grade without inferring it from assignment status (1.2s)
+  ✓   9 [workspace] › e2e/accessibility.pw.mjs:21:3 › light theme: names, structure and WCAG AA text contrast on every route (8.4s)
+  ✓  14 [workspace] › e2e/accessibility.pw.mjs:48:1 › keyboard: every focusable element in the tab order shows a focus indicator and there is no trap (1.3s)
+  ✓  15 [workspace] › e2e/accessibility.pw.mjs:77:3 › 320px reflow (WCAG 1.4.10): no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (2.8s)
+  ✓  16 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad mini portrait: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (2.8s)
+  ✓  17 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad Pro 12.9 portrait: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (2.9s)
+  ✓  18 [workspace] › e2e/accessibility.pw.mjs:77:3 › iPad Pro 12.9 landscape: no horizontal scrolling and 24x24 targets (WCAG 2.5.8) on every route (3.0s)
+  ✓  19 [workspace] › e2e/accessibility.pw.mjs:92:1 › reduced motion: no transition or animation runs when the user asks for reduced motion (1.5s)
+  -  20 [simulated-provider] › e2e/coursework.pw.mjs:52:1 › J59 gate closed: the saved workspace stays version 1; v2-only choices are unavailable and say why
+  ✓  21 [simulated-provider] › e2e/coursework.pw.mjs:76:1 › J60 personal Completed on a Canvas assignment never reads as submitted and survives a refresh (3.4s)
+  ✓  22 [simulated-provider] › e2e/coursework.pw.mjs:110:1 › J61 workspace archive: attachment bytes survive a reset and come back byte for byte from the archive (1.6s)
+  ✓  23 [simulated-provider] › e2e/coursework.pw.mjs:139:1 › J62 a damaged archive is refused and nothing changes (945ms)
+  ✓  24 [simulated-provider] › e2e/coursework.pw.mjs:156:1 › J63 an interrupted restore is reported at the next start; copied files are removed only after confirmation (842ms)
+  ✓  25 [simulated-provider] › e2e/coursework.pw.mjs:177:1 › J64 regression D-502-D1: the JSON backup exports while Canvas is connected (1.9s)
+  ✓  26 [simulated-provider] › e2e/coursework.pw.mjs:190:1 › J65 planning groups and the calendar keep finished work visible but apart (759ms)
+  ✓  27 [simulated-provider] › e2e/coursework.pw.mjs:233:1 › J66 @o2 T-M14/T-M15: v1 data opens unchanged, the first change upgrades archive-first, attachments untouched, rollback restores the exact original (1.2s)
+  ✘  13 [workspace] › e2e/workspaces.pw.mjs:111:1 › saves a writing draft and runs the local structural review (30.1s)
+  ✓  28 [simulated-provider] › e2e/coursework.pw.mjs:280:1 › J67 @o2 a stored workspace from a newer, unknown schema version shows the recovery banner and is never overwritten (716ms)
+  ✓  30 [workspace] › e2e/workspaces.pw.mjs:122:1 › uses self-guided flashcard practice without timed tests or graded attempts (792ms)
+  ✓  31 [workspace] › e2e/workspaces.pw.mjs:133:1 › persists the selected theme across reloads (1.5s)
+  ✓  29 [simulated-provider] › e2e/coursework.pw.mjs:291:1 › J68 work destinations: Google document from the instructions, external tool through Canvas, writing to the Canvas page (3.3s)
+  ✓  32 [workspace] › e2e/workspaces.pw.mjs:143:1 › keeps AI and Canvas clearly in their unconnected demo boundaries (1.7s)
+  ✓  34 [workspace] › e2e/workspaces.pw.mjs:156:1 › keeps the dashboard and assignments usable at an iPad Pro portrait viewport (882ms)
+  ✓  35 [workspace] › e2e/workspaces.pw.mjs:169:1 › loads the cached application shell after network loss (974ms)
+  ✓  33 [simulated-provider] › e2e/provider.pw.mjs:58:1 › J47 connect the simulated provider: canonical Canvas records appear once in every workspace, read-only and labelled (3.9s)
+  ✓  36 [workspace] › e2e/workspaces.pw.mjs:183:1 › preserves concurrent edits until the conflict bundle save is acknowledged (4.5s)
+  ✓  38 [workspace] › e2e/workspaces.pw.mjs:238:1 › tells the student when saved data cannot be loaded and never replaces it silently (1.6s)
+  ✓  37 [simulated-provider] › e2e/provider.pw.mjs:96:1 › J48 official record and personal plan stay separate; a provider refresh never overwrites the plan (5.4s)
+  ✓  39 [workspace] › e2e/workspaces.pw.mjs:321:1 › Settings lists archived recovery copies and downloads or removes them only on confirmation (1.7s)
+  ✓  40 [simulated-provider] › e2e/provider.pw.mjs:120:1 › J49 graded work shows official feedback, rubric points and grade; hidden scores are not shown as zero (2.6s)
+  ✓  41 [workspace] › e2e/workspaces.pw.mjs:353:1 › attachment check finds a file left by an interrupted attach and removes only that file after confirmation (1.8s)
+  ✓  43 [workspace] › e2e/workspaces.pw.mjs:382:1 › attachment cleanup spares recent files, files named by conflict copies, and files another tab links after the check (1.4s)
+  ✓  44 [workspace] › e2e/workspaces.pw.mjs:414:1 › attachment check refuses to run while saved data is unreadable and deletes nothing (1.3s)
+  ✓  42 [simulated-provider] › e2e/provider.pw.mjs:134:1 › J50 course hub: modules in order with coverage disclosure, permission-denied files, page body read on demand and sanitized (3.3s)
+  ✓  45 [workspace] › e2e/workspaces.pw.mjs:427:1 › removing an attachment from its assignment removes its stored bytes too (1.2s)
+  ✓  47 [workspace] › e2e/workspaces.pw.mjs:439:1 › opens and reloads deep links directly, online and offline (1.7s)
+  ✓  46 [simulated-provider] › e2e/provider.pw.mjs:153:1 › J51 offline: cached Canvas data stays readable, an offline plan edit is pending, and reconnect reconciles it (3.6s)
+  ✓  48 [workspace] › e2e/workspaces.pw.mjs:461:1 › when browser storage is full, start-fresh refuses to replace unreadable data, then succeeds once space is freed (1.0s)
+  ✓  50 [workspace] › e2e/workspaces.pw.mjs:486:1 › removing an attachment while the workspace cannot be saved keeps the file bytes the saved workspace still lists (1.5s)
+  ✓  51 [workspace] › e2e/workspaces.pw.mjs:502:1 › resetting the workspace keeps attachment bytes that a preserved conflict copy still names (1.3s)
+  ✓  52 [workspace] › e2e/workspaces.pw.mjs:516:1 › a change saved in one tab appears in another open tab without a reload, and both tabs keep editing safely (1.6s)
+  ✓  49 [simulated-provider] › e2e/provider.pw.mjs:175:1 › J52 an official due date moving before the personal target becomes a review notice; both dates are kept (4.7s)
+  ✓  53 [workspace] › e2e/workspaces.pw.mjs:540:1 › forged, malformed, duplicate and stale events change nothing (1.4s)
+  ✓  55 [workspace] › e2e/workspaces.pw.mjs:559:1 › a tab showing unreadable-data recovery never adopts another tab's workspace automatically (1.1s)
+  ✓  54 [simulated-provider] › e2e/provider.pw.mjs:193:1 › J53 cross-tab: a personal plan saved in one tab appears in another without a reload (3.3s)
+  ✓  56 [workspace] › e2e/workspaces.pw.mjs:574:1 › D-3: demo assignments are labelled DEMO and stay editable; your own assignments are labelled PERSONAL (1.7s)
+  ✓  58 [workspace] › e2e/workspaces.pw.mjs:598:1 › FC-1: when browser storage refuses writes from the start, the app says so, keeps working in memory and stores no attachment (1.6s)
+  ✓  59 [workspace] › e2e/workspaces.pw.mjs:618:1 › FC-2: when IndexedDB cannot open, attaching reports the failure and the workspace keeps no dangling attachment (617ms)
+  ✓  60 [workspace] › e2e/workspaces.pw.mjs:629:1 › FC-3: while a conflict is open, further changes are preserved as conflicts, never published or adopted (1.8s)
+  ✓  57 [simulated-provider] › e2e/provider.pw.mjs:207:1 › J54 revoked authorization stops reads, keeps cached data stale-labelled, and disconnect preserves personal data (6.0s)
+  ✓  61 [workspace] › e2e/workspaces.pw.mjs:667:1 › FC-4: an edit made offline is saved locally and survives an offline reload (1.3s)
+  ✓  63 [workspace] › e2e/workspaces.pw.mjs:682:1 › WC-03: the course editor has no progress field and progress is derived from the course's assignments (2.2s)
+  ✓  64 [workspace] › e2e/workspaces.pw.mjs:737:1 › WC-05: the Gradebook shows Scored while the stored grade status stays graded (1.4s)
+  ✓  65 [workspace] › e2e/workspaces.pw.mjs:765:1 › preview identity: every screen says the NORTHSTAR version's development preview and names the exact commit (816ms)
+  ✓  62 [simulated-provider] › e2e/provider.pw.mjs:229:1 › J56 a sync interrupted by a reload is cancelled, never left running, and the next refresh completes (D2) (4.9s)
+  ✓  66 [simulated-provider] › e2e/provider.pw.mjs:245:1 › J55 accessibility of the connected provider surfaces: names, WCAG AA contrast and 24px targets, both themes (4.5s)
+  ✓  67 [simulated-provider] › e2e/recovery-acceptance.pw.mjs:31:1 › Test A (J57) raw recovery: an unreadable provider store is never replaced; the raw download preserves it; reload keeps it (2.7s)
+  ✓  68 [simulated-provider] › e2e/recovery-acceptance.pw.mjs:94:1 › Test B (J58) remove all Canvas data: provider records are removed, the personal plan and local workspace stay intact (4.7s)
+
+
+  1) [workspace] › e2e/workspaces.pw.mjs:111:1 › saves a writing draft and runs the local structural review 
+
+    [31mTest timeout of 30000ms exceeded.[39m
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+    [2m  - waiting for getByRole('button', { name: 'Save draft' })[22m
+    [2m    - locator resolved to <button disabled type="button" class="primary-action">…</button>[22m
+    [2m  - attempting click action[22m
+    [2m    2 × waiting for element to be visible, enabled and stable[22m
+    [2m      - element is not stable[22m
+    [2m    - retrying click action[22m
+    [2m    - waiting 20ms[22m
+    [2m    - waiting for element to be visible, enabled and stable[22m
+    [2m    - element is not stable[22m
+    [2m  2 × retrying click action[22m
+    [2m      - waiting 100ms[22m
+    [2m      - waiting for element to be visible, enabled and stable[22m
+    [2m      - element is not enabled[22m
+    [2m  56 × retrying click action[22m
+    [2m       - waiting 500ms[22m
+    [2m       - waiting for element to be visible, enabled and stable[22m
+    [2m       - element is not enabled[22m
+    [2m  - retrying click action[22m
+    [2m    - waiting 500ms[22m
+
+
+      114 |   await page.getByLabel("Draft title").fill("Browser qualification essay");
+      115 |   await page.getByLabel("Your writing").fill("This is a short sample draft. It is saved locally for a workflow check.");
+    > 116 |   await page.getByRole("button", { name: "Save draft" }).click();
+          |                                                          ^
+      117 |   await expect(page.getByText("Saved to this browser")).toBeVisible();
+      118 |   await page.getByRole("button", { name: "Review", exact: true }).click();
+      119 |   await expect(page.getByText("Moderate", { exact: true })).toBeVisible();
+        at /home/user/NORTHSTAR-2.0/apps/web/e2e/workspaces.pw.mjs:116:58
+
+    Error Context: test-results/workspaces.pw.mjs-saves-a--c8a13-the-local-structural-review-workspace/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/workspaces.pw.mjs-saves-a--c8a13-the-local-structural-review-workspace/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/workspaces.pw.mjs-saves-a--c8a13-the-local-structural-review-workspace/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [workspace] › e2e/workspaces.pw.mjs:111:1 › saves a writing draft and runs the local structural review 
+  2 skipped
+  65 passed (1.7m)
+=== FAIL: Browser qualification (O-2 gate open: v1 -> v2 upgrade journeys) (exit 1)
+
+=== Working tree is still clean after qualification
+$ clean_tree
+changed paths: 0
+=== PASS: Working tree is still clean after qualification
+
+finished: 2026-12-01T18:07:52Z
+commit:  b15f89150c8b68161d42513a849522ab47c52e50
+tree:    909cf4ebdda4b8d8341f8ddd6fb9e89b8591b4c7
+RESULT: ONE OR MORE STEPS FAILED for commit b15f89150c8b68161d42513a849522ab47c52e50 tree 909cf4ebdda4b8d8341f8ddd6fb9e89b8591b4c7

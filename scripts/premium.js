@@ -282,17 +282,36 @@ async function allPages(creds, path) {
   throw Error('Too many Canvas pages to sync safely. No changes were made.');
 }
 const typeOf = a => {
-  const types = Array.isArray(a.submission_types) ? a.submission_types : [];
-  if (types.includes('discussion_topic')) return 'Discussion';
-  if (types.includes('online_quiz')) return 'Quiz';
-  if (types.includes('external_tool')) return 'External Tool';
-  if (types.includes('online_upload')) return 'File Upload';
-  if (types.includes('online_text_entry')) return 'Writing';
-  if (types.includes('online_url')) return 'Website';
-  if (types.includes('media_recording')) return 'Media Recording';
-  if (types.includes('none')) return 'No Submission';
-  return 'Assignment';
+  const execution=window.NorthstarAssignmentExecution?.classify(a)||{kind:'unknown'};
+  return ({discussion:'Discussion',quiz:'Quiz',external_tool:'External Tool',google_assignments:'External Tool',google_drive_lti:'External Tool',student_annotation:'Student Annotation',media_recording:'Media Recording',file_upload:'File Upload',text_entry:'Writing',url:'Website',offline:'No Submission',offline_paper:'No Submission'})[execution.kind]||'Submission method unavailable';
 };
+function phase441Execution(a){
+  const input={...a};
+  if(!Array.isArray(input.submission_types)&&Array.isArray(a?.submissionTypes))input.submission_types=a.submissionTypes;
+  if(input.course_id==null&&input.courseId==null&&a?.canvasCourseId!=null)input.course_id=a.canvasCourseId;
+  return window.NorthstarAssignmentExecution?.classify(input)||{kind:'unknown',submissionTypes:[],submissionTypeState:'missing',safeFallback:true,availability:'unknown'};
+}
+function phase441ExecutionLabel(a,execution){
+  const x=execution||phase441Execution(a);
+  const labels={external_tool:'External tool',google_assignments:'Google Assignments',google_drive_lti:'Google Drive LTI',student_annotation:'Canvas Student Annotation',quiz:'Canvas Quiz',discussion:'Canvas Discussion',media_recording:'Canvas Media Recording',file_upload:'Online file upload',text_entry:'Text entry',url:'URL submission',offline:'Offline · no online submission',offline_paper:'Offline · on paper',unknown:'Submission method unavailable'};
+  const parts=(x.submissionTypes||[]).filter(t=>['online_upload','online_text_entry','online_url'].includes(t));
+  return parts.length>1?(labels[x.kind]||labels.unknown)+' · '+parts.map(t=>t==='online_upload'?'File upload':t==='online_text_entry'?'Text entry':'URL').join(' + '):(labels[x.kind]||labels.unknown);
+}
+function phase441ResourceSummary(a){
+  const rows=Array.isArray(a?.attachments)?a.attachments:Array.isArray(a?.resources)?a.resources:[];
+  return [...new Set(rows.map(file=>window.NorthstarAssignmentExecution?.classifyResource(file)?.label).filter(Boolean))].join(' · ');
+}
+function phase441CanvasAssignmentUrl(a,c,details){
+  const base=getCredentials()?.base||'';
+  for(const value of [details?.html_url,a?.canvasUrl]){
+    try{const u=new URL(value);if(u.protocol==='https:'&&u.origin===base&&!u.username&&!u.password)return u.href;}catch{}
+  }
+  const courseId=Number(c?.canvasId),assignmentId=Number(a?.canvasId);
+  if(base&&Number.isSafeInteger(courseId)&&courseId>0&&Number.isSafeInteger(assignmentId)&&assignmentId>0){
+    try{const u=new URL('/courses/'+courseId+'/assignments/'+assignmentId,base);if(u.origin===base)return u.href;}catch{}
+  }
+  return '';
+}
 function numberOrNull(value) { return CANVAS_SYNC.numberOrNull(value); }
 function courseEnrollmentGrade(course) { return CANVAS_SYNC.courseGrade(course); }
 function convertCourses(rows) {
@@ -300,10 +319,12 @@ function convertCourses(rows) {
   return rows.filter(c => Number.isInteger(c.id)).map((c,i)=>({id:'canvas_'+c.id, code:safe(c.course_code || 'COURSE'), name:safe(c.name || 'Untitled course'), prof:'Canvas course', office:'Not available', color:palette[i%palette.length], grade:0, credits:0, modules:[], canvasId:c.id, canvasUrl: c.html_url, canvasGrade:courseEnrollmentGrade(c)}));
 }
 function convertAssignments(rows,c,base) {
-  return rows.filter(a => Number.isInteger(a.id)).map(a=>{
-    const sub=CANVAS_SYNC.submission(a.submission), parsed = a.due_at ? new Date(a.due_at) : null, hasDue = parsed && Number.isFinite(parsed.getTime());
-    let href=''; try { const u=new URL(a.html_url); if(u.protocol==='https:' && u.origin===base) href=u.href; } catch {}
-    return {id:'canvas_'+a.id+'_'+c.canvasId, canvasId:a.id, title:safe(a.name || 'Untitled assignment'), course:c.id, type:typeOf(a), due:hasDue?parsed:new Date('2999-01-01T00:00:00Z'), noDue:!hasDue, points:numberOrNull(a.points_possible)??0, priority:'Normal', status:sub.status, progress:sub.submitted?100:0, desc:asText(a.description).slice(0,1000) || 'Open this assignment in Canvas for its full instructions.', rubric:[], score:sub.score, grade:sub.grade, excused:sub.excused, missing:sub.missing, late:sub.late, latePolicyStatus:sub.latePolicyStatus, groupId:a.assignment_group_id, subState:sub.workflowState, submittedAt:sub.submittedAt, gradedAt:sub.gradedAt, attempt:sub.attempt, gradeMatchesCurrentSubmission:sub.gradeMatchesCurrentSubmission, submissionTypes:a.submission_types||[], allowedExtensions:a.allowed_extensions||[], annotatableAttachmentId:a.annotatable_attachment_id||null, canvasUrl:href, assignmentPublished:a.published!==false,lockedForUser:!!a.locked_for_user,unlockAt:a.unlock_at||null,lockAt:a.lock_at||null};
+  return rows.filter(a=>Number.isInteger(a.id)).map(a=>{
+    const sub=CANVAS_SYNC.submission(a.submission),parsed=a.due_at?new Date(a.due_at):null,hasDue=parsed&&Number.isFinite(parsed.getTime());
+    let href='';try{const u=new URL(a.html_url);if(u.protocol==='https:'&&u.origin===base)href=u.href;}catch{}
+    const item={id:'canvas_'+a.id+'_'+c.canvasId,canvasId:a.id,canvasCourseId:c.canvasId,title:safe(a.name||'Untitled assignment'),course:c.id,type:typeOf(a),due:hasDue?parsed:new Date('2999-01-01T00:00:00Z'),noDue:!hasDue,points:numberOrNull(a.points_possible)??0,priority:'Normal',status:sub.status,progress:sub.submitted?100:null,desc:asText(a.description).slice(0,1000)||'Open this assignment in Canvas for its full instructions.',rubric:[],score:sub.score,grade:sub.grade,excused:sub.excused,missing:sub.missing,late:sub.late,latePolicyStatus:sub.latePolicyStatus,groupId:a.assignment_group_id,subState:sub.workflowState,submittedAt:sub.submittedAt,gradedAt:sub.gradedAt,attempt:sub.attempt,gradeMatchesCurrentSubmission:sub.gradeMatchesCurrentSubmission,submissionTypes:Array.isArray(a.submission_types)?a.submission_types:null,allowedExtensions:Array.isArray(a.allowed_extensions)?a.allowed_extensions:[],annotatableAttachmentId:a.annotatable_attachment_id||null,externalToolTagAttributes:a.external_tool_tag_attributes||null,quizId:a.quiz_id||null,canvasUrl:href,attachmentSummary:phase441ResourceSummary({attachments:a.attachments||[]}),assignmentPublished:typeof a.published==='boolean'?a.published:null,lockedForUser:typeof a.locked_for_user==='boolean'?a.locked_for_user:null,unlockAt:a.unlock_at||null,lockAt:a.lock_at||null};
+    item.executionClassification=phase441Execution(item);
+    return item;
   });
 }
 const originalRenderDashboard=renderDashboard, originalRenderLab=renderLab;
@@ -345,11 +366,13 @@ matchesStatus = function(a){
 filterAndGo = function(f){statusFilter=f;showView('ledger');initLedger();};
 const oldRenderLedger=renderLedger;
 function ledgerRow(a){
-  const c=courseById(a.course); const st=statusOf(a);
+  const c=courseById(a.course); const st=statusOf(a),execution=phase441Execution(a);
+  const resource=phase441ResourceSummary(a)||a.attachmentSummary||'Resource details unavailable';
+  const route=execution.requiresProvider?'Official Canvas/provider workflow':execution.confirmedOffline?'In-person / paper':execution.kind==='unknown'?'Method unverified':'NORTHSTAR workspace';
   const stColor = st==="Overdue"||st==="Missing"?"badge-rose":st==="Due Today"?"badge-amber":st==="Completed"||st==="Submitted"?"badge-green":st==="In Progress"||st==="Awaiting Grading"?"badge-cyan":"badge-violet";
   const barCls = st==="Overdue"||st==="Missing"?"rose":st==="Completed"||st==="Submitted"?"green":"";
   return `<div class="ledger-row" style="--lc:${c.color}" onclick="openWorkspace('${a.id}')">
-    <div><h4>${esc(a.title)}</h4><div class="meta">${typeIcon(a.type)} ${a.type} · ${a.points} pts · ${a.priority} priority ${a.score!=null?`· <b style="color:#6ee7b7">${a.score}/${a.points}</b>`:""}</div></div>
+    <div><h4>${esc(a.title)}</h4><div class="meta">${typeIcon(a.type)} ${esc(phase441ExecutionLabel(a,execution))} · ${esc(resource)} · ${esc(route)} · ${a.points} pts · ${a.priority} priority ${a.score!=null?`· <b style="color:#6ee7b7">${a.score}/${a.points}</b>`:""}</div></div>
     <div class="hide-ipad"><span class="course-chip" style="background:${c.color}22;color:${c.color}"><span class="dotc" style="background:${c.color}"></span>${c.code}</span><div class="meta">${c.name}</div></div>
     <div><b class="mono small">${fmtDate(a.due)}</b><div class="meta">${relDue(a.due)}</div></div>
     <div><div class="progress ${barCls}"><i style="width:${a.progress}%"></i></div><div class="meta mono">${a.progress}%</div></div>
@@ -545,13 +568,32 @@ function phase4RenderNewQuizPreview(a,c,quiz,items,creds){
     const pts=Number(item.points_possible);
     return '<article class="ns-newquiz-item"><div class="ns-newquiz-item-head"><span>ITEM '+(index+1)+' · '+safe(kind)+'</span><b>'+(Number.isFinite(pts)?pts+' pts':'')+'</b></div><h3>'+title+'</h3><div class="ns-newquiz-prompt">'+safePrompt+'</div></article>';
   }).join(''):'<div class="ns-room-empty"><div class="ns-room-empty-inner"><h3>Question preview unavailable</h3><p>The quiz itself was found, but Canvas did not return readable item content for this student session.</p></div></div>';
-  body.innerHTML='<div class="ns-newquiz-brief"><div><span class="eyebrow">NEW QUIZZES · CANVAS CONTENT</span><h2>'+safe(quiz.title||a.title)+'</h2><p>'+(Number.isFinite(points)?points+' points · ':'')+timeLabel+(quiz.workflow_state?' · '+safe(quiz.workflow_state.replace(/_/g,' ')):'')+'</p></div><div class="ns-newquiz-instructions">'+instructions+'</div><p class="ns-room-help">This preview is read-only. NORTHSTAR does not create a New Quizzes attempt or store New Quizzes answers. Use Canvas’s authenticated quiz player for the official timed attempt, answer submission and completion.</p><button class="btn btn-primary mt" type="button" id="nsLaunchNewQuiz">Open official New Quizzes player inside NORTHSTAR</button><p class="ns-room-help mt" id="nsNewQuizLaunchStatus">Canvas handles the timed attempt, answers and final submission through its authenticated student player.</p></div><div class="ns-newquiz-list"><div class="ns-newquiz-list-head"><span class="eyebrow">QUESTION PREVIEW</span><span class="ns-room-help">'+(rows?rows.length+' items':'Items not available')+'</span></div>'+itemHtml+'</div>';
+  body.innerHTML='<div class="ns-newquiz-brief"><div><span class="eyebrow">NEW QUIZZES · CANVAS CONTENT</span><h2>'+safe(quiz.title||a.title)+'</h2><p>'+(Number.isFinite(points)?points+' points · ':'')+timeLabel+(quiz.workflow_state?' · '+safe(quiz.workflow_state.replace(/_/g,' ')):'')+'</p></div><div class="ns-newquiz-instructions">'+instructions+'</div><p class="ns-room-help">This preview is read-only. NORTHSTAR does not create a New Quizzes attempt or store New Quizzes answers. Use Canvas’s authenticated quiz player for the official timed attempt, answer submission and completion.</p><div class="flex mt" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="button" id="nsLaunchNewQuiz">Open official New Quizzes player inside NORTHSTAR</button><button class="btn btn-ghost" type="button" id="nsRefreshNewQuizStatus">Refresh Canvas completion</button></div><p class="ns-room-help mt" id="nsNewQuizLaunchStatus">Canvas handles the timed attempt, answers and final submission through its authenticated student player.</p></div><div class="ns-newquiz-list"><div class="ns-newquiz-list-head"><span class="eyebrow">QUESTION PREVIEW</span><span class="ns-room-help">'+(rows?rows.length+' items':'Items not available')+'</span></div>'+itemHtml+'</div>';
   const launchButton=$('#nsLaunchNewQuiz');if(launchButton)launchButton.onclick=()=>launchCanvasAssignmentExperience('new-quiz');
+  const refreshButton=$('#nsRefreshNewQuizStatus');
+  if(refreshButton)refreshButton.onclick=async()=>{
+    const status=$('#nsNewQuizLaunchStatus');refreshButton.disabled=true;
+    if(status)status.textContent='Refreshing the official Canvas assignment submission record…';
+    try{
+      const record=await window.NorthstarWorkspace.getAssignmentSubmission({credentials:creds,courseId:c.canvasId,assignmentId:a.canvasId});
+      const sub=record.submission;
+      if(sub){
+        const state=String(sub.workflow_state||'unknown').toLowerCase();
+        const when=sub.submitted_at?new Date(sub.submitted_at).toLocaleString():'timestamp not provided';
+        a.status=CANVAS_SYNC.submission(sub).status;a.subState=state;a.attempt=Number(sub.attempt)||a.attempt;a.submittedAt=sub.submitted_at||null;a.score=sub.score??a.score;a.grade=sub.grade??a.grade;
+        if(status)status.textContent=['submitted','graded','pending_review'].includes(state)
+          ?'Canvas reports this New Quiz assignment as '+state+' · attempt '+(sub.attempt||'—')+' · '+when+'. The timed questions and final submission were completed in the official Canvas player, not inside NORTHSTAR.'
+          :'Canvas currently reports '+state+'. The official player still owns the New Quiz attempt and answer state.';
+      }else if(status)status.textContent='Canvas returned no submission record for this New Quiz assignment yet. The player result has not been confirmed.';
+      await persistCurrentSnapshot();refreshAll();
+    }catch(error){if(status)status.textContent='Canvas completion could not be confirmed: '+error.message+' The provider-owned attempt remains authoritative.';}
+    finally{refreshButton.disabled=false;}
+  };
   $('#nsQuizTitle').textContent=quiz.title||a.title;
   $('#nsQuizSubhead').textContent=(rows?rows.length+' items':'Question preview unavailable')+' · New Quizzes · official attempt remains in Canvas';
 }
 async function openCanvasQuiz(a){
-  activeAssignment=a;const c=courseById(a.course),creds=getCredentials(),quizId=a.quizId||a.canvasId;
+  phase4QuizCompleting=false;activeAssignment=a;const c=courseById(a.course),creds=getCredentials(),quizId=a.quizId||a.canvasId;
   $('#workspace').innerHTML='<div class="ns-assignment-page"><header class="ns-room-header"><button class="ns-room-back" onclick="closeAssignmentRoom()"><span>←</span> Back to coursework</button><div class="ns-room-title"><span class="eyebrow">'+safe(c.code)+' / CANVAS QUIZ</span><h1 id="nsQuizTitle">'+safe(a.title)+'</h1><p id="nsQuizSubhead">Loading official quiz details…</p></div><div class="ns-room-actions"><span class="ns-room-status">Canvas connected</span><button class="btn btn-ghost btn-sm" id="phase4HideAssignment">'+(phase4IsHidden(a)?'Restore':'Hide')+'</button></div></header><div class="ns-room-layout" style="grid-template-columns:minmax(0,1fr)"><section class="ns-room-main"><div class="ns-room-card"><div class="ns-room-card-head"><div><span class="eyebrow">ASSESSMENT WORKSPACE</span><h2>Quiz environment</h2><p>Canvas-authoritative assessment workspace</p></div></div><div class="ns-room-panel" id="nsQuizBody">'+window.NorthstarAssignmentRoom.loadingMarkup(a.title,c.code)+'</div></div></section></div></div>';
   $('#wsOverlay').classList.add('open');
   $('#phase4HideAssignment').onclick=()=>phase4ToggleHidden(a.id);
@@ -572,10 +614,13 @@ async function openCanvasQuiz(a){
     let currentSubmission=null;
     try{currentSubmission=await window.NorthstarWorkspace.getCurrentQuizSubmission({credentials:creds,courseId:c.canvasId,quizId});}
     catch(error){if(error.status!==404){$('#nsQuizBody').innerHTML='<div class="ns-room-loading-error"><h3>Could not verify your current attempt</h3><p>'+safe(error.message)+'</p><p class="ns-room-help">To prevent accidentally creating a duplicate attempt, NORTHSTAR will not offer a new quiz start until Canvas can confirm the current attempt state.</p></div>';return;}}
+    if(currentSubmission?.finished_at&&['complete','pending_review'].includes(String(currentSubmission.workflow_state||'').toLowerCase())){
+      phase4RenderQuizReceipt(a,quiz,currentSubmission);return;
+    }
     if(phase4IsActiveQuizSubmission(currentSubmission)){
       const saved=phase4ReadQuizSession(a);
       if(saved&&Number(saved.id)===Number(currentSubmission.id)&&Number(saved.attempt)===Number(currentSubmission.attempt)&&saved.validation_token){
-        try{const resumed=await window.NorthstarWorkspace.resumeQuiz({credentials:creds,courseId:c.canvasId,quizId,submission:currentSubmission,validationToken:saved.validation_token,accessCode:saved.accessCode||''});activeQuizSession={assignment:a,submission:resumed.submission,questions:resumed.questions,timing:resumed.timing||null,accessCode:resumed.accessCode||'',flaggedQuestionIds:Array.isArray(saved.flaggedQuestionIds)?saved.flaggedQuestionIds:undefined,timeLimit:Number(quiz.time_limit)||0,extraTime:Number(resumed.submission.extra_time)||0};phase4RenderQuizAttempt();return;}
+        try{const resumed=await window.NorthstarWorkspace.resumeQuiz({credentials:creds,courseId:c.canvasId,quizId,submission:currentSubmission,validationToken:saved.validation_token,accessCode:saved.accessCode||''});activeQuizSession={assignment:a,quiz,submission:resumed.submission,questions:resumed.questions,timing:resumed.timing||null,accessCode:resumed.accessCode||'',flaggedQuestionIds:Array.isArray(saved.flaggedQuestionIds)?saved.flaggedQuestionIds:undefined,timeLimit:Number(quiz.time_limit)||0,extraTime:Number(resumed.submission.extra_time)||0};phase4RenderQuizAttempt();return;}
         catch(error){phase4ShowQuizRecoveryMessage(a,$('#nsQuizBody'),'Canvas reports an unfinished attempt, but NORTHSTAR could not safely restore its questions: '+error.message);return;}
       }
       phase4ShowQuizRecoveryMessage(a,$('#nsQuizBody'),'Canvas reports an unfinished attempt that was started earlier. The temporary validation details are not available in this tab, so NORTHSTAR cannot safely resume it through the API.');return;
@@ -591,7 +636,7 @@ async function openCanvasQuiz(a){
 }
 async function phase4StartQuizAttempt(a,quiz,creds){
   const c=courseById(a.course),status=$('#phase4QuizStatus'),button=$('#phase4StartQuiz');if(!confirm('Start an official Canvas quiz attempt now? This may start the timer and count against your allowed attempts.'))return;button.disabled=true;status.textContent='Starting attempt with Canvas…';
-  try{const result=await window.NorthstarWorkspace.startQuiz({credentials:creds,courseId:c.canvasId,quizId:a.quizId||a.canvasId,accessCode:$('#phase4QuizAccess').value});phase4PersistQuizSession(a,result.submission,$('#phase4QuizAccess').value);activeQuizSession={assignment:a,submission:result.submission,questions:result.questions,timing:result.timing||null,accessCode:$('#phase4QuizAccess').value||'',timeLimit:Number(quiz.time_limit)||0,extraTime:Number(result.submission.extra_time)||0};phase4RenderQuizAttempt();}
+  try{const result=await window.NorthstarWorkspace.startQuiz({credentials:creds,courseId:c.canvasId,quizId:a.quizId||a.canvasId,accessCode:$('#phase4QuizAccess').value});phase4PersistQuizSession(a,result.submission,$('#phase4QuizAccess').value);activeQuizSession={assignment:a,quiz,submission:result.submission,questions:result.questions,timing:result.timing||null,accessCode:$('#phase4QuizAccess').value||'',timeLimit:Number(quiz.time_limit)||0,extraTime:Number(result.submission.extra_time)||0};phase4RenderQuizAttempt();}
   catch(error){
     if(error.quizSubmission){
       phase4PersistQuizSession(a,error.quizSubmission,$('#phase4QuizAccess').value);
@@ -609,7 +654,7 @@ async function phase4StartQuizAttempt(a,quiz,creds){
     }
   }
 }
-let phase4QuizSaveTimer=null,phase4QuizSaveInFlight=false,phase4QuizSavePending=false,phase4LastQuizSavedSignature='',phase4LastQuizSavedAnswersSignature='';
+let phase4QuizSaveTimer=null,phase4QuizSaveInFlight=false,phase4QuizSavePending=false,phase4QuizCompleting=false,phase4LastQuizSavedSignature='',phase4LastQuizSavedAnswersSignature='';
 function phase4QuizAnswersSignature(answers,flags=[]){return JSON.stringify({answers:answers||[],flags:flags||[]});}
 function phase4ScheduleQuizAutoSave(){if(!activeQuizSession)return;if(phase4QuizSaveTimer)clearTimeout(phase4QuizSaveTimer);const status=$('#phase4AttemptStatus');if(status)status.textContent='Quiz response changed · saving to Canvas shortly…';phase4QuizSaveTimer=setTimeout(()=>phase4AutoSaveQuizAnswers(),1200);}
 function phase4CollectQuizFlags(s=activeQuizSession){
@@ -639,6 +684,22 @@ async function phase4SaveQuizState(s=activeQuizSession){
   phase4LastQuizSavedSignature=desiredSignature;
   phase4PersistQuizSession(s.assignment,s.submission,s.accessCode,s.flaggedQuestionIds);
 }
+async function phase4FlushQuizState(s=activeQuizSession){
+  if(!s)throw Error('There is no active Canvas quiz attempt to save.');
+  if(phase4QuizSaveTimer){clearTimeout(phase4QuizSaveTimer);phase4QuizSaveTimer=null;}
+  for(let pass=0;pass<6;pass++){
+    const started=Date.now();
+    while(phase4QuizSaveInFlight&&Date.now()-started<15000)await new Promise(resolve=>setTimeout(resolve,40));
+    if(phase4QuizSaveInFlight)throw Error('A previous Canvas answer save is still in progress. Wait and refresh the attempt status before continuing.');
+    const expected=phase4CurrentQuizSignature(s);
+    if(expected===phase4LastQuizSavedSignature){phase4QuizSavePending=false;return true;}
+    phase4QuizSaveInFlight=true;
+    try{await phase4SaveQuizState(s);}
+    finally{phase4QuizSaveInFlight=false;}
+    if(phase4CurrentQuizSignature(s)===phase4LastQuizSavedSignature){phase4QuizSavePending=false;return true;}
+  }
+  throw Error('The quiz answers kept changing while Canvas was saving. The latest answers have not been confirmed; do not submit the quiz yet.');
+}
 async function phase4AutoSaveQuizAnswers(){
  const s=activeQuizSession;if(!s)return;if(phase4QuizSaveInFlight){phase4QuizSavePending=true;return;}
  const signature=phase4CurrentQuizSignature(s);if(signature===phase4LastQuizSavedSignature)return;
@@ -657,8 +718,8 @@ function phase4RenderQuizAttempt(){
   $('#nsQuizSubhead').textContent='Attempt '+s.submission.attempt+' · '+s.questions.length+' questions · Canvas attempt in progress';
   if(phase4QuizTimer)clearInterval(phase4QuizTimer);if(phase4QuizResyncTimer)clearInterval(phase4QuizResyncTimer);
   const navigator=s.questions.map((row,index)=>{const q=row.quiz_question||row.question||row;return '<button type="button" data-quiz-jump="'+(index+1)+'" data-question-id="'+Number(q.id||row.id)+'" title="Go to question '+(index+1)+'">'+(index+1)+'</button>';}).join('');
-  $('#nsQuizBody').innerHTML='<div class="card mb"><span class="eyebrow">LIVE CANVAS ATTEMPT</span><p id="phase4QuizTimer" class="mono mt">'+(s.timeLimit?('Time limit: '+s.timeLimit+' minutes'):'No timer reported by Canvas')+'</p><div class="ns-quiz-progress-track"><i id="phase4QuizProgressBar"></i></div><p id="phase4QuizProgressText" class="small muted mt">0 supported questions answered</p><p class="small muted mt">Save answers sends them to Canvas. Submit quiz permanently completes this attempt.</p><div class="flex mt" style="gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="phase4SaveQuiz">Save answers to Canvas</button><button class="btn btn-primary btn-sm" id="phase4CompleteQuiz">Submit quiz to Canvas</button></div><p id="phase4AttemptStatus" class="small muted mt" role="status">Attempt started. Answers have not yet been saved.</p></div><nav class="ns-quiz-navigator" aria-label="Quiz question navigation">'+navigator+'</nav><div class="quiz-question-stack">'+s.questions.map(phase4QuestionMarkup).join('')+'</div>'+(unsupported.length?'<div class="card mt"><p class="small muted">'+unsupported.length+' question(s) use formats NORTHSTAR cannot safely edit. Complete these in the same attempt in Canvas before submitting.</p><a class="btn btn-ghost mt" href="'+safe(s.assignment.canvasUrl||'#')+'" target="_blank" rel="noopener noreferrer">Continue unsupported questions in Canvas ↗</a></div>':'');
-  $('#phase4SaveQuiz').onclick=phase4SaveQuizAnswers;$('#phase4CompleteQuiz').onclick=phase4CompleteQuizAttempt;
+  $('#nsQuizBody').innerHTML='<div class="card mb"><span class="eyebrow">LIVE CANVAS ATTEMPT</span><p id="phase4QuizTimer" class="mono mt">'+(s.timeLimit?('Time limit: '+s.timeLimit+' minutes'):'No timer reported by Canvas')+'</p><div class="ns-quiz-progress-track"><i id="phase4QuizProgressBar"></i></div><p id="phase4QuizProgressText" class="small muted mt">0 supported questions answered</p><p class="small muted mt">Save answers sends them to Canvas. Submit quiz permanently completes this attempt.</p><div class="flex mt" style="gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="phase4SaveQuiz">Save answers to Canvas</button><button class="btn btn-primary btn-sm" id="phase4CompleteQuiz">Submit quiz to Canvas</button><button class="btn btn-ghost btn-sm" id="phase4ReconcileQuiz" hidden>Check Canvas status</button></div><p id="phase4AttemptStatus" class="small muted mt" role="status">Attempt started. Answers have not yet been saved.</p></div><nav class="ns-quiz-navigator" aria-label="Quiz question navigation">'+navigator+'</nav><div class="quiz-question-stack">'+s.questions.map(phase4QuestionMarkup).join('')+'</div>'+(unsupported.length?'<div class="card mt"><p class="small muted">'+unsupported.length+' question(s) use formats NORTHSTAR cannot safely edit. Complete these in the same attempt in Canvas before submitting.</p><a class="btn btn-ghost mt" href="'+safe(s.assignment.canvasUrl||'#')+'" target="_blank" rel="noopener noreferrer">Continue unsupported questions in Canvas ↗</a></div>':'');
+  $('#phase4SaveQuiz').onclick=phase4SaveQuizAnswers;$('#phase4CompleteQuiz').onclick=phase4CompleteQuizAttempt;$('#phase4ReconcileQuiz').onclick=phase4ReconcileQuizAttempt;
   document.querySelectorAll('[data-quiz-jump]').forEach(button=>button.onclick=()=>{const target=document.querySelector('.quiz-question[data-question-index="'+(Number(button.dataset.quizJump)-1)+'"]');if(target)target.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
   document.querySelectorAll('[data-quiz-flag]').forEach(button=>{const id=Number(button.dataset.quizFlag),flagged=s.flaggedQuestionIds.includes(id);button.setAttribute('aria-pressed',String(flagged));button.classList.toggle('is-flagged',flagged);if(flagged)button.textContent='Flagged';button.onclick=()=>{const at=s.flaggedQuestionIds.indexOf(id);if(at>=0)s.flaggedQuestionIds.splice(at,1);else s.flaggedQuestionIds.push(id);button.setAttribute('aria-pressed',String(at<0));button.classList.toggle('is-flagged',at<0);button.textContent=at<0?'Flagged':'Flag for review';phase4PersistQuizSession(s.assignment,s.submission,s.accessCode,s.flaggedQuestionIds);phase4ScheduleQuizAutoSave();};});
   const quizStack=document.querySelector('.quiz-question-stack');
@@ -679,8 +740,9 @@ function phase4RenderQuizAttempt(){
           if(row)row.answer=String(uploaded.id);
           if(status)status.textContent='Uploaded to Canvas: '+uploaded.name+'. Saving this question answer…';
           phase4UpdateQuizProgress();
-          await phase4AutoSaveQuizAnswers();
-          if(status)status.textContent='Canvas attachment '+uploaded.id+' uploaded and linked to this quiz question.';
+          await phase4FlushQuizState(s);
+          if(phase4CurrentQuizSignature(s)!==phase4LastQuizSavedSignature)throw Error('Canvas has not confirmed the uploaded file answer yet. Refresh this same attempt before continuing.');
+          if(status)status.textContent='Canvas attachment '+uploaded.id+' is uploaded and its question answer is saved to the active attempt.';
         }catch(error){
           if(status)status.textContent='Quiz file upload was not confirmed: '+error.message+' Check this attempt in Canvas before retrying.';
         }finally{input.disabled=false;}
@@ -698,48 +760,339 @@ async function phase4SaveQuizAnswers(){
   if(phase4QuizSaveTimer){clearTimeout(phase4QuizSaveTimer);phase4QuizSaveTimer=null;}
   if(phase4QuizSaveInFlight){if(status)status.textContent='A Canvas save is already in progress. Wait for its confirmation.';return;}
   if(phase4CurrentQuizSignature(s)===phase4LastQuizSavedSignature){if(status)status.textContent='All answers and review flags are already saved to Canvas.';return;}
-  try{phase4QuizSaveInFlight=true;if(button)button.disabled=true;if(status)status.textContent='Saving answers and review flags to Canvas…';await phase4SaveQuizState(s);if(status)status.textContent='Answers and review flags saved to Canvas.';}
+  try{if(button)button.disabled=true;if(status)status.textContent='Saving answers and review flags to Canvas…';await phase4FlushQuizState(s);if(status)status.textContent='Answers and review flags saved to Canvas.';}
   catch(error){if(status)status.textContent='Save could not be confirmed: '+error.message+' Check Canvas before retrying.';}
   finally{phase4QuizSaveInFlight=false;if(button)button.disabled=false;}
 }
 async function phase4CompleteQuizAttempt(){
   const s=activeQuizSession;if(!s)return;
   if(s.questions.some(row=>!phase4QuestionSupported(row))){toast('This quiz contains question formats NORTHSTAR cannot safely edit. Continue the same attempt in Canvas before submitting.');return;}
-  const answers=phase4CollectQuizAnswers(s.questions),flags=phase4CollectQuizFlags(s);
+  const answers=phase4CollectQuizAnswers(s.questions);
   const unanswered=s.questions.filter(row=>!phase4IsQuestionAnswered(row,answers.find(x=>Number(x.id)===Number((row.quiz_question||row.question||row).id||row.id))?.answer)).length;
-  if(phase4QuizSaveInFlight){toast('Wait for the current answer save to finish before submitting.');return;}
-  const confirmation='Submit this quiz to Canvas now? Canvas will mark this attempt complete and answers can no longer be changed.'+(unanswered?'\n\n'+unanswered+' supported question(s) are unanswered. Submit anyway?':'');
+  if(phase4QuizCompleting){toast('Canvas completion is already being reconciled. Check the attempt status before taking another action.');return;}
+  const confirmation='Submit this quiz to Canvas now? Canvas will mark this attempt complete and answers can no longer be changed.'+(unanswered?'\\n\\n'+unanswered+' supported question(s) are unanswered. Submit anyway?':'');
   if(!confirm(confirmation))return;
-  const status=$('#phase4AttemptStatus'),button=$('#phase4CompleteQuiz');
-  try{phase4QuizSaveInFlight=true;if(phase4QuizSaveTimer){clearTimeout(phase4QuizSaveTimer);phase4QuizSaveTimer=null;}button.disabled=true;$('#phase4SaveQuiz').disabled=true;status.textContent='Saving final answers and review flags to Canvas…';if(phase4CurrentQuizSignature(s)!==phase4LastQuizSavedSignature)await phase4SaveQuizState(s);status.textContent='Completing quiz attempt in Canvas…';await window.NorthstarWorkspace.completeQuiz({credentials:getCredentials(),courseId:courseById(s.assignment.course).canvasId,quizId:s.assignment.quizId||s.assignment.canvasId,submission:s.submission,accessCode:s.accessCode});phase4ClearQuizSession(s.assignment);phase4QuizSaveInFlight=false;status.textContent='Canvas confirmed completion. Refreshing coursework…';activeQuizSession=null;if(phase4QuizTimer)clearInterval(phase4QuizTimer);if(phase4QuizResyncTimer)clearInterval(phase4QuizResyncTimer);await syncCanvas({quiet:true});refreshAll();$('#nsQuizBody').innerHTML='<div class="card"><h2>Quiz submitted</h2><p class="small muted mt">Canvas confirmed completion. Your official score will appear when Canvas releases it.</p><button class="btn btn-primary mt" onclick="closeOverlay(\'wsOverlay\')">Return to coursework</button></div>';}
-  catch(error){phase4QuizSaveInFlight=false;status.textContent=error.message+' Check Canvas before retrying; NORTHSTAR will not automatically repeat a completion request.';button.disabled=false;$('#phase4SaveQuiz').disabled=false;}
+  phase4QuizCompleting=true;
+  const status=$('#phase4AttemptStatus'),button=$('#phase4CompleteQuiz'),saveButton=$('#phase4SaveQuiz');
+  try{
+    button.disabled=true;saveButton.disabled=true;
+    status.textContent='Saving final answers and review flags to Canvas…';
+    await phase4FlushQuizState(s);
+    status.textContent='Sending the official completion request for attempt '+s.submission.attempt+'…';
+    const completion=await window.NorthstarWorkspace.completeQuiz({
+      credentials:getCredentials(),
+      courseId:courseById(s.assignment.course).canvasId,
+      quizId:s.assignment.quizId||s.assignment.canvasId,
+      submission:s.submission,
+      accessCode:s.accessCode
+    });
+    if(!completion?.confirmed||Number(completion.submission?.id)!==Number(s.submission.id)||Number(completion.submission?.attempt)!==Number(s.submission.attempt)){
+      const error=Error('Canvas did not independently confirm this exact attempt as completed. Check the Canvas attempt status before retrying.');
+      error.completionOutcomeUnknown=true;throw error;
+    }
+    phase4ClearQuizSession(s.assignment);
+    if(phase4QuizTimer)clearInterval(phase4QuizTimer);
+    if(phase4QuizResyncTimer)clearInterval(phase4QuizResyncTimer);
+    activeQuizSession=null;phase4QuizSaveInFlight=false;
+    await syncCanvas({quiet:true});refreshAll();
+    phase4RenderQuizReceipt(s.assignment,s.quiz,completion.submission);
+  }catch(error){
+    const statusUnknown=error?.completionOutcomeUnknown===true;
+    status.textContent=statusUnknown
+      ?error.message+' Do not submit again. Refresh Canvas attempt status first.'
+      :error.message+' Canvas has not confirmed completion; your active attempt and local session were preserved.';
+    if(statusUnknown){
+      phase4QuizCompleting=true;
+      button.disabled=true;saveButton.disabled=true;
+      const reconcile=$('#phase4ReconcileQuiz');if(reconcile)reconcile.hidden=false;
+    }else{
+      phase4QuizCompleting=false;
+      button.disabled=false;saveButton.disabled=false;
+    }
+  }
+}
+async function phase4ReconcileQuizAttempt(){
+  const s=activeQuizSession;if(!s)return;
+  const status=$('#phase4AttemptStatus'),button=$('#phase4ReconcileQuiz'),complete=$('#phase4CompleteQuiz'),save=$('#phase4SaveQuiz');
+  if(button)button.disabled=true;
+  if(status)status.textContent='Reading the official Canvas attempt status…';
+  try{
+    const current=await window.NorthstarWorkspace.getCurrentQuizSubmission({
+      credentials:getCredentials(),courseId:courseById(s.assignment.course).canvasId,quizId:s.assignment.quizId||s.assignment.canvasId
+    });
+    if(!current||Number(current.id)!==Number(s.submission.id)||Number(current.attempt)!==Number(s.submission.attempt)){
+      if(status)status.textContent='Canvas returned a different or missing attempt. NORTHSTAR will not complete or replace the saved attempt automatically.';
+      return;
+    }
+    const state=String(current.workflow_state||'').toLowerCase();
+    if(!!current.finished_at&&['complete','pending_review'].includes(state)){
+      phase4ClearQuizSession(s.assignment);
+      if(phase4QuizTimer)clearInterval(phase4QuizTimer);
+      if(phase4QuizResyncTimer)clearInterval(phase4QuizResyncTimer);
+      activeQuizSession=null;await syncCanvas({quiet:true});refreshAll();
+      phase4RenderQuizReceipt(s.assignment,s.quiz,current);
+      return;
+    }
+    if(!current.finished_at&&!['complete','pending_review'].includes(state)){
+      phase4QuizCompleting=false;
+      status.textContent='Canvas independently confirms that attempt '+current.attempt+' is still in progress. Review your answers; a new completion request may now be made only when you choose Submit again.';
+      if(complete)complete.disabled=false;if(save)save.disabled=false;
+      if(button)button.hidden=true;
+      return;
+    }
+    if(status)status.textContent='Canvas returned an intermediate attempt state ('+(state||'unknown')+'). Keep this attempt open and refresh again; do not start another attempt.';
+  }catch(error){if(status)status.textContent='Canvas attempt status could not be refreshed: '+error.message+' No completion request was repeated.';}
+  finally{if(button)button.disabled=false;}
+}
+function phase4RenderQuizReceipt(a,quiz,submission){
+  const attempt=Number(submission?.attempt)||'—',state=String(submission?.workflow_state||'unknown').replace(/_/g,' ');
+  const submitted=submission?.finished_at?new Date(submission.finished_at).toLocaleString():'Canvas completion timestamp unavailable';
+  const score=submission?.score===null||submission?.score===undefined?'Not released':String(submission.score);
+  const grade=submission?.grade?String(submission.grade):'Not released';
+  const details=[
+    '<div class="card"><span class="eyebrow">CANVAS VERIFIED ATTEMPT</span><h2>Quiz submitted</h2>',
+    '<p class="small muted">Canvas confirms this Classic Quiz attempt is complete. NORTHSTAR has not calculated or substituted a grade.</p>',
+    '<div class="divider"></div><p><b>Assessment</b><br>'+safe(a.title)+'</p>',
+    '<p><b>Course</b><br>'+safe(courseById(a.course)?.name||'Canvas course')+'</p>',
+    '<p><b>Attempt</b><br>'+safe(attempt)+'</p>',
+    '<p><b>Canvas state</b><br>'+safe(state)+'</p>',
+    '<p><b>Completed</b><br>'+safe(submitted)+'</p>',
+    '<p><b>Score</b><br>'+safe(score)+' · '+safe(grade)+'</p>',
+    '<p><b>Canvas attempt ID</b><br>'+safe(submission?.id||'—')+'</p>',
+    '<button class="btn btn-ghost mt" id="phase4RefreshQuizReceipt">Refresh Canvas result</button>',
+    '<button class="btn btn-primary mt" onclick="closeOverlay(\'wsOverlay\')">Return to coursework</button></div>'
+  ].join('');
+  $('#nsQuizBody').innerHTML=details;
+  $('#nsQuizSubhead').textContent='Canvas-verified completion · attempt '+attempt;
+  const refresh=$('#phase4RefreshQuizReceipt');
+  if(refresh)refresh.onclick=async()=>{
+    refresh.disabled=true;
+    try{
+      const current=await window.NorthstarWorkspace.getCurrentQuizSubmission({credentials:getCredentials(),courseId:courseById(a.course).canvasId,quizId:a.quizId||a.canvasId});
+      if(!current||Number(current.id)!==Number(submission.id)||Number(current.attempt)!==Number(submission.attempt)||!current.finished_at||!['complete','pending_review'].includes(String(current.workflow_state||'').toLowerCase()))throw Error('Canvas has not returned the same completed attempt yet.');
+      phase4RenderQuizReceipt(a,quiz,current);
+    }catch(error){toast('Canvas receipt refresh: '+error.message);}
+    finally{const button=$('#phase4RefreshQuizReceipt');if(button)button.disabled=false;}
+  };
 }
 
 
+let phase4DiscussionContext=null,phase4ActiveDiscussionEditId=null;
+function phase4DiscussionDraftKey(context,slot){
+  return phase441ScopedStorageKey('discussion_draft_v1_'+Number(context.c.canvasId)+'_'+Number(context.topicId)+'_'+String(slot||'initial'));
+}
+function phase4DiscussionUnknownKey(context){
+  return phase441ScopedStorageKey('discussion_uncertain_v1_'+Number(context.c.canvasId)+'_'+Number(context.topicId));
+}
+function phase4DiscussionPlain(value){
+  const doc=new DOMParser().parseFromString(String(value||''),'text/html');
+  return String(doc.body.textContent||'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();
+}
+function phase4FlattenDiscussionEntries(entries){
+  const out=[];
+  const visit=(entry,parentId=null)=>{
+    if(!entry||typeof entry!=='object')return;
+    out.push({entry,parentId});
+    const children=Array.isArray(entry.recent_replies)?entry.recent_replies:Array.isArray(entry.replies)?entry.replies:[];
+    children.forEach(child=>visit(child,Number(entry.id)||parentId));
+  };
+  (Array.isArray(entries)?entries:[]).forEach(entry=>visit(entry,null));
+  return out;
+}
+function phase4FindDiscussionEntry(entries,id){
+  return phase4FlattenDiscussionEntries(entries).find(row=>Number(row.entry.id)===Number(id))||null;
+}
+async function phase4VerifyDiscussionEntry(context,marker,entries){
+  const api=context.api;
+  let candidates=[];
+  if(Number(marker.replyTo)>0){
+    try{
+      const response=await api.get('/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(context.topicId)+'/entries/'+Number(marker.replyTo)+'/replies?per_page=100');
+      const rows=Array.isArray(response)?response:(Array.isArray(response?.entries)?response.entries:[]);
+      candidates.push(...rows.map(entry=>({entry,parentId:Number(marker.replyTo)})));
+    }catch{}
+  }else if(Number(marker.entryId)>0){
+    try{
+      const response=await api.get('/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(context.topicId)+'/entry_list?ids%5B%5D='+Number(marker.entryId));
+      const rows=Array.isArray(response)?response:[];
+      candidates.push(...rows.map(entry=>({entry,parentId:Number(entry.parent_id||entry.parentId)||null})));
+    }catch{}
+  }
+  if(!candidates.length){
+    const current=entries||await (async()=>{
+      const response=await api.get('/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(context.topicId)+'/entries?per_page=50');
+      return Array.isArray(response)?response:(response.entries||[]);
+    })();
+    candidates=phase4FlattenDiscussionEntries(current);
+  }
+  const wanted=phase4DiscussionPlain(marker.message),since=(Number(marker.requestStartedAt)||Date.now())-5000;
+  return candidates.find(row=>{
+    const entry=row.entry||{};
+    if(marker.entryId&&Number(entry.id)!==Number(marker.entryId))return false;
+    if(Number(marker.userId)>0&&Number(entry.user_id)!==Number(marker.userId))return false;
+    if(phase4DiscussionPlain(entry.message)!==wanted)return false;
+    if(marker.replyTo&&Number(row.parentId||entry.parent_id||entry.parentId)!==Number(marker.replyTo))return false;
+    if(marker.editEntryId&&Number(entry.id)!==Number(marker.editEntryId))return false;
+    const created=Date.parse(entry.created_at||entry.updated_at||'')||0;
+    if(!marker.editEntryId&&created&&created<since)return false;
+    return true;
+  })?.entry||null;
+}
+function phase4RenderDiscussionThreads(entries,context){
+  const host=$('#phase4DiscussionEntries');if(!host)return;
+  const renderEntry=(entry,parentId=null)=>{
+    const id=Number(entry.id)||0,owned=Number(context.userId)>0&&Number(entry.user_id)===Number(context.userId);
+    const replies=Array.isArray(entry.recent_replies)?entry.recent_replies:Array.isArray(entry.replies)?entry.replies:[];
+    const controls=context.readOnly?'':'<div class="flex mt" style="gap:6px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" data-discussion-reply="'+id+'">Reply</button>'+(owned?'<button class="btn btn-ghost btn-sm" data-discussion-edit="'+id+'">Edit your post</button>':'')+'</div>';
+    return '<article class="card mt" data-discussion-entry="'+id+'"><p class="small">'+safe(asText(entry.message||''))+'</p><p class="tiny muted mt">'+safe(entry.user_name||'Canvas participant')+' · '+(entry.created_at?new Date(entry.created_at).toLocaleString():'')+'</p>'+controls+'<div class="ns-discussion-replies">'+replies.map(reply=>renderEntry(reply,id)).join('')+'</div>'+(entry.has_more_replies?'<button class="btn btn-ghost btn-sm mt" data-discussion-more="'+id+'">Load older replies</button>':'')+'<div id="phase4ReplyBox'+id+'"></div></article>';
+  };
+  host.innerHTML=entries.length?entries.map(entry=>renderEntry(entry)).join(''):'<p class="small muted mt">No visible posts were returned. Canvas may require an initial post before it displays the thread.</p>';
+  host.querySelectorAll('[data-discussion-more]').forEach(button=>button.onclick=async()=>{
+    const id=Number(button.dataset.discussionMore),found=phase4FindDiscussionEntry(entries,id);if(!found)return;
+    button.disabled=true;button.textContent='Loading earlier replies…';
+    try{
+      const entry=found.entry,page=Math.max(1,Number(entry._northstarReplyPage)||1);
+      const response=await context.api.get('/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(context.topicId)+'/entries/'+id+'/replies?per_page=50&page='+page);
+      const older=Array.isArray(response)?response:(Array.isArray(response?.entries)?response.entries:[]);
+      const current=Array.isArray(entry.recent_replies)?entry.recent_replies:Array.isArray(entry.replies)?entry.replies:[];
+      const unique=new Map([...older,...current].map(reply=>[Number(reply.id),reply]));
+      entry.recent_replies=[...unique.values()].sort((a,b)=>(Date.parse(b.created_at||'')||0)-(Date.parse(a.created_at||'')||0));
+      entry._northstarReplyPage=page+1;entry.has_more_replies=older.length===50;
+      phase4RenderDiscussionThreads(entries,context);
+    }catch(error){button.disabled=false;button.textContent='Load older replies';const status=$('#phase4DiscussionStatus');if(status)status.textContent='Earlier replies could not be loaded: '+error.message;}
+  });
+  host.querySelectorAll('[data-discussion-reply]').forEach(button=>button.onclick=()=>{
+    const parentId=Number(button.dataset.discussionReply),box=$('#phase4ReplyBox'+parentId),slot='reply_'+parentId,draftKey=phase4DiscussionDraftKey(context,slot);
+    box.innerHTML='<textarea class="editor mt" rows="3" id="phase4ReplyDraft'+parentId+'" placeholder="Write a reply…"></textarea><button class="btn btn-primary btn-sm mt" id="phase4ReplySend'+parentId+'">Post reply</button><p class="tiny muted mt" id="phase4ReplyStatus'+parentId+'" role="status">Draft saved on this device; not published.</p>';
+    const input=$('#phase4ReplyDraft'+parentId),status=$('#phase4ReplyStatus'+parentId);
+    try{input.value=localStorage.getItem(draftKey)||'';}catch{}
+    input.addEventListener('input',()=>{try{localStorage.setItem(draftKey,input.value);status.textContent='Draft saved on this device; not published.';}catch{status.textContent='Local draft storage failed. Keep this panel open and copy your text before leaving.';}});
+    $('#phase4ReplySend'+parentId).onclick=()=>phase4SendDiscussionMessage(context.a,context.topicId,parentId,null);
+  });
+  host.querySelectorAll('[data-discussion-edit]').forEach(button=>button.onclick=()=>{
+    const id=Number(button.dataset.discussionEdit),found=phase4FindDiscussionEntry(entries,id);
+    if(!found||Number(found.entry.user_id)!==Number(context.userId)){toast('Canvas edit permission could not be verified for this entry.');return;}
+    phase4ActiveDiscussionEditId=id;
+    const input=$('#phase4DiscussionDraft'),draftKey=phase4DiscussionDraftKey(context,'edit_'+id);
+    try{input.value=localStorage.getItem(draftKey)??phase4DiscussionPlain(found.entry.message||'');}catch{input.value=phase4DiscussionPlain(found.entry.message||'');}
+    const post=$('#phase4PostDiscussion');if(post)post.textContent='Save edit to Canvas';
+    const status=$('#phase4DiscussionStatus');if(status)status.textContent='Editing your own Canvas entry. Canvas will verify edit permission when you save.';
+    input.focus();
+  });
+}
+async function phase4RefreshDiscussionThread(options={}){
+  const context=phase4DiscussionContext;if(!context)return null;
+  const status=$('#phase4DiscussionStatus'),button=$('#phase4RefreshDiscussion');
+  if(button)button.disabled=true;
+  try{
+    const response=await context.api.get('/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(context.topicId)+'/entries?per_page=50');
+    const entries=Array.isArray(response)?response:(Array.isArray(response?.entries)?response.entries:[]);
+    let marker=null;try{marker=JSON.parse(localStorage.getItem(phase4DiscussionUnknownKey(context))||'null');}catch{}
+    if(marker){
+      const verified=await phase4VerifyDiscussionEntry(context,marker,entries);
+      if(verified){
+        try{localStorage.removeItem(phase4DiscussionUnknownKey(context));localStorage.removeItem(marker.draftKey);}catch{}
+        if(status)status.textContent=marker.editEntryId?'Canvas verified that your edit was saved.':'Canvas verified your discussion post was published.';
+        phase4ActiveDiscussionEditId=null;const post=$('#phase4PostDiscussion');if(post)post.textContent='Post to Canvas';
+      }else{
+        if(status)status.textContent='Canvas has not yet returned the exact post/edit from the previous request. It remains unconfirmed; do not publish it again yet.';
+      }
+    }else if(status&&options.message)status.textContent=options.message;
+    phase4RenderDiscussionThreads(entries,context);
+    $('#nsDiscussionSubhead').textContent=(context.topic.require_initial_post?'Initial post required · ':'')+(entries.length+' visible discussion thread(s)');
+    return entries;
+  }catch(error){
+    if(status)status.textContent='Discussion refresh failed: '+error.message+' Your local draft is preserved.';
+    return null;
+  }finally{if(button)button.disabled=false;}
+}
 async function openCanvasDiscussion(a){
   activeAssignment=a;const c=courseById(a.course),creds=getCredentials(),topicId=a.discussionTopicId||a.canvasId;
-  $('#workspace').innerHTML='<div class="ns-assignment-page"><header class="ns-room-header"><button class="ns-room-back" onclick="closeAssignmentRoom()"><span>←</span> Back to coursework</button><div class="ns-room-title"><span class="eyebrow">'+safe(c.code)+' / CANVAS DISCUSSION</span><h1 id="nsDiscussionTitle">'+safe(a.title)+'</h1><p id="nsDiscussionSubhead">Loading the official discussion…</p></div><div class="ns-room-actions"><span class="ns-room-status">Canvas connected</span><button class="btn btn-ghost btn-sm" id="phase4HideAssignment">'+(phase4IsHidden(a)?'Restore':'Hide')+'</button></div></header><div class="ns-room-layout"><section class="ns-room-main"><div class="ns-room-card"><div class="ns-room-card-head"><div><span class="eyebrow">DISCUSSION WORKSPACE</span><h2>Course conversation</h2><p>Read the thread and contribute from inside NORTHSTAR.</p></div></div><div class="ns-room-panel" id="nsDiscussionBody">'+window.NorthstarAssignmentRoom.loadingMarkup(a.title,c.code)+'</div></div></section></div></div>';
-  $('#wsOverlay').classList.add('open');
-  $('#phase4HideAssignment').onclick=()=>phase4ToggleHidden(a.id);
+  $('#workspace').innerHTML='<div class="ns-assignment-page"><header class="ns-room-header"><button class="ns-room-back" onclick="closeAssignmentRoom()"><span>←</span> Back to coursework</button><div class="ns-room-title"><span class="eyebrow">'+safe(c.code)+' / CANVAS DISCUSSION</span><h1 id="nsDiscussionTitle">'+safe(a.title)+'</h1><p id="nsDiscussionSubhead">Loading the official discussion…</p></div><div class="ns-room-actions"><span class="ns-room-status">Canvas connected</span><button class="btn btn-ghost btn-sm" id="phase4HideAssignment">'+(phase4IsHidden(a)?'Restore':'Hide')+'</button></div></header><div class="ns-room-layout"><section class="ns-room-main"><div class="ns-room-card"><div class="ns-room-card-head"><div><span class="eyebrow">DISCUSSION WORKSPACE</span><h2>Course conversation</h2><p>Read, contribute, and edit your own posts where Canvas permits.</p></div></div><div class="ns-room-panel" id="nsDiscussionBody">'+window.NorthstarAssignmentRoom.loadingMarkup(a.title,c.code)+'</div></div></section></div></div>';
+  $('#wsOverlay').classList.add('open');$('#phase4HideAssignment').onclick=()=>phase4ToggleHidden(a.id);
   if(!creds?.proxy){$('#nsDiscussionBody').innerHTML='<div class="ns-room-loading-error"><h3>Private Canvas bridge required</h3><p>Connect through your private Canvas bridge to read and publish discussion posts from NORTHSTAR.</p></div>';return;}
   try{
     const api=window.NorthstarWorkspace.transport(creds);
     const topic=await api.get('/api/v1/courses/'+Number(c.canvasId)+'/discussion_topics/'+Number(topicId));
-    let entries=[];try{const result=await api.get('/api/v1/courses/'+Number(c.canvasId)+'/discussion_topics/'+Number(topicId)+'/entries?per_page=50');entries=Array.isArray(result)?result:result.entries||[];}catch(error){}
+    const readOnly=topic.published===false||topic.locked===true||topic.locked_for_user===true;
+    const readOnlyReason=topic.lock_explanation||topic.lock_info?.asset_string||'Canvas reports that this discussion is locked or unpublished.';
+    let userId=null,entries=[];
+    try{const me=await api.get('/api/v1/users/self');userId=Number(me?.id)||null;}catch{}
+    const result=await api.get('/api/v1/courses/'+Number(c.canvasId)+'/discussion_topics/'+Number(topicId)+'/entries?per_page=50');
+    entries=Array.isArray(result)?result:(Array.isArray(result?.entries)?result.entries:[]);
+    phase4DiscussionContext={a,c,topicId,api,topic,userId,readOnly,readOnlyReason};
+    phase4ActiveDiscussionEditId=null;
+    const draftKey=phase4DiscussionDraftKey(phase4DiscussionContext,'initial');
+    let initialDraft='';try{initialDraft=localStorage.getItem(draftKey)||'';}catch{}
     $('#nsDiscussionTitle').textContent=topic.title||a.title;
     $('#nsDiscussionSubhead').textContent=(topic.require_initial_post?'Initial post required · ':'')+(entries.length+' visible discussion thread(s)');
-    $('#nsDiscussionBody').innerHTML='<div class="grid2"><div><div class="card"><span class="eyebrow">ASSIGNMENT BRIEF</span><div class="small mt" style="line-height:1.7">'+asText(topic.message||a.desc||'')+'</div><div class="divider"></div><label class="set-lbl" for="phase4DiscussionDraft">Your discussion post</label><textarea class="editor" id="phase4DiscussionDraft" rows="8" placeholder="Write your response…"></textarea><button class="btn btn-primary mt" id="phase4PostDiscussion">Post to Canvas</button><p id="phase4DiscussionStatus" class="small muted mt" role="status">Your draft stays here until you choose Post.</p></div></div><div><div class="card"><span class="eyebrow">DISCUSSION THREADS</span><div id="phase4DiscussionEntries">'+(entries.length?entries.map((e,i)=>'<article class="card mt"><p class="small">'+asText(e.message||'')+'</p><p class="tiny muted mt">'+safe(e.user_name||'Canvas participant')+' · '+(e.created_at?new Date(e.created_at).toLocaleString():'')+'</p><button class="btn btn-ghost btn-sm mt" data-discussion-reply="'+Number(e.id)+'">Reply</button><div id="phase4ReplyBox'+Number(e.id)+'"></div></article>').join(''):'<p class="small muted mt">No visible posts yet, or Canvas requires your initial post before displaying the thread.</p>')+'</div></div></div></div><div class="ns-room-resource-note">Posts and replies are published to Canvas immediately after confirmation.</div>';
-    $('#phase4PostDiscussion').onclick=()=>phase4SendDiscussionMessage(a,topicId,null);
-    document.querySelectorAll('[data-discussion-reply]').forEach(button=>button.onclick=()=>{const id=Number(button.dataset.discussionReply),box=$('#phase4ReplyBox'+id);box.innerHTML='<textarea class="editor" rows="3" id="phase4ReplyDraft'+id+'" placeholder="Write a reply…"></textarea><button class="btn btn-primary btn-sm mt" id="phase4ReplySend'+id+'">Post reply</button>';$('#phase4ReplySend'+id).onclick=()=>phase4SendDiscussionMessage(a,topicId,id);});
+    $('#nsDiscussionBody').innerHTML='<div class="grid2"><div><div class="card"><span class="eyebrow">ASSIGNMENT BRIEF</span><div class="small mt" style="line-height:1.7">'+safe(asText(topic.message||a.desc||''))+'</div><div class="divider"></div><label class="set-lbl" for="phase4DiscussionDraft">Your discussion post / edit</label><textarea class="editor" id="phase4DiscussionDraft" rows="8" placeholder="Write your response…" '+(readOnly?'disabled':'')+'>'+safe(initialDraft)+'</textarea><div class="flex mt" style="gap:7px;flex-wrap:wrap"><button class="btn btn-primary" id="phase4PostDiscussion" '+(readOnly?'disabled':'')+'>Post to Canvas</button><button class="btn btn-ghost" id="phase4RefreshDiscussion">Refresh and check Canvas</button></div><p id="phase4DiscussionStatus" class="small muted mt" role="status">Draft saves on this device. It is not published until Canvas confirms it.</p></div></div><div><div class="card"><span class="eyebrow">DISCUSSION THREADS</span><div id="phase4DiscussionEntries"></div></div></div></div><div class="ns-room-resource-note">Posts, replies, and edits are sent to Canvas. A post is marked published only after NORTHSTAR re-reads its Canvas entry record.</div>';
+    phase4DiscussionContext.statusNode=$('#phase4DiscussionStatus');
+    if(readOnly)$('#phase4DiscussionStatus').textContent=readOnlyReason+' The thread remains readable; Canvas controls when posting or editing is allowed.';
+    const input=$('#phase4DiscussionDraft');
+    input.addEventListener('input',()=>{
+      const key=phase4DiscussionDraftKey(phase4DiscussionContext,phase4ActiveDiscussionEditId?'edit_'+phase4ActiveDiscussionEditId:'initial');
+      try{localStorage.setItem(key,input.value);$('#phase4DiscussionStatus').textContent='Draft saved on this device; not published.';}
+      catch{$('#phase4DiscussionStatus').textContent='Local draft storage is unavailable. Copy your draft before leaving this page.';}
+    });
+    $('#phase4PostDiscussion').onclick=()=>phase4SendDiscussionMessage(a,topicId,null,phase4ActiveDiscussionEditId);
+    $('#phase4RefreshDiscussion').onclick=()=>phase4RefreshDiscussionThread();
+    phase4RenderDiscussionThreads(entries,phase4DiscussionContext);
+    await phase4RefreshDiscussionThread();
   }catch(error){$('#nsDiscussionBody').innerHTML='<div class="ns-room-loading-error"><h3>Discussion could not be loaded</h3><p>'+safe(error.message)+'</p></div>';}
 }
-async function phase4SendDiscussionMessage(a,topicId,replyTo){
-  const c=courseById(a.course),input=replyTo?$('#phase4ReplyDraft'+replyTo):$('#phase4DiscussionDraft'),status=$('#phase4DiscussionStatus'),message=(input?.value||'').trim();
-  if(!message){if(status)status.textContent='Write your response before posting.';return;}
-  if(!confirm((replyTo?'Post this reply':'Publish your discussion post')+' to Canvas now?'))return;
-  const button=replyTo?$('#phase4ReplySend'+replyTo):$('#phase4PostDiscussion');if(button)button.disabled=true;
-  try{const path='/api/v1/courses/'+Number(c.canvasId)+'/discussion_topics/'+Number(topicId)+(replyTo?'/entries/'+Number(replyTo)+'/replies':'/entries');await window.NorthstarWorkspace.transport(getCredentials()).post(path,{message});if(input)input.value='';if(status)status.textContent='Canvas confirmed your post. Refreshing assignment status…';await syncCanvas({quiet:true});refreshAll();if(status)status.textContent='Canvas confirmed your post. Your discussion is published.';toast('Discussion posted to Canvas');}
-  catch(error){if(status)status.textContent=error.message;if(button)button.disabled=false;}
+async function phase4SendDiscussionMessage(a,topicId,replyTo,editEntryId){
+  const context=phase4DiscussionContext;if(!context)return;
+  if(context.readOnly){const node=$('#phase4DiscussionStatus');if(node)node.textContent=context.readOnlyReason||'Canvas has locked this discussion.';return;}
+  const slot=editEntryId?'edit_'+editEntryId:replyTo?'reply_'+replyTo:'initial';
+  const draftKey=phase4DiscussionDraftKey(context,slot);
+  const input=replyTo?$('#phase4ReplyDraft'+replyTo):$('#phase4DiscussionDraft');
+  const status=replyTo?$('#phase4ReplyStatus'+replyTo):$('#phase4DiscussionStatus');
+  const message=(input?.value||'').trim(),button=replyTo?$('#phase4ReplySend'+replyTo):$('#phase4PostDiscussion');
+  if(!message){if(status)status.textContent='Write your response before sending it to Canvas.';return;}
+  if(message.length>16000){if(status)status.textContent='Canvas discussion messages are limited to 16,000 characters.';return;}
+  let existingMarker=null;try{existingMarker=JSON.parse(localStorage.getItem(phase4DiscussionUnknownKey(context))||'null');}catch{}
+  if(existingMarker){
+    if(status)status.textContent='A previous discussion request is still unconfirmed. Refresh and check Canvas before posting again.';
+    await phase4RefreshDiscussionThread();return;
+  }
+  const action=editEntryId?'Save this edit':replyTo?'Post this reply':'Publish your discussion post';
+  if(!confirm(action+' to Canvas now?'))return;
+  if(button)button.disabled=true;
+  const requestStartedAt=Date.now();
+  const userId=Number(context.userId)||0;
+  const marker={entryId:Number(editEntryId)||null,editEntryId:Number(editEntryId)||null,replyTo:Number(replyTo)||null,userId,message,requestStartedAt,draftKey};
+  let requestSent=false;
+  try{
+    if(editEntryId){
+      const found=phase4FindDiscussionEntry(await (async()=>{const response=await context.api.get('/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(topicId)+'/entries?per_page=50');return Array.isArray(response)?response:response.entries||[];})(),editEntryId);
+      if(!found||!userId||Number(found.entry.user_id)!==userId)throw Error('Canvas ownership could not be verified for this post. Only the original author can edit it through this workspace.');
+    }
+    const path='/api/v1/courses/'+Number(context.c.canvasId)+'/discussion_topics/'+Number(topicId)+(editEntryId?'/entries/'+Number(editEntryId):replyTo?'/entries/'+Number(replyTo)+'/replies':'/entries');
+    requestSent=true;
+    const response=editEntryId
+      ?await context.api.put(path,{message})
+      :await context.api.post(path,{message});
+    marker.entryId=Number(response?.id)||marker.entryId;
+    try{localStorage.setItem(phase4DiscussionUnknownKey(context),JSON.stringify(marker));}catch{}
+    const verified=await phase4VerifyDiscussionEntry(context,marker);
+    if(!verified)throw Object.assign(Error('Canvas returned a response, but a fresh read did not confirm the exact post/edit. Do not repeat the request until you refresh the thread.'),{outcomeUnknown:true});
+    try{localStorage.removeItem(phase4DiscussionUnknownKey(context));localStorage.removeItem(draftKey);}catch{}
+    if(input)input.value='';
+    phase4ActiveDiscussionEditId=null;
+    const post=$('#phase4PostDiscussion');if(post)post.textContent='Post to Canvas';
+    if(status)status.textContent=editEntryId?'Canvas verified that your entry was edited.':'Canvas verified that your discussion post was published.';
+    await phase4RefreshDiscussionThread({message:status?.textContent||'Canvas verified the discussion update.'});
+    await syncCanvas({quiet:true});refreshAll();
+    toast(editEntryId?'Discussion entry updated in Canvas':'Discussion posted to Canvas');
+  }catch(error){
+    const uncertain=requestSent&&(error?.outcomeUnknown===true||error?.status>=500||!Number.isFinite(Number(error?.status)));
+    if(uncertain){
+      try{localStorage.setItem(phase4DiscussionUnknownKey(context),JSON.stringify(marker));}catch{}
+      if(status)status.textContent='Canvas may have accepted the request, but the post/edit is not yet independently confirmed. Your draft was kept. Refresh status before trying again.';
+    }else if(status)status.textContent=error.message+' Your draft has been preserved.';
+    if(button)button.disabled=false;
+  }finally{if(button&&!localStorage.getItem(phase4DiscussionUnknownKey(context)))button.disabled=false;}
 }
 
 function phase441StatusLabel(a){const current=statusOf(a);return current==='Awaiting Grading'?'Submitted · Awaiting grading':current;}
@@ -749,16 +1102,8 @@ function phase441ShowTab(tab){
 }
 let phase441ResourceObjectUrl=null;
 function phase441ResourceKind(file){
-  const type=String(file.contentType||'').toLowerCase(),name=String(file.name||'').toLowerCase();
-  if(type.includes('pdf')||name.endsWith('.pdf'))return 'PDF';
-  if(type.startsWith('image/')||/\.(png|jpe?g|gif|webp|svg|heic)$/i.test(name))return 'Image';
-  if(type.startsWith('video/')||/\.(mp4|m4v|webm|mov)$/i.test(name))return 'Video';
-  if(type.startsWith('audio/')||/\.(mp3|m4a|wav|ogg|aac)$/i.test(name))return 'Audio';
-  if(type.startsWith('text/')||/\.(txt|csv|md|json|xml|log)$/i.test(name))return 'Text';
-  if(name.endsWith('.docx')||type.includes('wordprocessingml'))return 'Word';
-  if(name.endsWith('.xlsx')||type.includes('spreadsheetml'))return 'Spreadsheet';
-  if(name.endsWith('.pptx')||type.includes('presentationml'))return 'Presentation';
-  return 'File';
+  const result=window.NorthstarAssignmentExecution?.classifyResource(file)||{kind:'unknown'};
+  return ({pdf:'PDF',word:'Word',word_legacy:'WordLegacy',spreadsheet:'Spreadsheet',spreadsheet_legacy:'SpreadsheetLegacy',presentation:'Presentation',presentation_legacy:'PresentationLegacy',image:'Image',video:'Video',audio:'Audio',text:'Text'})[result.kind]||'File';
 }
 function phase441ReleaseResourceUrl(){if(phase441ResourceObjectUrl){URL.revokeObjectURL(phase441ResourceObjectUrl);phase441ResourceObjectUrl=null;}}
 window.addEventListener('northstar:assignment-room-exit',phase441ReleaseResourceUrl);
@@ -897,17 +1242,35 @@ async function phase441RenderOfficeResource(kind,result,file,stage){
 window.addEventListener('northstar:assignment-room-exit',()=>{if(phase4QuizTimer)clearInterval(phase4QuizTimer);if(phase4QuizResyncTimer)clearInterval(phase4QuizResyncTimer);if(phase4QuizSaveTimer)clearTimeout(phase4QuizSaveTimer);});
 async function phase441OpenResource(file,a,c){
   if(!file)return;
-  if(phase441ResourceKind(file)==='PDF')return phase441OpenPdf(file,a,c);
-  const stage=$('#nsDocumentStage');if(!stage)return;
+  const kind=phase441ResourceKind(file),stage=$('#nsDocumentStage');
+  if(kind==='PDF')return phase441OpenPdf(file,a,c);
+  if(!stage)return;
   phase441ReleaseResourceUrl();
-  if(file.size&&file.size>30000000){stage.innerHTML='<div class="ns-room-loading-error"><h3>This file is too large to preview here</h3><p>Files over 30 MB are not downloaded into the workspace. You can continue with the assignment and use the secure source link when available.</p></div>';return;}
+  if(['WordLegacy','SpreadsheetLegacy','PresentationLegacy'].includes(kind)){
+    const labels={WordLegacy:'Legacy Word document (.doc)',SpreadsheetLegacy:'Legacy Excel workbook (.xls)',PresentationLegacy:'Legacy PowerPoint file (.ppt)'};
+    stage.innerHTML='<div class="ns-office-access"><span class="eyebrow">ORIGINAL CANVAS RESOURCE</span><h2>'+esc(labels[kind])+'</h2><p>'+esc(file.name)+'</p><p class="ns-room-help">This older Office format is not passed through PDF.js or the DOCX text converter. Open the original resource through Canvas to preserve its actual file format and school permissions.</p><button class="btn btn-primary" type="button" id="nsOpenLegacyOffice">Open original file in Canvas</button></div>';
+    const button=$('#nsOpenLegacyOffice');if(button)button.onclick=()=>launchCanvasFileInApp(file,a,c);
+    return;
+  }
+  if(file.size&&file.size>30000000){
+    stage.innerHTML='<div class="ns-room-loading-error"><h3>This file is too large to preview here</h3><p>Files over 30 MB are not loaded into the workspace. Use the secure Canvas file action to open or download the original.</p><button class="btn btn-primary mt" type="button" id="nsOpenLargeCanvasFile">Open in Canvas</button></div>';
+    const button=$('#nsOpenLargeCanvasFile');if(button)button.onclick=()=>launchCanvasFileInApp(file,a,c);return;
+  }
   stage.innerHTML='<div class="ns-room-loading"><div class="ns-loading-brand"><span class="ns-loading-orb"></span><span>NORTHSTAR <i>/ RESOURCE CENTER</i></span></div><div class="ns-loading-title"><h1>'+esc(file.name)+'</h1><p>Retrieving this resource through your private Canvas bridge…</p></div><div class="ns-loading-main"><span></span><span></span></div></div>';
   try{
     const result=await window.NorthstarWorkspace.downloadCanvasFile({credentials:getCredentials(),courseId:c.canvasId,fileId:file.id});
     const ext=String(file.name||'').split('.').pop().toLowerCase(),known={txt:'text/plain',csv:'text/csv',md:'text/markdown',json:'application/json',xml:'application/xml',log:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',aac:'audio/aac',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'};
     const mime=(result.contentType&&result.contentType!=='application/octet-stream'?result.contentType:(known[ext]||'application/octet-stream')).split(';')[0].toLowerCase();
     if(mime==='application/pdf'||String.fromCharCode(...result.bytes.slice(0,5))==='%PDF-')return phase441OpenPdf(file,a,c);
-    const officeKind=phase441ResourceKind(file);if(['Word','Spreadsheet','Presentation'].includes(officeKind)){await phase441RenderOfficeResource(officeKind,result,file,stage);return;}
+    const officeKind=phase441ResourceKind(file);
+    if(['Word','Spreadsheet','Presentation'].includes(officeKind)){
+      await phase441RenderOfficeResource(officeKind,result,file,stage);
+      const toolbar=stage.querySelector('.ns-office-toolbar');
+      if(toolbar&&!toolbar.querySelector('#nsOfficeOpenCanvas')){
+        const open=document.createElement('button');open.id='nsOfficeOpenCanvas';open.type='button';open.className='btn btn-ghost btn-sm';open.textContent='Open original in Canvas';open.onclick=()=>launchCanvasFileInApp(file,a,c);toolbar.append(open);
+      }
+      return;
+    }
     if(mime.startsWith('text/')||mime==='application/json'||mime==='application/xml'||mime==='application/rtf'){
       const pre=document.createElement('pre');pre.className='ns-resource-text';pre.textContent=new TextDecoder('utf-8',{fatal:false}).decode(result.bytes);stage.replaceChildren(pre);return;
     }
@@ -916,9 +1279,12 @@ async function phase441OpenResource(file,a,c){
     if(mime.startsWith('video/')){const video=document.createElement('video');video.className='ns-resource-player';video.controls=true;video.playsInline=true;video.preload='metadata';video.src=phase441ResourceObjectUrl;stage.replaceChildren(video);return;}
     if(mime.startsWith('audio/')){const audio=document.createElement('audio');audio.className='ns-resource-player';audio.controls=true;audio.preload='metadata';audio.src=phase441ResourceObjectUrl;stage.replaceChildren(audio);return;}
     phase441ReleaseResourceUrl();
-    stage.innerHTML='<div class="ns-room-loading-error"><h3>Open with the original document provider</h3><p>'+esc(file.name)+'</p><p class="ns-room-help">NORTHSTAR has not found a safe native renderer for this format. Open the Canvas-hosted document preview through an authenticated Canvas session; your assignment and draft remain open.</p><button class="btn btn-primary mt" type="button" id="nsOpenCanvasDocument">Open Canvas document viewer inside NORTHSTAR</button>'+(file.url?'<p class="ns-room-help mt"><a href="'+esc(file.url)+'" target="_blank" rel="noopener noreferrer">Open the signed source resource separately ↗</a></p>':'')+'</div>';
+    stage.innerHTML='<div class="ns-room-loading-error"><h3>Open with the original document provider</h3><p>'+esc(file.name)+'</p><p class="ns-room-help">NORTHSTAR has not found a safe native renderer for this format. Open the original Canvas-hosted resource instead of forcing it into a document editor.</p><button class="btn btn-primary mt" type="button" id="nsOpenCanvasDocument">Open original in Canvas</button></div>';
     const openCanvasDoc=$('#nsOpenCanvasDocument');if(openCanvasDoc)openCanvasDoc.onclick=()=>launchCanvasFileInApp(file,a,c);
-  }catch(error){stage.innerHTML='<div class="ns-room-loading-error"><h3>Resource could not be opened</h3><p>'+esc(error.message)+'</p><p class="ns-room-help">The assignment page and your saved draft are still available.</p></div>';}
+  }catch(error){
+    stage.innerHTML='<div class="ns-room-loading-error"><h3>Resource could not be opened</h3><p>'+esc(error.message)+'</p><p class="ns-room-help">The assignment page and your saved draft are still available.</p><button class="btn btn-ghost mt" type="button" id="nsRetryCanvasResource">Open original in Canvas</button></div>';
+    const fallback=$('#nsRetryCanvasResource');if(fallback)fallback.onclick=()=>launchCanvasFileInApp(file,a,c);
+  }
 }
 function phase441SubmissionDetailsMarkup(data,assignmentDetails){
   if(!data)return '<p class="ns-room-help">Submission history and instructor feedback were not available from Canvas for this assignment.</p>';
@@ -936,9 +1302,81 @@ function phase441SubmissionDetailsMarkup(data,assignmentDetails){
   const rubricHtml=rubricKeys.length?rubricKeys.map(id=>{const row=rubric[id]||{},criterion=criteria.find(item=>String(item.id)===String(id));return '<article class="ns-submission-rubric"><strong>'+esc(criterion?.description||criterion?.long_description||id)+'</strong><span>'+esc(row.points===null||row.points===undefined?'Points not released':row.points)+'</span>'+(row.comments?'<p>'+esc(asText(row.comments))+'</p>':'')+'</article>';}).join(''):'<p class="ns-room-help">No released rubric assessment was returned.</p>';
   return '<div class="ns-submission-feedback"><span class="eyebrow">CANVAS RECORD</span><h4>Submission history</h4>'+historyHtml+'<h4>Instructor feedback</h4>'+commentHtml+'<h4>Rubric assessment</h4>'+rubricHtml+'</div>';
 }
+function phase441RenderExecutionControlRoom(a,c,details,files,submissionDetails,execution){
+  const isExternal=['external_tool','google_assignments','google_drive_lti'].includes(execution.kind);
+  const isOffline=['offline','offline_paper'].includes(execution.kind);
+  const isUnavailable=execution.kind==='unknown';
+  const isUpload=execution.kind==='file_upload';
+  const isQuiz=execution.kind==='quiz';
+  const isDiscussion=execution.kind==='discussion';
+  const isAnnotation=execution.kind==='student_annotation';
+  const isMedia=execution.kind==='media_recording';
+  const providerLabel=execution.kind==='google_assignments'?'Google Assignments':execution.kind==='google_drive_lti'?'Google Drive LTI':(a.providerName||details?.external_tool?.name||details?.externalTool?.name||'External tool');
+  const actionLabel=isExternal?(execution.kind==='google_assignments'?'Open in Google Assignments':execution.kind==='google_drive_lti'?'Open Google Drive LTI':'Open external tool'):isQuiz?'Take Quiz in Canvas':isDiscussion?'Open Discussion in Canvas':isAnnotation?'Open Student Annotation in Canvas':isMedia?'Open Canvas Recorder':isUpload?'Choose files to submit':'Open in Canvas';
+  const canvasUrl=phase441CanvasAssignmentUrl(a,c,details);
+  const assignmentLink=canvasUrl?'<a class="btn btn-ghost btn-sm" href="'+esc(canvasUrl)+'" target="_blank" rel="noopener noreferrer">Open Canvas assignment ↗</a>':'<span class="small muted">Canvas assignment link unavailable from the connected record.</span>';
+  const fileRows=(files||[]).map((file,index)=>{
+    const kind=phase441ResourceKind(file),caption=kind==='WordLegacy'?'Word document · DOC':kind==='Word'?'Word document · DOCX':kind==='SpreadsheetLegacy'?'Excel workbook · XLS':kind==='Spreadsheet'?'Excel workbook · XLSX':kind==='PresentationLegacy'?'PowerPoint · PPT':kind==='Presentation'?'PowerPoint · PPTX':kind==='PDF'?'PDF attachment':kind==='File'?'Canvas file':kind;
+    return '<div class="ns-control-resource"><div><strong>'+esc(file.name)+'</strong><span>'+esc(caption)+(file.size?' · '+Math.ceil(file.size/1024)+' KB':'')+'</span></div><button type="button" class="btn btn-ghost btn-sm" data-ns-open-control-file="'+index+'">Open in Canvas</button></div>';
+  }).join('');
+  const knownSubmissionStatus=phase441StatusLabel(a);
+  const statusText=execution.kind==='unknown'&&!['Submitted','Submitted · Awaiting grading','Graded','Completed','Excused','Missing','Late'].includes(knownSubmissionStatus)?'Submission method unavailable':knownSubmissionStatus;
+  const methodState=execution.submissionTypeState==='missing'?'Canvas did not return submission type metadata.':execution.submissionTypeState==='empty'?'Canvas returned an empty submission type list.':execution.submissionTypeState==='unsupported'?'Canvas returned an unrecognized submission type.':'';
+  const availability=execution.availability==='available'?'Canvas reports that submission is currently available.':execution.availability==='unavailable'?'Canvas reports that this assignment is locked or not currently submittable.':'Submission availability has not been confirmed.';
+  const providerWarning=isExternal?'<p class="ns-control-provider-help">Provider authentication is handled by the institution and provider. For a Google 403 after launch, verify you are signed into the school Google Workspace account and ask the Canvas administrator to confirm Google Assignments LTI is installed, authorized and enabled for this course. NORTHSTAR cannot bypass school or provider access restrictions.</p>':'';
+  const history=phase441SubmissionDetailsMarkup(submissionDetails,details);
+  const submissionMarkup=isUpload?submissionPanel(a):'';
+  $('#workspace').innerHTML='<div class="ns-assignment-page ns-assignment-page--control">'+
+    '<header class="ns-room-header"><button class="ns-room-back" id="nsControlBack" type="button">← Back to coursework</button>'+
+    '<div class="ns-room-title"><span class="eyebrow">'+esc(c.code)+' / '+esc(phase441ExecutionLabel(a,execution))+'</span><h1>'+esc(a.title)+'</h1><div class="ns-room-meta"><span>'+ (a.noDue?'No due date':fmtDate(a.due)+' · '+fmtTime(a.due)) +'</span><span>·</span><span>'+esc(String(a.points||0))+' points</span><span>·</span><span id="nsControlCurrentStatus">'+esc(statusText)+'</span></div></div>'+
+    '<div class="ns-room-actions"><span class="ns-room-status">'+(mode==='live'?'Canvas record':'Sample assignment')+'</span><button class="btn btn-ghost btn-sm" id="nsControlHide">'+(phase4IsHidden(a)?'Restore':'Hide')+'</button></div></header>'+
+    '<section class="ns-control-overview"><div><span class="eyebrow">ASSIGNMENT OVERVIEW</span><p id="nsControlBrief"></p></div><aside><span class="eyebrow">EXECUTION TYPE</span><strong>'+esc(phase441ExecutionLabel(a,execution))+'</strong><span class="eyebrow">SUBMISSION STATUS</span><strong>'+esc(statusText)+'</strong><span class="eyebrow">LAST CANVAS SYNC</span><strong>'+esc(lastCanvasSync?new Date(lastCanvasSync).toLocaleString():'Not synchronized yet')+'</strong></aside></section>'+
+    '<section class="ns-control-action"><div><span class="eyebrow">'+(isExternal?'OFFICIAL PROVIDER WORKFLOW':isQuiz?'CANVAS ASSESSMENT':isAnnotation?'CANVAS STUDENT ANNOTATION':isDiscussion?'CANVAS DISCUSSION':isOffline?'OFFLINE ASSIGNMENT':isUnavailable?'CANVAS ASSIGNMENT':'CANVAS FILE SUBMISSION')+'</span><h2>'+esc(isExternal?providerLabel:isQuiz?'Canvas quiz':isAnnotation?'Student Annotation':isDiscussion?'Canvas discussion':isOffline?'No online submission':isUnavailable?'Submission method unavailable':isUpload?'File upload':'Canvas assignment')+'</h2><p>'+(isExternal?'Canvas creates a fresh assignment-specific LTI launch. The provider owns its sign-in, editing, attachments and Turn In workflow. Opening the provider is not submission confirmation.':isQuiz?'Canvas owns the quiz attempt, timer, restrictions, answer saving and submission. NORTHSTAR will not create another attempt.':isAnnotation?'Canvas owns the Student Annotation document, annotation state and submission confirmation. A local PDF export is not a native annotation submission.':isDiscussion?'Canvas owns discussion posts, replies and graded participation.':isOffline?'Canvas explicitly identifies this as an offline or paper assignment. NORTHSTAR will not display a broken submit action.':isUnavailable?'The submission type could not be confirmed. NORTHSTAR will not guess that this assignment is offline or make it submittable.':isUpload?'This assignment accepts file uploads. Choose files directly from iPad Files or use the official Canvas file picker for Google Drive.':'Complete the supported work in NORTHSTAR and verify the Canvas receipt.')+'</p>'+
+    '<div class="ns-control-actions">'+
+      (isExternal?'<button id="nsControlProviderLaunch" class="btn btn-primary" type="button">'+esc(actionLabel)+'</button>':isQuiz||isDiscussion||isAnnotation||isMedia?'<button id="nsControlCanvasLaunch" class="btn btn-primary" type="button">'+esc(actionLabel)+'</button>':isOffline||isUnavailable?'<button id="nsControlCanvasLaunch" class="btn btn-primary" type="button">Review in Canvas</button>':'')+
+      assignmentLink+
+    '</div><p id="nsControlLaunchStatus" class="ns-room-help" role="status">'+(isExternal?'A fresh launch is requested only when you activate the provider button. Return to this tab with browser Back to refresh the Canvas submission record.':'Canvas is the authoritative source for this assignment.')+'</p>'+providerWarning+
+    (methodState?'<p class="ns-control-warning">'+esc(methodState)+' No online submission capability has been inferred.</p>':'')+
+    (isUnavailable?'<p class="ns-control-warning">'+esc(availability)+'</p>':'')+
+    '</div></section>'+
+    '<section class="ns-control-section"><div class="ns-control-section-head"><div><span class="eyebrow">SUPPORTING MATERIAL</span><h3>Assignment resources</h3></div><span class="small muted">'+(files?.length||0)+' file'+((files?.length||0)===1?'':'s')+'</span></div>'+
+    (files?.length?'<div class="ns-control-resources">'+fileRows+'</div>':'<p class="ns-room-help">No attachment metadata was returned for this assignment.</p>')+
+    '</section>'+
+    (isUpload?'<section class="ns-control-section"><span class="eyebrow">CANVAS DELIVERY</span>'+submissionMarkup+'</section>':'')+
+    '<section class="ns-control-section"><span class="eyebrow">CANVAS SUBMISSION HISTORY</span><div id="nsSubmissionHistory">'+history+'</div></section>'+
+    '</div>';
+  $('#nsControlBack').onclick=()=>window.closeAssignmentRoom();
+  $('#nsControlHide').onclick=()=>phase4ToggleHidden(a.id);
+  const brief=$('#nsControlBrief');
+  if(details?.description&&window.NorthstarAssignmentRoom)brief.append(window.NorthstarAssignmentRoom.sanitizeHtml(details.description,getCredentials()?.base||'https://nnps.instructure.com'));
+  else brief.textContent=a.desc||'No assignment instructions were returned by Canvas.';
+  document.querySelectorAll('[data-ns-open-control-file]').forEach(button=>button.onclick=()=>{
+    const file=(files||[])[Number(button.dataset.nsOpenControlFile)];
+    if(file)launchCanvasFileInApp(file,a,c);
+  });
+  const providerButton=$('#nsControlProviderLaunch');
+  if(providerButton)providerButton.onclick=()=>launchCanvasExternalTool();
+  const canvasButton=$('#nsControlCanvasLaunch');
+  if(canvasButton)canvasButton.onclick=()=>launchCanvasAssignmentExperience(isQuiz?'quiz':isDiscussion?'discussion':isAnnotation?'student-annotation':isMedia?'media-recording':'assignment');
+  if(isUpload){
+    const select=$('#submissionType');
+    if(select)select.onchange=()=>{const t=select.value;if($('#submissionUrlWrap'))$('#submissionUrlWrap').hidden=t!=='online_url';if($('#submissionFileWrap'))$('#submissionFileWrap').hidden=t!=='online_upload';};
+    if(select)select.onchange();
+    const filePicker=$('#submissionFile');
+    if(filePicker)filePicker.addEventListener('change',()=>{const node=$('#nsSelectedFiles');if(node)node.textContent=Array.from(filePicker.files||[]).map(file=>file.name+' · '+Math.ceil(file.size/1024)+' KB').join(' · ')||'No files selected.';});
+    const reconcile=$('#nsReconcileSubmission');if(reconcile)reconcile.onclick=()=>phase441ReconcileSubmission(a);
+  }
+}
 function phase441RenderRoom(a,c,details,files,submissionDetails){
   const period=(GRADES&&PERIODS.length)?GRADES.periodForDate(a.due,PERIODS):null;
   const hidden=phase4IsHidden(a);
+  const normalized={...a,...(details||{}),submission_types:Array.isArray(a.submissionTypes)?a.submissionTypes:(Array.isArray(details?.submission_types)?details.submission_types:undefined)};
+  const execution=phase441Execution(normalized);
+  const providerOwned=!!execution.requiresProvider;
+  if(providerOwned||['offline','offline_paper','unknown'].includes(execution.kind)){
+    phase441RenderExecutionControlRoom(a,c,details,files,submissionDetails,execution);
+    return;
+  }
   $('#workspace').innerHTML='<div class="ns-assignment-page">'+
     '<header class="ns-room-header"><button class="ns-room-back" id="nsRoomBack" type="button"><span>←</span> Back to dashboard</button>'+
     '<div class="ns-room-title"><span class="eyebrow">'+esc(c.code)+' / '+esc(a.type)+(period?' · '+esc(period.name):'')+'</span><h1>'+esc(a.title)+'</h1><div class="ns-room-meta"><span>'+ (a.noDue?'No due date':fmtDate(a.due)+' · '+fmtTime(a.due)) +'</span><span>·</span><span>'+a.points+' points</span><span>·</span><span id="nsRoomStatusText">'+esc(phase441StatusLabel(a))+'</span></div></div>'+
@@ -965,6 +1403,18 @@ function phase441RenderRoom(a,c,details,files,submissionDetails){
   document.querySelectorAll('[data-ns-format]').forEach(button=>{button.addEventListener('mousedown',event=>event.preventDefault());button.addEventListener('click',()=>{input.focus();const action=button.dataset.nsFormat;if(action==='blockquote')document.execCommand('formatBlock',false,'blockquote');else document.execCommand(action,false,null);updateDraft();});});
   updateDraft();
   $('#nsRoomSubmission').innerHTML=submissionPanel(a);
+  if(execution.kind==='file_upload'){
+    const workTab=document.querySelector('[data-ns-room-tab="work"]');if(workTab)workTab.hidden=true;
+    const workPanel=document.querySelector('[data-ns-room-panel="work"]');if(workPanel)workPanel.hidden=true;
+    phase441ShowTab('submit');
+  }
+  if(details?.submission)phase441RenderSubmissionReceipt(a,c,details.submission,details.submission.submission_type);
+  if(phase441ReadUnknownSubmission(a)){
+    phase441UnknownSubmissionChecks.add(String(a.id));
+    const warning=$('#nsSubmissionUnknown');if(warning)warning.hidden=false;
+    const submit=$('#submitWork');if(submit)submit.disabled=true;
+    const status=$('#submissionStatus');if(status)status.textContent='A previous submit request has not been reconciled with Canvas. Refresh status before any new submission.';
+  }
   const reconcileSubmissionButton=$('#nsReconcileSubmission');if(reconcileSubmissionButton)reconcileSubmissionButton.onclick=()=>phase441ReconcileSubmission(a);
   const docxButton=$('#nsPrepareDocx');if(docxButton)docxButton.onclick=async()=>{
     const wordStatus=$('#nsPrepareDocxStatus');docxButton.disabled=true;if(wordStatus)wordStatus.textContent='Preparing your Word document…';
@@ -1004,11 +1454,14 @@ function phase441RenderRoom(a,c,details,files,submissionDetails){
     event.preventDefault();if(typeof previewResourceInDashboard==='function')previewResourceInDashboard(target.href,link.textContent.trim()||'Assignment resource');
   });
   const filesNode=$('#nsAssignmentFiles');
-  if(!files.length){filesNode.innerHTML='<span class="small muted">No attached files were returned by Canvas.</span>';}
+  if(providerOwned){filesNode.innerHTML='<span class="small muted">This assignment is completed in its official Canvas or provider environment.</span>';}
+  else if(!files.length){document.querySelector('#workspace .ns-room-document')?.remove();}
   else{
     filesNode.innerHTML=files.map(file=>'<button class="ns-room-file" type="button" data-ns-file="'+file.id+'" aria-pressed="false"><span class="ns-room-file-icon">'+(phase441ResourceKind(file)==='Image'?'▧':phase441ResourceKind(file)==='Video'?'▷':phase441ResourceKind(file)==='Audio'?'♫':phase441ResourceKind(file)==='Text'?'≡':'▤')+'</span><strong>'+esc(file.name)+'</strong><span class="ns-room-file-kind">'+phase441ResourceKind(file)+'</span></button>').join('');
     filesNode.querySelectorAll('[data-ns-file]').forEach(button=>button.onclick=()=>phase441OpenResource(files.find(f=>String(f.id)===button.dataset.nsFile),a,c));
-    const firstPdf=files.find(f=>phase441ResourceKind(f)==='PDF');
+    const resourceCard=document.querySelector('#workspace .ns-room-document');
+    if(resourceCard){const eyebrow=resourceCard.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent='ASSIGNMENT RESOURCES';const heading=resourceCard.querySelector('h2');if(heading)heading.textContent='Attached documents';const intro=resourceCard.querySelector('.ns-room-card-head p');if(intro)intro.textContent='Preview supported files or open the original resource in Canvas.';const pencilNote=resourceCard.querySelector('.ns-room-resource-note');if(pencilNote)pencilNote.hidden=!files.some(file=>phase441ResourceKind(file)==='PDF');}
+      const firstPdf=files.find(f=>phase441ResourceKind(f)==='PDF');
     const firstPreview=files.find(f=>phase441ResourceKind(f)!=='File');
     if(firstPdf)phase441OpenPdf(firstPdf,a,c);else if(firstPreview)phase441OpenResource(firstPreview,a,c);
   }
@@ -1019,7 +1472,7 @@ async function phase441OpenPdf(file,a,c){
   $('#nsAssignmentFiles')?.querySelectorAll('[data-ns-file]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.nsFile===String(file.id)?'true':'false'));
   stage.innerHTML='<div class="ns-room-loading"><div class="ns-loading-brand"><span class="ns-loading-orb"></span><span>NORTHSTAR <i>/ DOCUMENT STUDIO</i></span></div><div class="ns-loading-title"><h1>'+esc(file.name)+'</h1><p>Loading the Canvas document into your workspace…</p></div><div class="ns-loading-main"><span></span><span></span></div></div>';
   const credentials=getCredentials();
-  try{await window.NorthstarAssignmentRoom.openPdf(stage,file,{id:a.id,title:a.title,canvasCourseId:c.canvasId},credentials);}
+  try{await window.NorthstarAssignmentRoom.openPdf(stage,file,{id:a.id,canvasAssignmentId:Number(a.canvasId),title:a.title,canvasCourseId:c.canvasId},credentials);}
   catch(error){
     const report=window.CanvasDebug?.buildFileDiagnosticReport?window.CanvasDebug.buildFileDiagnosticReport({
       environment:String(location.pathname||'').includes('/preview/')?'preview':'production',
@@ -1031,6 +1484,7 @@ async function phase441OpenPdf(file,a,c){
       requestId:error.requestId||'',
       diagnostics:error.diagnostics||{},
       browserDelivery:error.browserDelivery||null,
+      publicPreviewDelivery:error.publicPreviewDelivery||null,
       assignmentId:a.canvasId||a.id,
       courseId:c.canvasId,
       fileId:file.id,
@@ -1063,44 +1517,109 @@ async function openWorkspace(id,options){
   options=options||{};activeAssignment=a;
   if(window.NorthstarAssignmentRoom)window.NorthstarAssignmentRoom.enter(id,{fromHistory:!!options.fromHistory});
   const c=courseById(a.course);if(!c)return;
-  if(mode==='live'&&a.type==='Quiz'){openCanvasQuiz(a);return;}
-  if(mode==='live'&&a.type==='Discussion'){openCanvasDiscussion(a);return;}
   a.canvasCourseId=c.canvasId;
   $('#workspace').innerHTML=window.NorthstarAssignmentRoom.loadingMarkup(a.title,c.code);
   let details=null,files=[],submissionDetails=null;
+  a.detailLoadState=mode==='live'?'loading':'sample';
   if(mode==='live'){
-    // Fail closed while a fresh Canvas availability/submission record is loading.
-    a.canSubmit=false;
+    a.canSubmit=null; // fail closed until Canvas explicitly confirms availability
     try{
       const creds=getCredentials(),api=window.NorthstarWorkspace.transport(creds);
       details=await api.get('/api/v1/courses/'+Number(c.canvasId)+'/assignments/'+Number(a.canvasId)+'?include%5B%5D=submission&include%5B%5D=can_submit&all_dates=true');
-      if(Object.prototype.hasOwnProperty.call(details,'submission'))phase441UnknownSubmissionChecks.delete(String(a.id));
-      a.desc=asText(details.description||a.desc||'').slice(0,1600)||a.desc;
-      a.submissionTypes=details.submission_types||a.submissionTypes||[];
-      a.allowedExtensions=details.allowed_extensions||a.allowedExtensions||[];
-      a.canSubmit=details.can_submit===true;
-      a.lockedForUser=details.locked_for_user===true;
-      a.published=details.published!==false;
+      a.detailLoadState='loaded';a.detailLoadError=null;
+      if(phase441ReadUnknownSubmission(a))phase441UnknownSubmissionChecks.add(String(a.id));
+      const hasSummaryTypes=Array.isArray(a.submissionTypes),hasDetailTypes=Array.isArray(details.submission_types);
+      const summaryTypes=hasSummaryTypes?a.submissionTypes:[];
+      const detailTypes=hasDetailTypes?details.submission_types:[];
+      const mergedTypes=[...new Set([...summaryTypes,...detailTypes])];
+      a.submissionTypes=mergedTypes.length?mergedTypes:(hasSummaryTypes||hasDetailTypes?[]:null);
+      a.allowedExtensions=Array.isArray(details.allowed_extensions)?details.allowed_extensions:(a.allowedExtensions||[]);
+      a.canSubmit=typeof details.can_submit==='boolean'?details.can_submit:null;
+      a.lockedForUser=typeof details.locked_for_user==='boolean'?details.locked_for_user:a.lockedForUser;
+      a.published=typeof details.published==='boolean'?details.published:a.assignmentPublished;
       a.lockExplanation=details.lock_explanation||details.lock_info?.asset_string||'';
-      a.unlockAt=details.unlock_at||null;
+      a.unlockAt=details.unlock_at||null;a.lockAt=details.lock_at||null;
       a.groupAssignment=Number.isInteger(details.group_category_id)&&details.group_category_id>0;
       a.annotatableAttachmentId=details.annotatable_attachment_id||a.annotatableAttachmentId||null;
+      a.externalToolTagAttributes=details.external_tool_tag_attributes||a.externalToolTagAttributes||null;
+      a.desc=asText(details.description||a.desc||'').slice(0,1600)||a.desc;
       if(details.points_possible!==undefined)a.points=numberOrNull(details.points_possible)??a.points;
-      if(details.submission){const sub=CANVAS_SYNC.submission(details.submission);Object.assign(a,{status:sub.status,subState:sub.workflowState,progress:sub.submitted?100:a.progress,score:sub.score,grade:sub.grade,missing:sub.missing,late:sub.late,submittedAt:sub.submittedAt,gradedAt:sub.gradedAt,attempt:sub.attempt});}
+      a.canvasUrl=phase441CanvasAssignmentUrl(a,c,details)||a.canvasUrl||'';
+      if(details.submission){const sub=CANVAS_SYNC.submission(details.submission);Object.assign(a,{status:sub.status,subState:sub.workflowState,progress:sub.submitted?100:null,score:sub.score,grade:sub.grade,missing:sub.missing,late:sub.late,submittedAt:sub.submittedAt,gradedAt:sub.gradedAt,attempt:sub.attempt});}
       files=window.NorthstarAssignmentRoom.collectFiles(details,creds.base);
+      a.attachments=files;
+      a.attachmentSummary=phase441ResourceSummary({attachments:files});
+      const executionInput={...a,...details};
+      if(Array.isArray(a.submissionTypes))executionInput.submission_types=a.submissionTypes;else delete executionInput.submission_types;
+      a.executionClassification=phase441Execution(executionInput);
       try{
         const me=await api.get('/api/v1/users/self'),userId=Number(me?.id);
         if(Number.isSafeInteger(userId)&&userId>0)submissionDetails=await api.get('/api/v1/courses/'+Number(c.canvasId)+'/assignments/'+Number(a.canvasId)+'/submissions/'+userId+'?include%5B%5D=submission_history&include%5B%5D=submission_comments&include%5B%5D=full_rubric_assessment');
       }catch(historyError){syncWarnings.push(c.code+': Submission history or feedback is unavailable: '+historyError.message);}
-    }catch(error){syncWarnings.push(c.code+': Assignment detail could not be loaded in the in-app workspace: '+error.message);}
+    }catch(error){
+      a.detailLoadState='failed';a.detailLoadError=String(error?.message||error);
+      a.executionClassification=phase441Execution(a);
+      syncWarnings.push(c.code+': Assignment detail could not be loaded: '+a.detailLoadError);
+    }
   }
+  a.canvasUrl=phase441CanvasAssignmentUrl(a,c,details)||a.canvasUrl||'';
+  if(!a.executionClassification)a.executionClassification=phase441Execution(a);
   phase441RenderRoom(a,c,details,files,submissionDetails);
 }
 window.openWorkspace=openWorkspace;
 
 let submissionBusy=false;let phase441AnnotatedPdf=null;const phase441PendingUploads=new Map();const phase441PreparedFile=new Map();const phase441UnknownSubmissionChecks=new Set();
 function phase441ScopedStorageKey(key){return 'northstar_'+(String(location.pathname||'').includes('/preview/')?'preview_':'')+key;}
-function phase441FileSignature(file){return [file.name,file.size,file.lastModified||0,file.type||''].join('|');}
+async function phase441FileSignature(file){
+  if(!window.crypto?.subtle)throw Error('Secure file fingerprinting is unavailable in this Safari session. Reconnect on HTTPS before reusing previously staged uploads.');
+  const bytes=await file.arrayBuffer();
+  const digest=await window.crypto.subtle.digest('SHA-256',bytes);
+  const fingerprint=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
+  return [file.name,file.size,file.lastModified||0,file.type||'',fingerprint].join('|');
+}
+function phase441StageKey(a,c){return phase441ScopedStorageKey('canvas_staged_uploads_v1_'+String(c.canvasId)+'_'+String(a.canvasId)+'_'+String(a.id));}
+function phase441LoadStagedUploads(a,c){
+  const map=new Map();
+  try{
+    const record=JSON.parse(localStorage.getItem(phase441StageKey(a,c))||'null');
+    if(!record||Number(record.courseId)!==Number(c.canvasId)||Number(record.assignmentId)!==Number(a.canvasId)||!Array.isArray(record.files))return map;
+    record.files.forEach(item=>{
+      if(!item||typeof item.signature!=='string'||!Number.isSafeInteger(Number(item.id))||Number(item.id)<1||!Number.isFinite(Number(item.expiresAt))||Number(item.expiresAt)<Date.now())return;
+      map.set(item.signature,{id:Number(item.id),name:String(item.name||''),size:Number(item.size)||0,type:String(item.type||'application/octet-stream'),signature:item.signature,expiresAt:Number(item.expiresAt)});
+    });
+    if(!map.size)localStorage.removeItem(phase441StageKey(a,c));
+  }catch{}
+  return map;
+}
+function phase441PersistStagedUploads(a,c,map){
+  try{
+    const files=[...map.entries()].map(([signature,item])=>({signature,id:Number(item.id),name:String(item.name||''),size:Number(item.size)||0,type:String(item.type||''),expiresAt:Number(item.expiresAt)||Date.now()+7*86400000}));
+    localStorage.setItem(phase441StageKey(a,c),JSON.stringify({courseId:Number(c.canvasId),assignmentId:Number(a.canvasId),localAssignmentId:String(a.id),updatedAt:Date.now(),files}));
+    return true;
+  }catch{return false;}
+}
+function phase441UnknownKey(a){return phase441ScopedStorageKey('canvas_submission_uncertain_v1_'+String(a.canvasId||a.id)+'_'+String(a.id));}
+function phase441ReadUnknownSubmission(a){
+  try{return JSON.parse(localStorage.getItem(phase441UnknownKey(a))||'null');}catch{return null;}
+}
+function phase441MarkSubmissionUncertain(a,details){
+  const marker={assignmentId:Number(a.canvasId)||null,localAssignmentId:String(a.id),markedAt:Date.now(),...details};
+  phase441UnknownSubmissionChecks.add(String(a.id));
+  try{localStorage.setItem(phase441UnknownKey(a),JSON.stringify(marker));}catch{}
+  return marker;
+}
+function phase441ClearSubmissionUncertain(a){
+  phase441UnknownSubmissionChecks.delete(String(a.id));
+  try{localStorage.removeItem(phase441UnknownKey(a));}catch{}
+}
+function phase441RenderSubmissionReceipt(a,c,submission,type,uploadedFiles=[]){
+  const host=$('#nsSubmissionReceipt');if(!host)return;
+  if(!submission||!['submitted','graded','pending_review'].includes(String(submission.workflow_state||'').toLowerCase())){host.innerHTML='';return;}
+  const files=Array.isArray(submission.attachments)?submission.attachments:Array.isArray(submission.submitted_files)?submission.submitted_files:[];
+  const fileRows=files.length?files.map(file=>'<li>'+esc(file.display_name||file.filename||file.name||('Canvas file '+file.id))+'</li>').join(''):uploadedFiles.map(file=>'<li>'+esc(file.name)+'</li>').join('');
+  const submittedAt=submission.submitted_at?new Date(submission.submitted_at).toLocaleString():'Timestamp not returned by Canvas';
+  host.innerHTML='<div class="ns-submission-receipt" role="status"><span class="eyebrow">CANVAS VERIFIED RECEIPT</span><h4>Submission confirmed</h4><p><b>'+esc(a.title)+'</b></p><p>'+esc(c?.name||'Canvas course')+'</p><p>Type: '+esc(type||submission.submission_type||'Not returned')+'</p><p>Attempt: '+esc(submission.attempt||'—')+' · Status: '+esc(String(submission.workflow_state||'').replace(/_/g,' '))+'</p><p>Submitted: '+esc(submittedAt)+'</p><p>Canvas submission ID: '+esc(submission.id||'—')+'</p>'+(fileRows?'<p>Submitted files:</p><ul>'+fileRows+'</ul>':'')+'<p class="ns-room-help">This receipt is based on a fresh read of the official Canvas submission record.</p></div>';
+}
 async function phase441UploadSelectedFiles(files,a,c,credentials,status){
   const rows=Array.from(files||[]);
   if(!rows.length)throw Error('Choose at least one file.');
@@ -1113,16 +1632,16 @@ async function phase441UploadSelectedFiles(files,a,c,credentials,status){
     const ext=(file.name.split('.').pop()||'').toLowerCase();
     if(allowed.length&&!allowed.includes(ext))throw Error(file.name+' is not an allowed file type for this Canvas assignment.');
   }
-  const staged=phase441PendingUploads.get(String(a.id))||new Map();phase441PendingUploads.set(String(a.id),staged);const result=[];
+  const staged=phase441PendingUploads.get(String(a.id))||phase441LoadStagedUploads(a,c);phase441PendingUploads.set(String(a.id),staged);const result=[];
   for(let index=0;index<rows.length;index++){
-    const file=rows[index],key=phase441FileSignature(file);let record=staged.get(key);
+    const file=rows[index],key=await phase441FileSignature(file);let record=staged.get(key);
     if(!record){
       status.textContent='Uploading '+(index+1)+' of '+rows.length+': '+file.name+'…';
       try{
         const uploaded=await window.NorthstarWorkspace.uploadAssignmentFile({credentials,courseId:c.canvasId,assignmentId:a.canvasId,file});
         record={id:Number(uploaded.id),name:String(uploaded.display_name||uploaded.filename||file.name),size:file.size,type:file.type||'application/octet-stream'};
         if(!Number.isSafeInteger(record.id)||record.id<1)throw Error('Canvas returned an invalid file ID for '+file.name+'.');
-        staged.set(key,record);
+        record.signature=key;record.expiresAt=Date.now()+7*86400000;staged.set(key,record);phase441PersistStagedUploads(a,c,staged);
       }catch(error){error.uploadedFiles=result.slice();error.failedFile=file.name;throw error;}
     }else status.textContent='Reusing the Canvas upload already staged for '+file.name+'…';
     result.push(record);
@@ -1133,46 +1652,86 @@ async function phase441ReconcileSubmission(a){
   const status=$('#submissionStatus'),button=$('#nsReconcileSubmission'),warning=$('#nsSubmissionUnknown');
   if(!a||!getCredentials()?.proxy){if(status)status.textContent='Connect Canvas through the private bridge before checking submission status.';return;}
   if(button)button.disabled=true;
-  if(status)status.textContent='Refreshing the official Canvas assignment and submission record…';
+  if(status)status.textContent='Refreshing the official Canvas assignment and student submission record…';
   try{
-    const c=courseById(a.course),api=window.NorthstarWorkspace.transport(getCredentials());
-    const details=await api.get('/api/v1/courses/'+Number(c.canvasId)+'/assignments/'+Number(a.canvasId)+'?include%5B%5D=submission&include%5B%5D=can_submit&all_dates=true');
-    if(!Object.prototype.hasOwnProperty.call(details,'submission'))throw Error('Canvas did not include the current submission record. The previous result remains unconfirmed; do not submit again yet.');
-    a.canSubmit=details.can_submit===true;
-    a.lockedForUser=details.locked_for_user===true;
-    a.published=details.published!==false;
-    a.lockExplanation=details.lock_explanation||details.lock_info?.asset_string||'';
-    a.unlockAt=details.unlock_at||null;
-    a.groupAssignment=Number.isInteger(details.group_category_id)&&details.group_category_id>0;
-    if(details.submission){
-      const current=CANVAS_SYNC.submission(details.submission);
+    const c=courseById(a.course),record=await window.NorthstarWorkspace.getAssignmentSubmission({credentials:getCredentials(),courseId:c.canvasId,assignmentId:a.canvasId});
+    const details=record.assignment,submission=record.submission,marker=phase441ReadUnknownSubmission(a);
+    Object.assign(a,{
+      canSubmit:record.canSubmit,lockedForUser:record.lockedForUser,published:record.published,
+      lockExplanation:record.lockExplanation,unlockAt:record.unlockAt,groupAssignment:record.groupAssignment,
+      submissionTypes:details.submission_types||a.submissionTypes||[],
+      allowedExtensions:details.allowed_extensions||a.allowedExtensions||[]
+    });
+    if(submission){
+      const current=CANVAS_SYNC.submission(submission);
       Object.assign(a,{status:current.status,subState:current.workflowState,progress:current.submitted?100:a.progress,score:current.score,grade:current.grade,missing:current.missing,late:current.late,submittedAt:current.submittedAt,gradedAt:current.gradedAt,attempt:current.attempt});
+      const submitted=['submitted','graded','pending_review'].includes(String(submission.workflow_state||'').toLowerCase())&&!!submission.submitted_at;
+      let newerThanUncertain=false;
+      if(marker){
+        const receipt=window.NorthstarSubmissions.verifyReceipt({submission,expectedAttempt:marker.expectedAttempt,submissionType:marker.submissionType,fileIds:marker.fileIds,baselineSubmittedAt:marker.baselineSubmittedAt});
+        newerThanUncertain=submitted&&receipt.confirmed;
+        if(newerThanUncertain)phase441ClearSubmissionUncertain(a);
+        else if(submitted&&!receipt.confirmed){
+          if(status)status.textContent='Canvas returned a submission, but it does not yet match the attempt/files expected from the uncertain request. The submit action remains locked; refresh status again before retrying.';
+        }else if(window.NorthstarSubmissions.isDefinitivelyUnsubmitted({submission,baselineAttempt:marker.baselineAttempt})){
+          phase441ClearSubmissionUncertain(a);
+          if(status)status.textContent='Canvas confirms the assignment remains unsubmitted at the previous attempt. It is safe to review the work and make a new explicit submission.';
+        }else if(!submitted){
+          if(status)status.textContent='Canvas has not returned a definitive unsubmitted record for the previous request. The result remains unknown; do not submit again yet.';
+        }
+      }
+      if(submitted&&(!marker||newerThanUncertain)){
+        phase441RenderSubmissionReceipt(a,c,submission,submission.submission_type,[]);
+        if(status)status.textContent='Canvas verified '+String(submission.workflow_state).replace(/_/g,' ')+' · attempt '+(submission.attempt||'—')+'. The receipt is based on the official student submission record.';
+      }
     }else{
-      Object.assign(a,{status:'Not Started',subState:'unsubmitted',progress:0,score:null,grade:null,missing:false,late:false,submittedAt:null,gradedAt:null,attempt:null});
+      if(!marker)Object.assign(a,{status:'Not Started',subState:'unsubmitted',progress:0,score:null,grade:null,missing:false,late:false,submittedAt:null,gradedAt:null,attempt:null});
+      else if(status)status.textContent='Canvas did not return a student submission record. The previous request remains unresolved; do not submit again until Canvas returns a definitive status.';
+      phase441RenderSubmissionReceipt(a,c,null,null,[]);
     }
-    phase441UnknownSubmissionChecks.delete(String(a.id));
-    await persistCurrentSnapshot();
-    refreshAll();
-    if(warning)warning.hidden=true;
-    if(status)status.textContent='Canvas status refreshed: '+statusOf(a)+(a.attempt?' · attempt '+a.attempt:'')+'. Review the current record before deciding whether a permitted resubmission is needed.';
+    if(record.submissionDetails){
+      const history=$('#nsSubmissionHistory');if(history)history.innerHTML=phase441SubmissionDetailsMarkup(record.submissionDetails,details);
+    }
+    await persistCurrentSnapshot();refreshAll();
+    if(warning)warning.hidden=!phase441ReadUnknownSubmission(a);
+    if(status&&phase441ReadUnknownSubmission(a))status.textContent='Canvas status is readable, but the previous request has not been reconciled to a newer submitted attempt. Do not submit again yet.';
+    else if(status&&!submission)status.textContent='Canvas confirms there is no submitted record for this assignment. Your local draft and any finalized staged uploads remain available; submit only if the assignment is currently open.';
+    else if(status&&!marker)status.textContent='Canvas status refreshed: '+statusOf(a)+(a.attempt?' · attempt '+a.attempt:'')+'. Review this official record before choosing any permitted resubmission.';
   }catch(error){
-    if(status)status.textContent='Canvas status could not be confirmed: '+error.message+' The submit action remains locked to prevent a duplicate attempt.';
+    if(status)status.textContent='Canvas status could not be confirmed: '+error.message+' The submit action remains locked to prevent a duplicate submission.';
   }finally{
     if(button)button.disabled=false;
     const submit=$('#submitWork');
-    if(submit)submit.disabled=phase441UnknownSubmissionChecks.has(String(a.id))||a.canSubmit!==true||a.lockedForUser===true||a.published===false||a.groupAssignment===true;
+    if(submit)submit.disabled=!!phase441ReadUnknownSubmission(a)||a.canSubmit!==true||a.lockedForUser===true||a.published===false||a.groupAssignment===true;
   }
 }
+
 function submissionPanel(a){
   if(mode!=='live') return '';
-  const allTypes=Array.isArray(a.submissionTypes)?a.submissionTypes:[],types=allTypes.filter(t=>['online_text_entry','online_url','online_upload'].includes(t));
-  const hasNoOnlineSubmission=allTypes.includes('none')||allTypes.includes('on_paper')||allTypes.length===0;
+  const allTypes=Array.isArray(a.submission_types)?a.submission_types:Array.isArray(a.submissionTypes)?a.submissionTypes:null;
+  const executionInput={...a};if(Array.isArray(allTypes))executionInput.submission_types=allTypes;else delete executionInput.submission_types;
+  const execution=phase441Execution(executionInput),types=(allTypes||[]).filter(t=>['online_text_entry','online_url','online_upload'].includes(t));
+  if(execution.kind==='quiz')return '<div class="ns-room-submission"><h3>Canvas quiz</h3><p class="small">The official Canvas quiz player owns the attempt, timer, restrictions, answer saving, Respondus requirements and final submission. NORTHSTAR will not create a parallel attempt.</p><button class="btn btn-primary mt" type="button" onclick="launchCanvasAssignmentExperience(\'quiz\')">Take Quiz in Canvas</button><p id="nsQuizLaunchStatus" class="ns-room-help mt" role="status">No quiz attempt has been started.</p></div>';
+  if(execution.kind==='discussion')return '<div class="ns-room-submission"><h3>Canvas discussion</h3><p class="small">Canvas owns discussion participation, replies, due dates and graded-post state. Open the official discussion workflow to participate.</p><button class="btn btn-primary mt" type="button" onclick="launchCanvasAssignmentExperience(\'discussion\')">Open Discussion in Canvas</button><p id="nsDiscussionLaunchStatus" class="ns-room-help mt" role="status">No discussion session has been opened.</p></div>';
+  if(execution.kind==='student_annotation')return '<div class="ns-room-submission"><h3>Canvas Student Annotation</h3><p class="small">Canvas owns the annotation state and submission confirmation. The assignment identifies '+(execution.annotatableAttachmentId?'annotatable attachment #'+execution.annotatableAttachmentId:'a Student Annotation workflow')+'. NORTHSTAR will not substitute a local PDF export.</p><button class="btn btn-primary mt" type="button" onclick="launchCanvasAssignmentExperience(\'student-annotation\')">Open Student Annotation in Canvas</button><p id="nsStudentAnnotationStatus" class="ns-room-help mt" role="status">No annotation session has been requested.</p></div>';
+  if(['external_tool','google_assignments','google_drive_lti'].includes(execution.kind)){
+    const provider=execution.kind==='google_assignments'?'Google Assignments':execution.kind==='google_drive_lti'?'Google Drive LTI':'Canvas external tool';
+    const action=execution.kind==='google_assignments'?'Open Google Assignments':execution.kind==='google_drive_lti'?'Open Google Drive LTI':'Launch official provider';
+    return '<div class="ns-room-submission"><h3>'+provider+'</h3><p class="small">Canvas generates the assignment-specific LTI launch. The configured provider owns authentication, document editing, attachments, submission and provider-specific resubmission. Opening the provider is not a submission receipt.</p><button class="btn btn-primary mt" type="button" onclick="launchCanvasExternalTool()">'+action+'</button><p id="nsExternalToolStatus" class="ns-room-help mt" role="status">No provider launch has been requested.</p></div>';
+  }
+  if(execution.kind==='media_recording')return '<div class="ns-room-submission"><h3>Canvas media recording</h3><p class="small">Canvas owns the recorder, media processing and submission confirmation.</p><button class="btn btn-primary mt" type="button" onclick="launchCanvasAssignmentExperience(\'media-recording\')">Open Canvas Recorder</button><p id="nsMediaRecordingStatus" class="ns-room-help mt" role="status">No recording session has been requested.</p></div>';
+  const hasNoOnlineSubmission=execution.confirmedOffline===true;
   const availabilityBlocked=a.lockedForUser===true||a.published===false||a.groupAssignment===true||(!hasNoOnlineSubmission&&a.canSubmit!==true);
-  const blocked=availabilityBlocked;
+  const unknown=phase441UnknownSubmissionChecks.has(String(a.id))||!!phase441ReadUnknownSubmission(a);
+  const blocked=availabilityBlocked||unknown;
   const reason=a.groupAssignment?'This is a group assignment. NORTHSTAR has not verified the group submission identity; use the official Canvas group submission flow.':a.lockedForUser===true||a.published===false||(!hasNoOnlineSubmission&&a.canSubmit===false)?(a.lockExplanation||'Canvas reports that this assignment is locked, unpublished or unavailable for submission.'):'Canvas did not confirm that this assignment is currently open for submission.';
-  const lockNote=blocked?'<div class="ns-submission-availability" role="status"><strong>Submission is not available in NORTHSTAR.</strong><p>'+esc(reason)+' Your draft and documents remain available, but NORTHSTAR will not send an unverified submission.</p>'+(a.unlockAt?'<p>Unlocks: '+esc(new Date(a.unlockAt).toLocaleString())+'</p>':'')+'</div>':'';
+  const lockNote=availabilityBlocked?'<div class="ns-submission-availability" role="status"><strong>Submission is not available in NORTHSTAR.</strong><p>'+esc(reason)+' Your draft and documents remain available, but NORTHSTAR will not send an unverified submission.</p>'+(a.unlockAt?'<p>Unlocks: '+esc(new Date(a.unlockAt).toLocaleString())+'</p>':'')+'</div>':'';
   const disabled=blocked?' disabled':'';
   if(!types.length){
+    if(!allTypes||!allTypes.length){
+      const metadataNote=execution.submissionTypeState==='missing'?'Canvas did not return submission type metadata.':execution.submissionTypeState==='empty'?'Canvas returned an empty submission type list.':'Canvas did not provide a usable submission type.';
+      return '<div class="ns-room-submission">'+lockNote+'<h3>Submission method unavailable</h3><p class="small">'+esc(metadataNote)+' This is not evidence that the assignment is offline. Refresh its metadata or open the official Canvas assignment.</p><span class="ns-room-help">Open the official Canvas assignment link to review the available workflow.</span></div>';
+    }
     if(allTypes.includes('external_tool')||allTypes.includes('basic_lti_launch'))return '<div class="ns-room-submission">'+lockNote+'<h3>Authenticated course tool</h3><p class="small">Canvas generates the official LTI launch. The provider controls its own assessment, identity checks, timer, answers and final submission. NORTHSTAR opens the provider within the workspace when the provider permits embedding; otherwise use the visible external fallback.</p><button class="btn btn-primary mt" type="button"'+disabled+' onclick="launchCanvasExternalTool()">Launch provider inside NORTHSTAR</button><p id="nsExternalToolStatus" class="ns-room-help mt" role="status">No provider launch has been requested.</p></div>';
     if(allTypes.includes('media_recording'))return '<div class="ns-room-submission">'+lockNote+'<h3>Media recording submission</h3><p class="small">The original Canvas assignment opens in NORTHSTAR’s secure content view. Canvas retains control of the recorder and submission.</p><button class="btn btn-primary mt" type="button"'+disabled+' onclick="launchCanvasAssignmentExperience(\'media-recording\')">Open Canvas recorder inside NORTHSTAR</button><p id="nsMediaRecordingStatus" class="ns-room-help mt" role="status">No recorder session has been requested.</p></div>';
     if(allTypes.includes('student_annotation'))return '<div class="ns-room-submission">'+lockNote+'<h3>Canvas DocViewer annotation</h3><p class="small">Canvas owns the official annotation state. NORTHSTAR opens the authenticated Canvas Student Annotation workflow inside the workspace where supported.</p><button class="btn btn-primary mt" type="button"'+disabled+' onclick="launchCanvasAssignmentExperience(\'student-annotation\')">Open Canvas Student Annotation inside NORTHSTAR</button><p id="nsStudentAnnotationStatus" class="ns-room-help mt" role="status">No annotation session has been requested.</p><p class="ns-room-help mt">Stay in Canvas until it confirms submission. An exported PDF is not substituted for native Canvas annotation state.</p></div>';
@@ -1180,19 +1739,23 @@ function submissionPanel(a){
     return '<div class="ns-room-submission">'+lockNote+'<p class="small muted mt">This assignment requires a provider-specific or unsupported Canvas workflow. NORTHSTAR will not simulate completion.</p><button class="btn btn-ghost mt" type="button" onclick="launchCanvasAssignmentExperience(\'assignment\')">Open official assignment in Canvas</button></div>';
   }
   const accept=(a.allowedExtensions||[]).map(x=>'.'+safe(x)).join(',');
-  return `<div class="card mt"><h3>Submit to Canvas</h3><p class="small muted mt">Your submission is sent to Canvas. Resubmissions follow the instructor’s rules and preserve prior attempts. Canvas remains the source of truth for due dates, availability and grading.</p><div class="ns-submission-availability" id="nsSubmissionUnknown" role="alert" hidden><strong>Submission result not yet confirmed</strong><p>Canvas may have received the previous request even though NORTHSTAR did not receive a clear response. Do not submit again until the official record has been refreshed.</p><button class="btn btn-ghost btn-sm mt" type="button" id="nsReconcileSubmission">Refresh Canvas status</button></div>${lockNote}<label class="set-lbl" for="submissionType">Submission type</label><select id="submissionType"${disabled}>${types.map(t=>`<option value="${t}">${t==='online_url'?'Website URL':t==='online_upload'?'File upload':'Formatted text entry'}</option>`).join('')}</select><div id="submissionUrlWrap"><label class="set-lbl" for="submissionUrl">Website URL</label><input id="submissionUrl" type="url" style="width:100%" placeholder="https://…"${disabled}></div><div id="submissionFileWrap" hidden><label class="set-lbl" for="submissionFile">Choose files ${accept?'('+accept+')':''}</label><input id="submissionFile" type="file" multiple accept="${accept}" style="width:100%"${disabled}><p class="tiny muted mt">Up to 10 files · 25 MB per file · 100 MB combined. Files upload to Canvas before the submission is created. An interrupted upload can reuse files already staged in this open tab.</p><div id="nsSelectedFiles" class="ns-selected-files" aria-live="polite">No files selected.</div><button type="button" class="btn btn-ghost btn-sm mt" id="nsUseAnnotatedPdf">Use annotated PDF from Document Studio</button><p class="tiny muted mt" id="nsAnnotatedPdfStatus">Open a PDF and annotate it to attach an exported copy.</p></div><button id="submitWork" class="btn btn-primary mt" onclick="submitAssignment()"${disabled}>${blocked?'Submission unavailable in Canvas':'Review and submit…'}</button><p id="submissionStatus" class="small muted mt" role="status">Nothing sent yet. Confirmation is required.</p></div>`;
+  return `<div class="card mt"><h3>Submit to Canvas</h3><div id="nsSubmissionReceipt"></div><p class="small muted mt">Your submission is sent to Canvas. Resubmissions follow the instructor’s rules and preserve prior attempts. Canvas remains the source of truth for due dates, availability and grading.</p><div class="ns-submission-availability" id="nsSubmissionUnknown" role="alert" ${unknown?'':'hidden'}><strong>Submission result not yet confirmed</strong><p>Canvas may have received the previous request even though NORTHSTAR did not receive a clear response. Do not submit again until the official record has been refreshed.</p><button class="btn btn-ghost btn-sm mt" type="button" id="nsReconcileSubmission">Refresh Canvas status</button></div>${lockNote}<label class="set-lbl" for="submissionType">Submission type</label><select id="submissionType"${disabled}>${types.map(t=>`<option value="${t}">${t==='online_url'?'Website URL':t==='online_upload'?'File upload':'Formatted text entry'}</option>`).join('')}</select><div id="submissionUrlWrap"><label class="set-lbl" for="submissionUrl">Website URL</label><input id="submissionUrl" type="url" style="width:100%" placeholder="https://…"${disabled}></div><div id="submissionFileWrap" hidden><label class="set-lbl" for="submissionFile">Choose files ${accept?'('+accept+')':''}</label><input id="submissionFile" type="file" multiple accept="${accept}" style="width:100%"${disabled}><p class="tiny muted mt">Up to 10 files · 25 MB per file · 100 MB combined. Files upload to Canvas before the submission is created. After an interruption, reselect the same files to reuse their verified staged Canvas IDs.</p><button type="button" class="btn btn-ghost btn-sm mt" onclick="launchCanvasAssignmentExperience('assignment')">Use Canvas file picker (including Google Drive, if enabled)</button><div id="nsSelectedFiles" class="ns-selected-files" aria-live="polite">No files selected.</div><button type="button" class="btn btn-ghost btn-sm mt" id="nsUseAnnotatedPdf">Use annotated PDF from Document Studio</button><p class="tiny muted mt" id="nsAnnotatedPdfStatus">Open a PDF and annotate it to attach an exported copy.</p></div><button id="submitWork" class="btn btn-primary mt" onclick="submitAssignment()"${disabled}>${blocked?'Submission unavailable in Canvas':'Review and submit…'}</button><p id="submissionStatus" class="small muted mt" role="status">Nothing sent yet. Confirmation is required.</p></div>`;
 }
 window.submitAssignment=async function(){
-  if(submissionBusy||!activeAssignment) return;
+  if(submissionBusy||!activeAssignment)return;
   const a=activeAssignment,c=courseById(a.course),status=$('#submissionStatus'),button=$('#submitWork');
-  if(phase441UnknownSubmissionChecks.has(String(a.id))){const warning=$('#nsSubmissionUnknown');if(warning)warning.hidden=false;if(status)status.textContent='Canvas has not confirmed the previous result. Refresh the official Canvas status before submitting again.';if(button)button.disabled=true;return;}
-  let submissionRequestStarted=false;
+  if(phase441UnknownSubmissionChecks.has(String(a.id))||phase441ReadUnknownSubmission(a)){
+    const warning=$('#nsSubmissionUnknown');if(warning)warning.hidden=false;
+    if(status)status.textContent='Canvas has not reconciled the previous submit request. Refresh the official submission record before making another request.';
+    if(button)button.disabled=true;return;
+  }
+  let submissionRequestStarted=false,submissionPostResponseReceived=false,expectedAttempt=Math.max(0,Number(a.attempt)||0)+1,baselineAttempt=Number(a.attempt)||0,baselineSubmittedAt=a.submittedAt||null,submissionType=null,fileIds=[];
   try{
     const creds=getCredentials();
-    if(!creds?.proxy) throw Error('Connect using your private Canvas bridge first. Direct-mode submissions are disabled.');
+    if(!creds?.proxy)throw Error('Connect using your private Canvas bridge first. Direct-mode submissions are disabled.');
     if(a.canSubmit!==true||a.lockedForUser===true||a.published===false||a.groupAssignment===true)throw Error('Canvas has not confirmed that this assignment is currently available for individual submission. Your draft is safe; refresh the assignment after checking Canvas.');
-    const type=$('#submissionType')?.value;
-    if(!(a.submissionTypes||[]).includes(type)) throw Error('Unsupported submission type.');
+    const type=$('#submissionType')?.value;submissionType=type;
+    if(!(a.submissionTypes||[]).includes(type))throw Error('Unsupported submission type.');
     const annotated=phase441AnnotatedPdf?.assignmentId===a.id?phase441AnnotatedPdf.file:null;
     const prepared=phase441PreparedFile.get(String(a.id));
     const selectedFiles=type==='online_upload'?(annotated?[annotated]:[...(prepared?[prepared]:[]),...Array.from($('#submissionFile')?.files||[])]):[];
@@ -1201,45 +1764,65 @@ window.submitAssignment=async function(){
     const editor=$('#assignmentDraft'),draftHtml=editor?.innerHTML||'',draftText=(editor?.innerText||editor?.textContent||'').trim();
     const value=type==='online_url'?$('#submissionUrl').value:draftText;
     let data=type==='online_upload'?null:type==='online_text_entry'?window.NorthstarSubmissions.richTextPayload(draftHtml):window.NorthstarSubmissions.payload(type,value);
-    const fileSummary=selectedFiles.map(file=>file.name+' · '+Math.ceil(file.size/1024)+' KB').join('\n');
+    const fileSummary=selectedFiles.map(file=>file.name+' · '+Math.ceil(file.size/1024)+' KB').join('\\n');
     const preview=type==='online_upload'?fileSummary:type==='online_url'?data.submission.url:value;
-    if(!confirm(`Submit to Canvas?\nCourse: ${c.name}\nAssignment: ${a.title}\nType: ${type}\n\n${preview.slice(0,1500)}${preview.length>1500?'\n… (preview truncated; your entire draft will be sent)':''}\n\nThis may create a new attempt and will not erase earlier submissions. Send now?`)) return;
-    submissionBusy=true;button.disabled=true;
+    if(!confirm('Submit to Canvas?\\nCourse: '+c.name+'\\nAssignment: '+a.title+'\\nType: '+type+'\\n\\n'+preview.slice(0,1500)+(preview.length>1500?'\\n… (preview truncated; your entire draft will be sent)':'')+'\\n\\nThis may create a new attempt and will not erase earlier submissions. Send now?'))return;
+    submissionBusy=true;if(button)button.disabled=true;
     if(type==='online_upload'){
       status.textContent='Preparing '+selectedFiles.length+' file(s) for Canvas… do not close this workspace.';
       const uploaded=await phase441UploadSelectedFiles(selectedFiles,a,c,creds,status);
-      data=window.NorthstarSubmissions.payload('online_upload',uploaded.map(item=>item.id));
-      status.textContent='All '+uploaded.length+' file(s) uploaded. Sending the assignment submission to Canvas…';
-    }else status.textContent='Sending once… do not close this workspace.';
+      fileIds=uploaded.map(item=>Number(item.id));
+      data=window.NorthstarSubmissions.payload('online_upload',fileIds);
+      status.textContent='All '+uploaded.length+' file(s) uploaded and finalized. Submitting the assignment to Canvas now…';
+    }else status.textContent='Sending the assignment submission to Canvas once…';
     submissionRequestStarted=true;
     const result=await window.NorthstarSubmissions.send({credentials:creds,courseId:c.canvasId,assignmentId:a.canvasId,data});
-    const normalized=CANVAS_SYNC.submission(result);
+    submissionPostResponseReceived=true;
+    const responseAttempt=Number(result?.attempt)||0;
+    expectedAttempt=Math.max(expectedAttempt,responseAttempt);
+    status.textContent='Canvas accepted the submission request. Reading the official student submission record…';
+    const verified=await window.NorthstarWorkspace.getAssignmentSubmission({credentials:creds,courseId:c.canvasId,assignmentId:a.canvasId});
+    const official=verified.submission;
+    if(!official)throw Object.assign(Error('Canvas has not returned a submitted student record yet. The request may still be processing; refresh status before retrying.'),{outcomeUnknown:true});
+    const receipt=window.NorthstarSubmissions.verifyReceipt({submission:official,expectedAttempt,submissionType:type,fileIds,baselineSubmittedAt});
+    const uploadedFiles=type==='online_upload'?receipt.attachments.filter(file=>fileIds.includes(Number(file.id))).map(file=>({id:Number(file.id),name:String(file.display_name||file.filename||file.name||('Canvas file '+file.id))})):[];
+    if(!receipt.confirmed){
+      throw Object.assign(Error('Canvas has not independently confirmed the expected '+type+' submission: '+receipt.failures.join('; ')+'. Do not submit again until the official record is refreshed.'),{outcomeUnknown:true});
+    }
+    const normalized=CANVAS_SYNC.submission(official);
     Object.assign(a,{
-      status:normalized.status,subState:normalized.workflowState,
-      progress:normalized.submitted?100:a.progress,
-      score:normalized.score,grade:normalized.grade,
-      excused:normalized.excused,missing:normalized.missing,late:normalized.late,
-      latePolicyStatus:normalized.latePolicyStatus,
-      submittedAt:normalized.submittedAt,gradedAt:normalized.gradedAt,
-      attempt:normalized.attempt,
-      gradeMatchesCurrentSubmission:normalized.gradeMatchesCurrentSubmission
+      status:normalized.status,subState:normalized.workflowState,progress:normalized.submitted?100:a.progress,
+      score:normalized.score,grade:normalized.grade,excused:normalized.excused,missing:normalized.missing,late:normalized.late,
+      latePolicyStatus:normalized.latePolicyStatus,submittedAt:normalized.submittedAt,gradedAt:normalized.gradedAt,
+      attempt:normalized.attempt,gradeMatchesCurrentSubmission:normalized.gradeMatchesCurrentSubmission
     });
+    a.canSubmit=verified.canSubmit;a.lockedForUser=verified.lockedForUser;a.published=verified.published;a.groupAssignment=verified.groupAssignment;
+    if(verified.submissionDetails){const history=$('#nsSubmissionHistory');if(history)history.innerHTML=phase441SubmissionDetailsMarkup(verified.submissionDetails,verified.assignment);}
+    phase441ClearSubmissionUncertain(a);
+    phase441RenderSubmissionReceipt(a,c,official,type,uploadedFiles);
     const snapshotSaved=await persistCurrentSnapshot();
-    status.textContent='Canvas confirmed your submission'+(result.attempt?' · attempt '+result.attempt:'')+'. '+(type==='online_upload'?selectedFiles.length+' file(s) attached. ':'')+'Your local draft was kept.'+(snapshotSaved?' Offline coursework snapshot updated.':' Offline snapshot could not be updated; sync Canvas before relying on cached status.');
-    phase441PendingUploads.delete(String(a.id));phase441PreparedFile.delete(String(a.id));
-    if(phase441AnnotatedPdf?.assignmentId===a.id)phase441AnnotatedPdf=null;
+    status.textContent='Canvas independently verified your submission · attempt '+(official.attempt||'—')+'. '+(type==='online_upload'?uploadedFiles.length+' finalized file(s) attached. ':'')+'Your local draft was kept.'+(snapshotSaved?' Offline coursework snapshot updated.':' Offline snapshot could not be updated; sync Canvas before relying on cached status.');
+    phase441PendingUploads.delete(String(a.id));try{localStorage.removeItem(phase441StageKey(a,c));}catch{}
+    phase441PreparedFile.delete(String(a.id));if(phase441AnnotatedPdf?.assignmentId===a.id)phase441AnnotatedPdf=null;
     refreshAll();
   }catch(error){
     const message=String(error?.message||error);
-    const uncertain=submissionRequestStarted&&(error?.status>=500||/outcome unknown|response unreadable|no response|not confirmed|could not be confirmed/i.test(message));
+    const uncertain=submissionRequestStarted&&(submissionPostResponseReceived||error?.outcomeUnknown===true||error?.status>=500||error?.status===409||!Number.isFinite(Number(error?.status)));
     if(uncertain){
-      phase441UnknownSubmissionChecks.add(String(a.id));
+      phase441MarkSubmissionUncertain(a,{baselineAttempt,baselineSubmittedAt,expectedAttempt,submissionType,fileIds,requestStartedAt:Date.now()});
       const warning=$('#nsSubmissionUnknown');if(warning)warning.hidden=false;
-      if(status)status.textContent='Canvas may have received this submission, but NORTHSTAR did not receive a definitive response. Do not submit again until you refresh Canvas status.';
-    }else if(status)status.textContent=message+(Array.isArray(error.uploadedFiles)&&error.uploadedFiles.length?' '+error.uploadedFiles.length+' file(s) were already staged in Canvas; they are not submitted yet and are retained for this open tab.':'');
+      if(status){const safeMessage=message.replace(/(access_token|Authorization|Bearer)\s*[:=]?\s*[^\s,;]+/gi,'$1=[redacted]').slice(0,240);status.textContent='Canvas may have received this submission, but the independent result is not confirmed. '+(safeMessage?'Details: '+safeMessage+'. ':'')+'Do not submit again until you refresh the official Canvas record.';}
+    }else if(status){
+      status.textContent=message+(Array.isArray(error.uploadedFiles)&&error.uploadedFiles.length?' '+error.uploadedFiles.length+' file(s) were already finalized in Canvas; they are not submitted yet and remain staged for reuse.':'');
+    }
   }
-  finally{submissionBusy=false;if(button&&(phase441UnknownSubmissionChecks.has(String(a.id))||a.canSubmit!==true||a.lockedForUser===true||a.published===false||a.groupAssignment===true))button.disabled=true;else if(button)button.disabled=false;}
+  finally{
+    submissionBusy=false;
+    if(button&&(phase441ReadUnknownSubmission(a)||phase441UnknownSubmissionChecks.has(String(a.id))||a.canSubmit!==true||a.lockedForUser===true||a.published===false||a.groupAssignment===true))button.disabled=true;
+    else if(button)button.disabled=false;
+  }
 };
+
 renderNotes = function(){const select=$('#nCourse'), previous=select.value;select.innerHTML='<option value="">All courses</option>'+COURSES.map(c=>`<option value="${c.id}">${c.code}</option>`).join('');select.value=previous; select.onchange=renderNotes;$('#nTag').oninput=renderNotes;const q=$('#nTag').value.toLowerCase();const list=NOTES.filter(n=>(!select.value||n.course===select.value)&&(!q||(n.tags||[]).join(' ').toLowerCase().includes(q)));$('#notesGrid').innerHTML=list.map(n=>{const c=courseById(n.course);return `<button class="card note-card" style="text-align:left" onclick="openNote('${safe(n.id)}')"><span class="eyebrow">${c?c.code:'GENERAL NOTE'}</span><h4 style="margin-top:12px">${esc(n.title)}</h4><p>${esc(n.body.slice(0,140))}</p></button>`;}).join('')||'<p class="muted small">No notes yet. Start a fresh page.</p>';$('#noteLink').innerHTML='<option value="">Link to assignment…</option>'+ASSIGNMENTS.map(a=>`<option value="${a.id}">${esc(a.title)}</option>`).join('');};
 openNote = function(id){currentNote=id;const n=NOTES.find(x=>x.id===id);if(!n)return;$('#noteEditor').style.display='block';$('#noteTitleInput').value=n.title;$('#noteMeta').textContent=courseById(n.course)?.code||'Personal note';$('#noteBody').value=n.body;$('#noteLink').value=n.link||'';updateNoteWords();$('#noteEditor').scrollIntoView({behavior:'smooth'});};
 newNote = function(){const n={id:'n'+Date.now(),title:'Untitled Note',course:COURSES[0]?.id||'',tags:[],body:'',link:''};NOTES.unshift(n);store.set('northstar_notes_v2',NOTES);renderNotes();openNote(n.id);};
@@ -1476,11 +2059,12 @@ function openCanvasExperienceInApp(url,title,note){
   if(target.protocol!=='https:'||target.username||target.password)throw Error('Secure Canvas experiences must use HTTPS and cannot contain embedded credentials.');
   const nativeBridge=window.webkit?.messageHandlers?.northstarSecureContent;
   if(nativeBridge&&typeof nativeBridge.postMessage==='function'){
-    closeViewer();
+    closeViewer(true);
     nativeBridge.postMessage({action:'open',url:target.href,title:String(title||'Canvas experience').slice(0,160)});
     return 'native';
   }
   const frame=$('#viewerFrame'),overlay=$('#viewerOverlay'),heading=$('#viewerOverlay .ws-head h2'),noteNode=$('#viewerNote');
+  closeViewer(true);
   if(!frame||!overlay)throw Error('The NORTHSTAR secure content view is unavailable.');
   if(heading)heading.textContent=title||'Canvas experience';
   if(noteNode)noteNode.textContent=(note||'Canvas is opening its official authenticated experience inside NORTHSTAR.')+' This browser preview may be blocked by Canvas/provider framing rules or cross-site cookie restrictions. Use the in-app native WKWebView host where installed, or the explicit external fallback if the provider refuses embedding.';
@@ -1491,46 +2075,45 @@ function openCanvasExperienceInApp(url,title,note){
   return 'embedded';
 }
 async function launchCanvasAssignmentExperience(kind){
-  const a=activeAssignment;
-  if(!a)return;
-  const c=courseById(a.course);
-  if(!c?.canvasId||!a.canvasId)return;
-  const status=kind==='new-quiz'?$('#nsNewQuizLaunchStatus'):kind==='student-annotation'?$('#nsStudentAnnotationStatus'):kind==='media-recording'?$('#nsMediaRecordingStatus'):$('#submissionStatus');
-  if(status)status.textContent='Requesting a short-lived authenticated Canvas browser session…';
+  const a=activeAssignment;if(!a)return;
+  const c=courseById(a.course);if(!c?.canvasId||!a.canvasId)return;
+  const status=kind==='quiz'?$('#nsQuizLaunchStatus'):kind==='discussion'?$('#nsDiscussionLaunchStatus'):kind==='student-annotation'?$('#nsStudentAnnotationStatus'):kind==='media-recording'?$('#nsMediaRecordingStatus'):($('#nsControlLaunchStatus')||$('#submissionStatus'));
+  if(status)status.textContent='Requesting a fresh authenticated Canvas session…';
   try{
     const returnTo='/courses/'+Number(c.canvasId)+'/assignments/'+Number(a.canvasId);
     const session=await window.NorthstarWorkspace.getCanvasSessionUrl({credentials:getCredentials(),returnTo});
-    const title=kind==='student-annotation'?'Canvas Student Annotation · '+a.title:kind==='new-quiz'?'New Quizzes · '+a.title:kind==='media-recording'?'Canvas Media Recorder · '+a.title:a.title;
-    const note=kind==='student-annotation'
-      ?'Canvas has opened the original assignment. In that page, choose Start Assignment, then Student Annotation. Canvas—not NORTHSTAR—owns the official annotation state and submission confirmation.'
-      :'Canvas has issued a short-lived session URL. The official Canvas assignment page/player will handle this workflow and its submission state.';
-    const host=openCanvasExperienceInApp(session.sessionUrl,title,note);
-    if(status)status.textContent=host==='native'?'Canvas opened in NORTHSTAR’s secure native web view.':'Canvas opened in the embedded NORTHSTAR preview. If the page is blank or repeatedly asks you to sign in, use the visible browser fallback or the native WKWebView host.';
-  }catch(error){
-    if(status)status.textContent='Could not start the authenticated Canvas session: '+error.message;
-    toast('Canvas session could not be opened.');
-  }
+    window.NorthstarExternalNavigation.requireSavedReturnContext(phase44StoreExternalReturnContext(kind));
+    if(status)status.textContent='Canvas issued a short-lived session. Opening its official experience in this tab; use browser Back to return to NORTHSTAR.';
+    window.NorthstarExternalNavigation.navigateTopLevel(session.sessionUrl);
+  }catch(error){if(status)status.textContent='Canvas session could not be opened: '+error.message;toast('Canvas session could not be opened.');}
 }
 async function launchCanvasExternalTool(){
-  const a=activeAssignment;
-  if(!a)return;
-  const c=courseById(a.course),status=$('#nsExternalToolStatus');
-  if(status)status.textContent='Asking Canvas to generate the assignment-specific LTI assessment launch…';
+  const a=activeAssignment;if(!a)return;
+  const c=courseById(a.course),status=$('#nsExternalToolStatus')||$('#nsControlLaunchStatus');
+  if(!c?.canvasId||!a.canvasId){if(status)status.textContent='Course or assignment identity is unavailable. No external launch was attempted.';return;}
+  if(status)status.textContent='Asking Canvas for a fresh assignment-specific LTI launch…';
   try{
     const launch=await window.NorthstarWorkspace.getExternalToolLaunch({credentials:getCredentials(),courseId:c.canvasId,assignmentId:a.canvasId});
-    const host=openCanvasExperienceInApp(launch.url,launch.name||('Course tool · '+a.title),'This is a Canvas-generated sessionless LTI assessment launch. The provider owns its assessment, identity checks, timer, answers and final submission.');
-    if(status)status.textContent=host==='native'?'Provider launched in NORTHSTAR’s secure native web view.':'Provider opened in the embedded preview. If it blocks framing, use the visible browser fallback or the native WKWebView host.';
+    const provider=String(launch.name||a.providerName||'External tool').slice(0,160);
+    a.providerName=provider;a.executionClassification=phase441Execution({...a,external_tool:{name:provider}});
+    window.NorthstarExternalNavigation.requireSavedReturnContext(phase44StoreExternalReturnContext(provider));
+    if(status)status.textContent='Canvas issued a fresh '+provider+' launch. Opening it as a top-level page; use browser Back to return to NORTHSTAR.';
+    window.NorthstarExternalNavigation.navigateTopLevel(launch.url);
   }catch(error){
-    if(status)status.textContent='Canvas could not create the external-tool launch: '+error.message;
+    const denied=Number(error?.status)===403;
+    if(status)status.textContent=denied?'Canvas denied this external-tool launch (HTTP 403). Ask the Canvas administrator to confirm that the tool is installed, authorized for this course and available to this student. NORTHSTAR did not bypass the restriction.':'Canvas could not create the external-tool launch: '+error.message;
     toast('External tool launch failed.');
   }
 }
 async function launchCanvasFileInApp(file,a,c){
   if(!file?.id||!a||!c?.canvasId)return;
+  const status=$('#nsControlLaunchStatus');
   try{
     const session=await window.NorthstarWorkspace.getCanvasSessionUrl({credentials:getCredentials(),returnTo:'/courses/'+Number(c.canvasId)+'/files/'+Number(file.id)});
-    openCanvasExperienceInApp(session.sessionUrl,file.name||'Canvas document','Canvas is opening its own authenticated document preview.');
-  }catch(error){toast('Canvas document preview failed: '+error.message);}
+    window.NorthstarExternalNavigation.requireSavedReturnContext(phase44StoreExternalReturnContext('Canvas file: '+file.name));
+    if(status)status.textContent='Opening the original Canvas file resource in this tab.';
+    window.NorthstarExternalNavigation.navigateTopLevel(session.sessionUrl);
+  }catch(error){if(status)status.textContent='Canvas file session could not be opened: '+error.message;else toast('Canvas document preview failed: '+error.message);}
 }
 window.launchCanvasAssignmentExperience=launchCanvasAssignmentExperience;
 window.launchCanvasExternalTool=launchCanvasExternalTool;
@@ -1559,13 +2142,14 @@ function openInDashboard(url){
   }
   previewResourceInDashboard(target.href,'Assignment resource');
 }
-function closeViewer(){
+function closeViewer(suppressReturnRefresh=false){
   const overlay=$('#viewerOverlay');
   if(overlay)overlay.classList.remove('open');
   const frame=$('#viewerFrame');
   if(frame){frame.src='about:blank';frame.referrerPolicy='no-referrer';}
   const link=$('#viewerExternalLink');
   if(link){link.removeAttribute('href');link.hidden=true;link.style.display='none';}
+  if(!suppressReturnRefresh)phase44RefreshExternalReturnContext();
 }
 // Expose handlers that index.html calls via onclick (premium.js is an IIFE).
 window.addPeriod = addPeriod;
@@ -1586,8 +2170,8 @@ syncCanvas = async function(options={}){
   pushEntry('info',syncMode==='bridge'?('Bridge: '+c.proxy):('Canvas: '+c.base));
   pushEntry('info','Token: '+c.token.length+' characters · never displayed, logged, or copied');
   if(!quiet)toast('Syncing Canvas…');
-  try{const result=await pullCanvasExclusive(c);pushEntry('ok','Sync complete — '+COURSES.length+' courses, '+ASSIGNMENTS.length+' assignments · '+result.completeness+' data');summarizeConnect(null);if(!quiet)toast(result.warnings.length?'Canvas synced with '+result.warnings.length+' data warning(s)':'Canvas sync complete');}
-  catch(e){pushEntry('err','Sync failed: '+DBG.redact(String((e&&e.message)||e)));summarizeConnect(e);$('#canvasStatus').textContent=e.message;if(!quiet){$('#canvasTroubleshoot').open=true;openConnect();toast('Canvas sync failed. See the debug console.');}else toast('Canvas refresh failed. Your last saved coursework is still available.');}
+  try{const result=await pullCanvasExclusive(c);pushEntry('ok','Sync complete — '+COURSES.length+' courses, '+ASSIGNMENTS.length+' assignments · '+result.completeness+' data');summarizeConnect(null);if(!quiet)toast(result.warnings.length?'Canvas synced with '+result.warnings.length+' data warning(s)':'Canvas sync complete');return result;}
+  catch(e){pushEntry('err','Sync failed: '+DBG.redact(String((e&&e.message)||e)));summarizeConnect(e);$('#canvasStatus').textContent=e.message;if(!quiet){$('#canvasTroubleshoot').open=true;openConnect();toast('Canvas sync failed. See the debug console.');}else toast('Canvas refresh failed. Your last saved coursework is still available.');return null;}
 };
 window.disconnectCanvas = async function(){
   // Disconnect removes the credential, not the student's academic history.
@@ -1625,18 +2209,41 @@ if(window.NorthstarVault){
   try{const cached=await window.NorthstarVault.get('canvas-snapshot',null);if(cached&&[1,2].includes(cached.version)&&Array.isArray(cached.courses)&&Array.isArray(cached.assignments)){COURSES.splice(0,COURSES.length,...cached.courses);ASSIGNMENTS=cached.assignments;GROUPS=cached.groups||{};COURSE_META=cached.courseMeta||{};syncWarnings=Array.isArray(cached.warnings)?cached.warnings:[];syncCompleteness=cached.completeness||(cached.version===1?'unknown':'complete');mode='live';dataFreshness='cached';lastCanvasSync=cached.lastSyncedAt||null;refreshAll();}}catch(error){console.warn('Could not restore the last Canvas snapshot:',error);}
 }
 const existing=getCredentials();if(existing){$('#canvasUrl').value=existing.base;$('#canvasProxy').value=existing.proxy||'';$('#canvasToken').value=existing.token||'';$('#canvasStatus').textContent=credentialsRemembered?'Saved encrypted connection found. Synchronizing Canvas…':'Session connection found. Tap Sync Canvas to load your coursework.';}
-// Refresh stale coursework when Safari returns to the foreground or connectivity returns.
-// This is event-driven (not a background polling loop) and rate-limited to protect Canvas.
-function maybeRefreshCanvas(force=false){
-  if(document.visibilityState!=='visible'||!getCredentials()||canvasSyncInFlight)return;
-  const now=Date.now(),last=lastCanvasSync?Date.parse(lastCanvasSync):0;
-  if(!force&&last&&now-last<5*60*1000)return;
-  if(now-lastAutoSyncTrigger<60*1000)return;
-  lastAutoSyncTrigger=now;
-  syncCanvas({quiet:true});
+// External provider return context stores identifiers only, never launch URLs or credentials.
+const PHASE44_EXTERNAL_RETURN_KEY=phase441ScopedStorageKey('external_return_v2');
+let phase44ReturnRefreshInFlight=false,phase44LastReturnRefreshAt=0;
+function phase44ReadExternalReturnContext(){try{const x=JSON.parse(localStorage.getItem(PHASE44_EXTERNAL_RETURN_KEY)||'null');return x&&x.version===2&&Number.isSafeInteger(Number(x.courseId))&&Number.isSafeInteger(Number(x.assignmentId))?x:null;}catch{return null;}}
+function phase44HasExternalReturnContext(){return !!phase44ReadExternalReturnContext();}
+function phase44StoreExternalReturnContext(provider){
+ const a=activeAssignment,c=a&&courseById(a.course);if(!a||!Number.isSafeInteger(Number(c?.canvasId))||!Number.isSafeInteger(Number(a.canvasId)))return false;
+ const x={version:2,courseId:Number(c.canvasId),assignmentId:Number(a.canvasId),assignmentKey:String(a.id),provider:String(provider||'Canvas').slice(0,120),launchedAt:new Date().toISOString(),returnHash:'#assignment/'+encodeURIComponent(String(a.id)),lastSubmissionState:{status:String(a.status||''),workflowState:String(a.subState||''),attempt:Number(a.attempt)||0,submittedAt:a.submittedAt||null},lastSyncAt:lastCanvasSync||null};
+ try{localStorage.setItem(PHASE44_EXTERNAL_RETURN_KEY,JSON.stringify(x));return true;}catch{return false;}
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')maybeRefreshCanvas(false);});
-window.addEventListener('online',()=>maybeRefreshCanvas(true));
+async function phase44RefreshExternalReturnContext(){
+ const x=phase44ReadExternalReturnContext();if(!x||phase44ReturnRefreshInFlight||mode!=='live'||!getCredentials())return false;
+ if(Date.now()-phase44LastReturnRefreshAt<15000)return true;
+ phase44LastReturnRefreshAt=Date.now();phase44ReturnRefreshInFlight=true;
+ try{const result=await syncCanvas({quiet:true});if(!result)return true;const a=ASSIGNMENTS.find(v=>Number(v.canvasId)===Number(x.assignmentId)&&Number(courseById(v.course)?.canvasId)===Number(x.courseId));if(!a)return true;await openWorkspace(a.id,{fromHistory:true});try{localStorage.removeItem(PHASE44_EXTERNAL_RETURN_KEY);}catch{}return true;}catch{return true;}finally{phase44ReturnRefreshInFlight=false;}
+}
+// Event-driven resume only; this does not poll and never repeats a submission write.
+function maybeRefreshCanvas(force=false){
+ if(document.visibilityState!=='visible'||!getCredentials()||canvasSyncInFlight)return;
+ const now=Date.now(),last=lastCanvasSync?Date.parse(lastCanvasSync):0;
+ if(!force&&last&&now-last<5*60*1000)return;
+ if(!force&&now-lastAutoSyncTrigger<60*1000)return;
+ lastAutoSyncTrigger=now;syncCanvas({quiet:true});
+}
+function onCanvasResume(){if(document.visibilityState!=='visible')return;if(phase44HasExternalReturnContext())phase44RefreshExternalReturnContext();else maybeRefreshCanvas(false);}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')onCanvasResume();});
+window.addEventListener('pageshow',onCanvasResume);
+window.addEventListener('focus',onCanvasResume);
+window.addEventListener('online',()=>{if(phase44HasExternalReturnContext())phase44RefreshExternalReturnContext();else maybeRefreshCanvas(true);});
+window.addEventListener('offline',()=>{
+  if(mode!=='live')return;
+  dataFreshness='cached';
+  const label=$('#syncLabel');if(label)label.textContent='Saved Canvas data · offline';
+  const status=$('#canvasStatus');if(status)status.textContent='Offline. Your last successful Canvas snapshot remains available. NORTHSTAR will refresh automatically when the connection returns.';
+});
 bootstrapDebug();
 renderPeriodsManager();
 if($('#geminiKey')) $('#geminiKey').value=getAiKey();
@@ -1757,17 +2364,19 @@ matchesStatus = function(a) {
   return st===statusFilter||a.status===statusFilter;
 };
 function phase3RenderLedgerRow(a) {
-  const c=courseById(a.course); if(!c)return '';
-  const st=statusOf(a);
+  const c=courseById(a.course);if(!c)return '';
+  const st=statusOf(a),execution=phase441Execution(a),workType=phase441ExecutionLabel(a,execution),resource=a.attachmentSummary||phase441ResourceSummary(a);
   const color=st==='Overdue'||st==='Missing'?'badge-rose':st==='Due Today'?'badge-amber':['Completed','Submitted','Excused'].includes(st)?'badge-green':['In Progress','Awaiting Grading'].includes(st)?'badge-cyan':'badge-violet';
-  const bar=st==='Overdue'||st==='Missing'?'rose':['Completed','Submitted'].includes(st)?'green':'';
   const score=a.score!=null?'<b style="color:#6ee7b7">'+esc(String(a.score))+'/'+esc(String(a.points))+'</b>':'';
-  return '<div class="ledger-row" style="--lc:'+c.color+'" onclick="openWorkspace(\''+esc(a.id)+'\')">'+
-    '<div><h4>'+esc(a.title)+'</h4><div class="meta">'+typeIcon(a.type)+' '+esc(a.type)+' · '+esc(String(a.points))+' pts · '+esc(a.priority||'Normal')+' priority '+(score?'· '+score:'')+'</div></div>'+
-    '<div class="hide-ipad"><span class="course-chip" style="background:'+c.color+'22;color:'+c.color+'"><span class="dotc" style="background:'+c.color+'"></span>'+esc(c.code)+'</span><div class="meta">'+esc(c.name)+'</div></div>'+
-    '<div><b class="mono small">'+fmtDate(a.due)+'</b><div class="meta">'+esc(phase3DateMeta(a))+'</div></div>'+
-    '<div><div class="progress '+bar+'"><i style="width:'+Math.max(0,Math.min(100,Number(a.progress)||0))+'%"></i></div><div class="meta mono">'+Math.max(0,Math.min(100,Number(a.progress)||0))+'%</div></div>'+
-    '<div><span class="badge '+color+'">'+esc(st)+'</span></div><button class="btn btn-ghost btn-sm">Open →</button></div>';
+  const canvasUrl=phase441CanvasAssignmentUrl(a,c);
+  const canvasLink=canvasUrl?'<a class="ns-ledger-canvas-link" href="'+esc(canvasUrl)+'" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Canvas ↗</a>':'<span class="ns-ledger-canvas-link muted">Canvas link unavailable</span>';
+  return `<div class="ledger-row" style="--lc:${c.color}" onclick="openWorkspace('${esc(a.id)}')">
+    <div><h4>${esc(a.title)}</h4><div class="meta"><span class="ns-assignment-work-type">${esc(workType)}</span> · ${esc(String(a.points))} pts ${score?'· '+score:''}</div><div class="meta">${resource?esc(resource)+' · ':''}${canvasLink}</div></div>
+    <div class="hide-ipad"><span class="course-chip" style="background:${c.color}22;color:${c.color}"><span class="dotc" style="background:${c.color}"></span>${esc(c.code)}</span><div class="meta">${esc(c.name)}</div></div>
+    <div><b class="mono small">${fmtDate(a.due)}</b><div class="meta">${esc(phase3DateMeta(a))}</div></div>
+    <div class="ns-ledger-progress-placeholder"><span class="meta">${a.progress===100?'100%':''}</span></div>
+    <div><span class="badge ${color}">${esc(st)}</span></div><button class="btn btn-ghost btn-sm">Open →</button>
+  </div>`;
 }
 function phase3QueueSort(a,b) {
   const rank = x => {const s=statusOf(x);if(s==='Missing'||s==='Overdue')return 0;if(s==='Due Today')return 1;if(x.priority==='High')return 2;if(s==='In Progress')return 3;return 4;};

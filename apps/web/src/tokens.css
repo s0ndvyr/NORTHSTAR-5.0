@@ -1,0 +1,426 @@
+/*
+  NORTHSTAR design tokens — the single authoritative colour source (NS-UX-001, U-7, 2026-11-27).
+
+  Layer 1, palette: every colour used by styles.css and workspaces.css, as an RGB triple so opacity stays exact at the use
+  site: `rgb(var(--ns-blue-76a) / 0.11)`. Names are hue family + CIE L* lightness (00 black .. 100 white), with a letter
+  suffix for distinct colours of the same family and lightness. Generated from the previous hand-written colours:
+  colours used directly as text are kept exact (they were tuned for WCAG contrast); other colours, including the --muted
+  and --line custom properties, were merged when closer than ΔE 2
+  (468 distinct colours -> 360 tokens, largest non-text shift ΔE 1.94).
+
+  Layer 2, semantic roles (--ns-role-*): the API for new and migrated rules. Each role has a Midnight value (:root) and
+  a Light value (.app[data-theme="light"]) and switches with the theme. Status colours and the active navigation item
+  already use roles; other rules still reference palette tokens and keep their Light-scoped overrides until each is
+  migrated with the computed-style diff (docs/5.0.0/DESIGN-TOKENS.md).
+
+  scripts/check-architecture.mjs fails if any other stylesheet or inline style contains a colour literal, or uses an
+  undefined --ns-* token.
+*/
+:root{
+  --ns-amber-79: 223 191 125;
+  --ns-black-00: 0 0 0;
+  --ns-blue-08: 11 23 40;
+  --ns-blue-10: 16 27 45;
+  --ns-blue-12: 20 31 48;
+  --ns-blue-14: 23 35 56;
+  --ns-blue-15: 26 39 58;
+  --ns-blue-17: 25 42 66;
+  --ns-blue-17a: 29 43 64;
+  --ns-blue-18: 24 44 72;
+  --ns-blue-21: 31 51 81;
+  --ns-blue-22: 33 54 80;
+  --ns-blue-22a: 34 54 80;
+  --ns-blue-22b: 36 54 79;
+  --ns-blue-24: 35 57 88;
+  --ns-blue-24a: 38 59 86;
+  --ns-blue-25: 32 61 94;
+  --ns-blue-25a: 38 61 87;
+  --ns-blue-25b: 38 61 90;
+  --ns-blue-25c: 39 61 87;
+  --ns-blue-26: 41 62 89;
+  --ns-blue-27: 40 65 95;
+  --ns-blue-27a: 44 65 93;
+  --ns-blue-27b: 52 65 87;
+  --ns-blue-29: 35 69 109;
+  --ns-blue-29a: 41 71 102;
+  --ns-blue-29b: 46 69 100;
+  --ns-blue-31: 41 74 112;
+  --ns-blue-33: 41 79 121;
+  --ns-blue-33a: 46 77 126;
+  --ns-blue-33b: 52 79 117;
+  --ns-blue-35: 54 85 118;
+  --ns-blue-35a: 56 85 117;
+  --ns-blue-36: 54 86 119;
+  --ns-blue-37: 26 85 173;
+  --ns-blue-37a: 67 89 114;
+  --ns-blue-38: 42 91 154;
+  --ns-blue-41: 62 98 139;
+  --ns-blue-41a: 74 99 133;
+  --ns-blue-42: 59 102 142;
+  --ns-blue-42a: 66 100 148;
+  --ns-blue-42b: 78 101 128;
+  --ns-blue-42c: 85 101 124;
+  --ns-blue-43: 61 103 158;
+  --ns-blue-43a: 75 103 137;
+  --ns-blue-43b: 82 103 127;
+  --ns-blue-44: 69 107 153;
+  --ns-blue-44a: 81 105 135;
+  --ns-blue-44b: 86 106 131;
+  --ns-blue-44c: 86 107 132;
+  --ns-blue-45: 83 108 141;
+  --ns-blue-45a: 91 109 132;
+  --ns-blue-46: 29 106 209;
+  --ns-blue-46a: 29 107 209;
+  --ns-blue-46b: 49 110 190;
+  --ns-blue-46c: 79 112 152;
+  --ns-blue-46d: 84 111 149;
+  --ns-blue-46e: 88 112 141;
+  --ns-blue-46f: 94 110 132;
+  --ns-blue-46g: 94 110 135;
+  --ns-blue-46h: 94 111 132;
+  --ns-blue-46i: 94 111 133;
+  --ns-blue-47: 39 109 206;
+  --ns-blue-47a: 77 113 165;
+  --ns-blue-47b: 82 113 152;
+  --ns-blue-47c: 92 113 144;
+  --ns-blue-47d: 94 113 137;
+  --ns-blue-47e: 95 113 135;
+  --ns-blue-47f: 96 113 134;
+  --ns-blue-47g: 96 113 135;
+  --ns-blue-47h: 97 112 135;
+  --ns-blue-48: 44 114 209;
+  --ns-blue-48a: 88 114 155;
+  --ns-blue-48b: 88 115 154;
+  --ns-blue-48c: 88 116 153;
+  --ns-blue-48d: 98 114 137;
+  --ns-blue-48e: 99 116 140;
+  --ns-blue-48f: 100 116 141;
+  --ns-blue-49: 36 112 226;
+  --ns-blue-49a: 42 113 218;
+  --ns-blue-49b: 50 115 202;
+  --ns-blue-49c: 65 116 188;
+  --ns-blue-49d: 76 117 177;
+  --ns-blue-49e: 92 118 155;
+  --ns-blue-49f: 93 118 152;
+  --ns-blue-49g: 93 118 153;
+  --ns-blue-49h: 96 118 149;
+  --ns-blue-49i: 98 117 142;
+  --ns-blue-49j: 98 118 145;
+  --ns-blue-49k: 99 117 145;
+  --ns-blue-49l: 99 118 143;
+  --ns-blue-49m: 99 118 145;
+  --ns-blue-49n: 100 117 138;
+  --ns-blue-49o: 100 117 141;
+  --ns-blue-49p: 100 117 143;
+  --ns-blue-49q: 100 117 145;
+  --ns-blue-49r: 100 118 141;
+  --ns-blue-49s: 101 117 139;
+  --ns-blue-49t: 101 117 141;
+  --ns-blue-49u: 101 118 140;
+  --ns-blue-49v: 101 118 141;
+  --ns-blue-50: 85 121 166;
+  --ns-blue-50a: 101 120 144;
+  --ns-blue-51: 105 123 146;
+  --ns-blue-52: 92 125 168;
+  --ns-blue-52a: 103 126 158;
+  --ns-blue-52b: 109 126 149;
+  --ns-blue-52c: 111 126 148;
+  --ns-blue-53: 91 128 178;
+  --ns-blue-53a: 108 128 153;
+  --ns-blue-53b: 110 128 151;
+  --ns-blue-53c: 111 129 153;
+  --ns-blue-54: 113 129 153;
+  --ns-blue-54a: 113 129 154;
+  --ns-blue-54b: 113 130 154;
+  --ns-blue-54c: 113 131 154;
+  --ns-blue-54d: 113 131 155;
+  --ns-blue-54e: 114 131 154;
+  --ns-blue-55: 99 132 185;
+  --ns-blue-55a: 113 134 161;
+  --ns-blue-55b: 115 132 154;
+  --ns-blue-55c: 116 132 154;
+  --ns-blue-55d: 116 134 157;
+  --ns-blue-55e: 117 134 156;
+  --ns-blue-55f: 119 132 154;
+  --ns-blue-56: 99 137 189;
+  --ns-blue-56a: 115 135 163;
+  --ns-blue-57: 96 139 198;
+  --ns-blue-57a: 104 139 185;
+  --ns-blue-58: 87 139 217;
+  --ns-blue-58a: 127 141 163;
+  --ns-blue-59: 111 145 184;
+  --ns-blue-59a: 127 144 168;
+  --ns-blue-59b: 130 144 167;
+  --ns-blue-60: 128 146 170;
+  --ns-blue-60a: 129 146 168;
+  --ns-blue-60b: 130 145 167;
+  --ns-blue-60c: 130 146 168;
+  --ns-blue-60d: 130 146 169;
+  --ns-blue-60e: 130 147 171;
+  --ns-blue-60f: 131 145 167;
+  --ns-blue-60g: 131 146 168;
+  --ns-blue-60h: 132 146 168;
+  --ns-blue-60i: 132 147 168;
+  --ns-blue-60j: 132 147 169;
+  --ns-blue-60k: 133 146 168;
+  --ns-blue-61: 130 148 173;
+  --ns-blue-61a: 131 149 175;
+  --ns-blue-61b: 132 148 170;
+  --ns-blue-61c: 132 148 172;
+  --ns-blue-61d: 132 149 171;
+  --ns-blue-61e: 133 148 170;
+  --ns-blue-61f: 135 149 170;
+  --ns-blue-62: 120 152 194;
+  --ns-blue-62a: 120 153 200;
+  --ns-blue-62b: 130 151 184;
+  --ns-blue-62c: 135 150 170;
+  --ns-blue-62d: 135 152 173;
+  --ns-blue-62e: 137 152 173;
+  --ns-blue-63: 110 155 206;
+  --ns-blue-63a: 135 153 177;
+  --ns-blue-63b: 137 153 174;
+  --ns-blue-63c: 138 153 174;
+  --ns-blue-63d: 138 154 176;
+  --ns-blue-63e: 139 154 176;
+  --ns-blue-63f: 139 155 176;
+  --ns-blue-63g: 140 154 176;
+  --ns-blue-64: 109 158 212;
+  --ns-blue-64a: 139 157 180;
+  --ns-blue-64b: 141 155 176;
+  --ns-blue-64c: 142 156 177;
+  --ns-blue-65: 119 160 225;
+  --ns-blue-65a: 142 160 184;
+  --ns-blue-65b: 143 160 182;
+  --ns-blue-66: 116 163 225;
+  --ns-blue-66a: 119 163 220;
+  --ns-blue-66b: 138 161 194;
+  --ns-blue-66c: 145 161 183;
+  --ns-blue-66d: 145 163 188;
+  --ns-blue-67: 145 164 189;
+  --ns-blue-67a: 145 165 192;
+  --ns-blue-67b: 147 164 187;
+  --ns-blue-68: 136 169 216;
+  --ns-blue-68a: 143 167 197;
+  --ns-blue-68b: 152 168 188;
+  --ns-blue-69: 154 170 192;
+  --ns-blue-69a: 154 171 194;
+  --ns-blue-69b: 154 171 195;
+  --ns-blue-69c: 155 170 192;
+  --ns-blue-69d: 156 170 192;
+  --ns-blue-70: 142 175 217;
+  --ns-blue-70a: 154 172 196;
+  --ns-blue-70b: 156 174 199;
+  --ns-blue-71: 142 175 226;
+  --ns-blue-72: 147 178 223;
+  --ns-blue-73: 143 183 237;
+  --ns-blue-73a: 144 184 227;
+  --ns-blue-73b: 155 181 216;
+  --ns-blue-73c: 156 180 212;
+  --ns-blue-73d: 157 180 213;
+  --ns-blue-73e: 165 180 201;
+  --ns-blue-74: 154 185 217;
+  --ns-blue-74a: 155 184 227;
+  --ns-blue-74b: 169 184 206;
+  --ns-blue-75: 139 186 255;
+  --ns-blue-75a: 157 188 227;
+  --ns-blue-75b: 158 187 229;
+  --ns-blue-75c: 158 188 227;
+  --ns-blue-75d: 169 186 208;
+  --ns-blue-75e: 169 186 209;
+  --ns-blue-76: 158 188 233;
+  --ns-blue-76a: 169 190 220;
+  --ns-blue-76b: 174 187 208;
+  --ns-blue-76c: 174 190 211;
+  --ns-blue-77: 155 191 255;
+  --ns-blue-78: 159 196 239;
+  --ns-blue-78a: 167 195 233;
+  --ns-blue-78b: 169 195 232;
+  --ns-blue-78c: 175 194 219;
+  --ns-blue-78d: 178 193 214;
+  --ns-blue-79: 159 197 250;
+  --ns-blue-79a: 168 197 235;
+  --ns-blue-79b: 168 200 237;
+  --ns-blue-79c: 169 197 232;
+  --ns-blue-79d: 169 197 237;
+  --ns-blue-79e: 169 198 233;
+  --ns-blue-79f: 169 198 237;
+  --ns-blue-79g: 169 198 238;
+  --ns-blue-79h: 169 199 236;
+  --ns-blue-80: 168 200 243;
+  --ns-blue-80a: 169 201 243;
+  --ns-blue-80b: 184 201 223;
+  --ns-blue-81: 172 205 250;
+  --ns-blue-81a: 183 203 230;
+  --ns-blue-81b: 183 204 236;
+  --ns-blue-81c: 185 204 231;
+  --ns-blue-82: 181 205 236;
+  --ns-blue-83: 184 210 238;
+  --ns-blue-83a: 185 210 242;
+  --ns-blue-84: 185 212 255;
+  --ns-blue-85: 194 215 247;
+  --ns-blue-86: 191 216 255;
+  --ns-blue-86a: 197 217 237;
+  --ns-blue-86b: 198 217 245;
+  --ns-blue-87: 198 220 248;
+  --ns-blue-89: 208 224 246;
+  --ns-blue-91: 212 230 255;
+  --ns-blue-92: 220 233 255;
+  --ns-green-44: 57 117 79;
+  --ns-green-46: 49 122 83;
+  --ns-green-54: 82 142 109;
+  --ns-green-67: 119 177 139;
+  --ns-green-71: 133 184 154;
+  --ns-green-75: 131 198 155;
+  --ns-green-76: 139 200 168;
+  --ns-green-76a: 143 201 166;
+  --ns-green-78: 168 201 173;
+  --ns-green-79: 155 208 174;
+  --ns-green-81: 155 215 183;
+  --ns-green-81a: 169 210 180;
+  --ns-green-83: 180 216 190;
+  --ns-orange-43: 128 96 47;
+  --ns-orange-45: 138 100 43;
+  --ns-orange-47: 142 104 41;
+  --ns-orange-48: 145 107 37;
+  --ns-orange-48a: 147 108 45;
+  --ns-orange-48b: 168 96 66;
+  --ns-orange-60: 181 138 59;
+  --ns-orange-69: 203 160 97;
+  --ns-orange-70: 216 162 95;
+  --ns-orange-71: 209 165 109;
+  --ns-orange-72: 216 167 90;
+  --ns-orange-73: 209 174 114;
+  --ns-orange-73a: 215 172 106;
+  --ns-orange-74: 214 177 110;
+  --ns-orange-74a: 214 177 125;
+  --ns-orange-74b: 223 170 146;
+  --ns-orange-75: 213 180 118;
+  --ns-orange-75a: 216 180 123;
+  --ns-orange-78: 223 189 137;
+  --ns-orange-80: 223 193 143;
+  --ns-orange-80a: 224 193 142;
+  --ns-orange-82: 230 201 148;
+  --ns-red-43: 163 76 55;
+  --ns-red-44: 168 78 61;
+  --ns-red-46: 179 78 46;
+  --ns-red-47: 191 71 45;
+  --ns-red-50: 180 95 71;
+  --ns-red-60: 206 123 103;
+  --ns-red-64: 209 138 117;
+  --ns-red-66: 215 143 121;
+  --ns-red-68: 223 148 127;
+  --ns-red-70: 223 155 139;
+  --ns-red-72: 226 160 142;
+  --ns-red-72a: 226 162 142;
+  --ns-red-72b: 229 160 142;
+  --ns-red-73: 230 163 148;
+  --ns-red-73a: 231 162 140;
+  --ns-slate-02: 2 8 18;
+  --ns-slate-04: 8 13 24;
+  --ns-slate-06: 10 20 33;
+  --ns-slate-06a: 10 20 34;
+  --ns-slate-10: 17 28 43;
+  --ns-slate-15: 44 36 25;
+  --ns-slate-65: 146 160 179;
+  --ns-slate-67: 152 165 185;
+  --ns-slate-70: 158 172 192;
+  --ns-slate-71: 162 175 192;
+  --ns-slate-73: 167 181 201;
+  --ns-slate-74: 170 184 203;
+  --ns-slate-76: 177 188 202;
+  --ns-slate-77: 178 192 210;
+  --ns-slate-77a: 178 192 211;
+  --ns-slate-78: 181 195 215;
+  --ns-slate-78a: 183 195 210;
+  --ns-slate-79: 182 196 216;
+  --ns-slate-79a: 183 197 215;
+  --ns-slate-79b: 183 197 217;
+  --ns-slate-79c: 184 198 217;
+  --ns-slate-83: 195 207 223;
+  --ns-slate-83a: 195 208 226;
+  --ns-slate-85: 200 213 230;
+  --ns-slate-85a: 203 213 229;
+  --ns-slate-88: 201 224 240;
+  --ns-slate-88a: 210 222 237;
+  --ns-slate-89: 211 226 247;
+  --ns-slate-89a: 212 224 240;
+  --ns-slate-89b: 214 226 241;
+  --ns-slate-89c: 216 224 237;
+  --ns-slate-90: 216 228 247;
+  --ns-slate-90a: 217 228 243;
+  --ns-slate-90b: 217 229 245;
+  --ns-slate-91: 215 232 241;
+  --ns-slate-91a: 216 230 249;
+  --ns-slate-91b: 217 230 247;
+  --ns-slate-91c: 219 229 243;
+  --ns-slate-91d: 219 230 244;
+  --ns-slate-91e: 220 229 242;
+  --ns-slate-91f: 220 230 243;
+  --ns-slate-91g: 220 231 245;
+  --ns-slate-92: 220 232 247;
+  --ns-slate-92a: 220 233 251;
+  --ns-slate-92b: 224 232 245;
+  --ns-slate-92c: 225 233 245;
+  --ns-slate-93: 224 235 250;
+  --ns-slate-93a: 225 237 255;
+  --ns-slate-93b: 227 236 248;
+  --ns-slate-93c: 228 236 248;
+  --ns-slate-93d: 228 237 249;
+  --ns-slate-94: 230 237 248;
+  --ns-slate-94a: 232 239 252;
+  --ns-slate-94b: 233 237 246;
+  --ns-slate-95: 230 243 255;
+  --ns-slate-96: 237 243 252;
+  --ns-slate-96a: 240 243 250;
+  --ns-slate-97: 244 247 251;
+  --ns-slate-97a: 255 247 233;
+  --ns-teal-69: 104 184 145;
+  --ns-teal-75: 131 198 165;
+  --ns-white-100: 255 255 255;
+}
+
+/* Layer 2: semantic roles, Midnight (default). */
+:root{
+  --ns-role-surface-app: var(--ns-slate-04); /* App background */
+  --ns-role-surface-panel: var(--ns-blue-08); /* Cards and panels */
+  --ns-role-surface-raised: var(--ns-slate-10); /* Raised controls, inputs, hover fills */
+  --ns-role-text-primary: var(--ns-slate-91e); /* Body and heading text */
+  --ns-role-text-secondary: var(--ns-slate-79); /* Supporting text */
+  --ns-role-text-muted: var(--ns-blue-60c); /* Meta text, labels (>= 4.5:1 on panels) */
+  --ns-role-border-subtle: var(--ns-blue-76a); /* Hairlines; apply opacity at the use site */
+  --ns-role-accent: var(--ns-blue-77); /* Brand accent, active indicators */
+  --ns-role-focus-ring: var(--ns-blue-75c); /* Keyboard focus outline */
+  --ns-role-nav-active-text: var(--ns-blue-92); /* Active navigation item text */
+  --ns-role-state-danger: var(--ns-red-73); /* Missing / errors */
+  --ns-role-state-success: var(--ns-green-81); /* Submitted / success */
+  --ns-role-state-warning: var(--ns-orange-80); /* Not started / warnings */
+  --ns-role-state-info: var(--ns-blue-80a); /* In progress / information */
+  --ns-role-state-neutral: var(--ns-slate-78a); /* Graded / neutral provider state */
+  --ns-role-chart-1: var(--ns-blue-68); /* Chart series 1, small bars */
+  --ns-role-chart-2: var(--ns-blue-71); /* Chart series 2, progress */
+  --ns-role-chart-3: var(--ns-blue-57a); /* Chart gradient start */
+  --ns-role-chart-4: var(--ns-blue-79g); /* Chart gradient end */
+}
+
+/* Layer 2: semantic roles, Light theme. */
+.app[data-theme="light"]{
+  --ns-role-surface-app: var(--ns-slate-97);
+  --ns-role-surface-panel: var(--ns-white-100);
+  --ns-role-surface-raised: var(--ns-slate-96a);
+  --ns-role-text-primary: var(--ns-blue-17a);
+  --ns-role-text-secondary: var(--ns-blue-24a);
+  --ns-role-text-muted: var(--ns-blue-49t);
+  --ns-role-border-subtle: var(--ns-blue-29b);
+  --ns-role-accent: var(--ns-blue-56);
+  --ns-role-focus-ring: var(--ns-blue-48a);
+  --ns-role-nav-active-text: var(--ns-blue-29);
+  --ns-role-state-danger: var(--ns-red-47);
+  --ns-role-state-success: var(--ns-green-46);
+  --ns-role-state-warning: var(--ns-orange-47);
+  --ns-role-state-info: var(--ns-blue-46a);
+  --ns-role-state-neutral: var(--ns-blue-46e);
+  --ns-role-chart-1: var(--ns-blue-68);
+  --ns-role-chart-2: var(--ns-blue-71);
+  --ns-role-chart-3: var(--ns-blue-57a);
+  --ns-role-chart-4: var(--ns-blue-79g);
+}

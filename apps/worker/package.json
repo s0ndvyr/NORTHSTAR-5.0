@@ -1,0 +1,24 @@
+{
+  "name": "@northstar/worker",
+  "private": true,
+  "version": "5.0.5.6",
+  "type": "module",
+  "description": "NORTHSTAR Worker northstar-505 (application 5.0.5.2): serves the app, the Canvas BFF and AI routes; the local development backend (npm run dev:server). Stage A: Canvas and AI off.",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "typecheck": "wrangler types --strict-vars=false --env-interface Env src/worker-configuration.d.ts >/dev/null && tsc -p tsconfig.json",
+    "build": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "test": "vitest run",
+    "owner:hash": "node scripts/hash-passphrase.mjs",
+    "dev:local": "wrangler dev --local",
+    "dev:server": "bash scripts/dev-server.sh",
+    "dev:owner": "node scripts/dev-vars.mjs --owner"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.12",
+    "wrangler": "4.171.0"
+  }
+}

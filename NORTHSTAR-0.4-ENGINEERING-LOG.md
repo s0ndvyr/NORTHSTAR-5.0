@@ -1,11 +1,53 @@
 # NORTHSTAR 0.4 — Engineering Log
 
-Last updated: 2026-11-23
+Last updated: 2026-11-24
 Repository: `s0ndvyr/NORTHSTAR-2.0`
 Production branch: `main`
-Release identifier: `NORTHSTAR / 4.4.7.5`
-Package version: `0.4.19`
+Current stabilization release: `NORTHSTAR / 4.4.8.3.1` (package `0.4.32`)
+Next release objective: `NORTHSTAR / 4.4.8.3.2` (qualification in progress)
+
+Phase 3 qualification branch: `northstar-4.4.8.2-canvas-submission`; architecture pivot: `northstar-4.4.8.3-assignment-routing`
+Phase 3/main reconciliation merge: `1adfa3109595864eec67fea089bd3c118d573bb8`; follow-up main-only CI commits `c30a9ccc8b8bd4f61151b86b5a9bab3371cb4956` (Pages exact-head pagination) and `46a1b8a6938891c66864cd6fc6f9847a4cf2d0af` (pagination regression test) are reconciled by a second two-parent merge. The Phase 3 Pages workflow is byte-identical to main; the Phase 3 release test retains the broader 0.4.29 qualification coverage and includes the same pagination assertion.
 Phase 3 merge: PR #4 · `334514ba92668a12b4982c27f3b6647f4a6ec2a7`
+
+
+## NORTHSTAR 4.4.8.2.1 — Phase 3 completion and qualification
+
+### Branch reconciliation
+
+- Phase 3 branch started from `69551b93e5ee4f263588540938c4693a0d199f5c`; main started from `2ab78b3d5c7e94f7a057daaf966ea1884e10f8d2`.
+- The branches shared merge base `94a7b5b1a92d215b4e5bb809eb9677948b30d6c4`. Main contained 16 later commits, primarily the 4.4.7.5 production release/provenance and earlier Pages freshness/preview workflow updates.
+- All main-touched paths were also modified on the Phase 3 branch. The Phase 3 versions contain the later 4.4.8.0–4.4.8.2 Document Studio, Canvas Worker, submission, release-manifest and workflow implementation. The branch already records the 4.4.7.5 production identity and provenance; no main-only file additions needed importing.
+- A two-parent merge commit `1adfa3109595864eec67fea089bd3c118d573bb8` reconciled main ancestry while preserving the newer Phase 3 tree. No reset, force-push or blind replacement was used.
+
+### Application repairs
+
+- Fixed the standard assignment submission verification call to pass the active `creds` object as the `credentials` argument. Previously, Canvas could accept the submission POST, but a misspelled variable caused a ReferenceError before the authoritative read-back request.
+- Fixed the annotated-PDF staged-upload call to pass the assignment status element into `phase441UploadSelectedFiles`. Previously, the helper attempted to render upload progress through an undefined status reference and stopped before upload.
+- Updated browser qualification to supply Node WebCrypto and File byte access so the test exercises the actual SHA-256 staged-upload fingerprint instead of bypassing it.
+- Updated assignment and PDF boot fixtures to return the authoritative Canvas submission record and attachment ID after the submission operation.
+
+### Classic Quiz reliability
+
+- `completeQuiz` now reconciles after a lost completion POST response or server-side ambiguous response. A definite Canvas 4xx rejection remains a failed completion.
+- The current Canvas submission must independently match the exact active attempt ID and attempt number, have a finished timestamp, and be in a valid terminal state (`complete` or `pending_review`).
+- An uncertain attempt is not automatically submitted a second time. Regression coverage includes lost POST response, active attempt after uncertainty, failed reconciliation, mismatched ID, mismatched attempt number and definitive rejection.
+
+### Worker security and deployment
+
+- Canvas Worker 0.4.22 validates signed upload destinations against trusted Canvas/Instructure and S3 storage host patterns; it rejects non-HTTPS URLs, credentials, non-default ports, fragments and access-token query parameters.
+- Canvas bearer credentials are never forwarded to signed storage.
+- Worker deployment run 35: [45301624724](https://github.com/s0ndvyr/NORTHSTAR-2.0/actions/runs/45301624724), source SHA `97e3c9ea80698753a9aa365015aa12d20469a3c3`.
+- Cloudflare Version ID: `f06f5377-632b-44c9-b647-dcfca3166f54`.
+- Post-deployment HTTP smoke verification confirmed `X-Northstar-Worker-Version: 0.4.22 (4.4.8.2)`.
+
+### Qualification boundaries
+
+- Phase 4 automated runs 516, 517, 519, 520, 521 and 522 passed on their respective candidate SHAs. Pages preview is published at https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/ after the exact-head Phase 4 freshness gate passed. The Pages workflow checks out the exact qualified source SHA. The production artifact is built from main, and production application source files were not changed.
+- Pages freshness gate correctly holds publication when the Phase 3 branch head does not yet have a passing exact-head Phase 4 run. Production remains NORTHSTAR 4.4.7.5 / package 0.4.19.
+- **Real Canvas verification: BLOCKED.** No authorized test course/credentials were available to verify actual written, URL, PDF/multiple-file, Classic Quiz, Quiz file upload, discussion or New Quiz records.
+- **Physical iPad Safari: UNVERIFIED.** No physical iPad/Files/Apple Pencil acceptance is claimed.
+- New Quizzes remains an official provider/player handoff; NORTHSTAR does not claim fully native New Quiz answer entry or fabricate a completion receipt.
 
 ## Product direction
 
@@ -336,6 +378,76 @@ These features require separate official provider integrations and live acceptan
 - Confirm the NNPS token has access to the New Quizzes read endpoints and the new Worker source has been deployed before iPad live testing.
 
 
+## NORTHSTAR 4.4.8.3.2 — Assignment Workspace Qualification & Completion (in progress)
+
+Development continues on `northstar-4.4.8.3.1-stabilization`. The 4.4.8.3.1 package/release identity remains unchanged until the 4.4.8.3.2 implementation and qualification gates are complete. No production promotion is authorized by this work-in-progress entry.
+
+### Initial engineering repairs
+
+- **Mixed submission configuration gate:** replaced the UI's ad-hoc `none` / `on_paper` presence check with the central assignment classifier's `confirmedOffline` result. A mixed configuration that includes a supported online submission method is no longer treated as offline-only. Canvas `can_submit: false` continues to block the submit control.
+- **Exact submission receipt verification:** added a shared `verifyReceipt` helper. It requires a terminal Canvas submission state, the exact expected attempt number, the expected submission type, a valid submission timestamp that is not older than the previous attempt, and every expected finalized Canvas file ID for upload submissions.
+- **Ambiguous submission reconciliation:** the uncertain-submission recovery path now uses the same exact receipt verifier. A higher unrelated attempt no longer clears the reconciliation lock merely because its attempt number is greater than expected.
+- **Upload ID validation:** malformed expected file IDs cannot be silently filtered out and treated as an empty, successful attachment check.
+- **Duplicate staged IDs:** receipt verification now normalizes duplicate file references consistently with the submission payload while still rejecting malformed identifiers.
+- **Timestamp integrity:** if a previous submission timestamp was supplied but is malformed, the new receipt cannot pass by treating that baseline as absent.
+- **Submission availability tri-state:** missing Canvas `can_submit` metadata now remains `null`/unknown through the Workspace transport and assignment room. The UI still fails closed unless Canvas explicitly returns `true`, but only an explicit `false` is described as a Canvas denial.
+- **Submission-type metadata fidelity:** the assignment detail merge now preserves an explicit empty `submission_types: []` separately from missing metadata, so the cached assignment classification does not silently downgrade an empty Canvas response to missing.
+- **Workspace metadata fidelity:** the submission panel now carries the distinction through its own classification path: missing metadata stays missing, an explicit empty array stays empty, and neither is described as a confirmed offline assignment.
+- **Ambiguous no-record recovery:** a missing Canvas submission object no longer clears an uncertain-submission lock. A retry is permitted only when Canvas explicitly returns an `unsubmitted` record with the exact previously known baseline attempt; missing attempt numbers after prior submissions, stale lower attempts, and nonterminal states remain unknown and block duplicate submission.
+- **Assignment card qualification:** the live Ledger now identifies the actual submission method, resource/attachment type when Canvas detail data is available, and the execution boundary (NORTHSTAR workspace, official Canvas/provider workflow, in-person/paper, or unverified). Opening an assignment updates its resource summary from the authoritative detail response.
+- **PDF workbench density:** compacted the mode bar, action toolbar, annotation style controls, stage spacing and footer while preserving 38–40 px touch targets. This is a CSS-level refinement; visual acceptance on a physical iPad remains pending.
+
+### Regression coverage added
+
+- Mixed `none` + `online_upload` assignment with `can_submit: false` must expose the online method without enabling submission or describing the assignment as offline-only.
+- Exact receipt accepted; higher/lower attempt, wrong type, invalid timestamp, stale timestamp, missing attachment and malformed expected file ID rejected.
+
+### Change commits
+
+- `53d68784f74e275916bf6478ea40d53437df2a47` — central offline classification for submission gating.
+- `ec6155944d80d69ad21db61cf717bbfc88bd9a24` — mixed-method assignment boot regression.
+- `d9e3416b511d97684aa68359f136154810f63d96` — shared exact Canvas receipt verifier.
+- `35d9affcb27c3f1e4ad3360661c86866ea7d551a` — premium submission/reconciliation integration.
+- `ab5c17e6818ff2a2002302befac3b4e76cd89af5` — exact receipt unit coverage.
+- `2a4c62eea16fd3fb929e29eaa6b23986b4a58b8f` — reject malformed expected upload IDs.
+- `ed4209ead866f4990d849f34b91963cf28f674a4` — malformed-ID regression coverage.
+- `ceb21459ae28d3eb76bcf30268f5bda0f37a12e6` — final upload receipt expression syntax correction.
+- `7b5d0c482753259f3ac55bbdd4fcb601391967f1` — explicit definitive-unsubmitted state helper.
+- `acb9a389bbf4c034eb408d9211e2729c9fb00132` — keep ambiguous missing Canvas receipts locked.
+- `b4b7bbd4ddbf9d591dfc90e58f41ac8fe64e4414` — regression coverage for missing and non-definitive records.
+- `4025a278818e7137a19af2aae832737b16a79378` — require exact baseline attempt before a safe retry.
+- `51756a9eb41a092283f9271bebfb84b25416e662` — regression coverage for stale/missing baseline attempts.
+- `fc0c0c73efcd9899bf717e5321baa5806d54d182` — resource and execution route labels on Ledger cards.
+- `d5435e7a08f52cfd0aeed169933dc25bf74b9924` — Word-resource and external-provider card regression coverage.
+- `27f97032f13e775af5945f890117a8c73f5ea5b5` — normalize duplicate staged file IDs during receipt verification.
+- `fb43117a71768fddfe739cfc696ef04612882b5f` — duplicate-ID receipt regression coverage.
+- `717b1a6b32f19fb92d0dca95a3dc2ec52b4e5cba` — reject unverifiable previous-attempt timestamps.
+- `30fa42823906be14359eee0a999b786d36d4777f` — invalid-baseline timestamp regression coverage.
+- `f1a6cb7dbc78222a2eac4fa6cf282eadda42fd41` — preserve unknown Canvas `can_submit` state in Workspace transport.
+- `17e8b40b6094278ab1d15aba3bda7b9aedf6c173` — keep assignment UI fail-closed without mislabeling unknown availability.
+- `1a92549eb3a470aaac62b8e301de22e952e2b18c` — missing/false availability regression coverage.
+- `47a083425a822e12661c1ea16b23807dc9b2eaf2` — preserve explicit empty submission-type metadata during detail merge.
+- `99530b5ca8b9012105fc76a250e434c7f9c38368` — boot regression for empty versus missing submission metadata.
+- `fbfcbb6afe49f109e99726431ae5550a68653321` — preserve missing versus empty metadata inside submissionPanel.
+- `7c33450fdbfd65fd14f88663e5da1648bf788efc` — boot regression for missing-detail metadata.
+- `c1f31567993b1a7469f29ce033227ccc5f8b3a2f` — compact Document Studio/PDF controls and spacing.
+- `21f3c3c8446b19a80f40175e94307d42c5df4304` — preserve annotation color/text input touch targets.
+
+### Qualification state at this checkpoint
+
+- Source-level isolated JavaScript parsing: `scripts/submissions.js` and `scripts/premium.js` passed.
+- PDF stylesheet structural check: balanced braces and the new compact-workbench override present; no physical visual or Apple Pencil acceptance has been performed.
+- Isolated `submissionPanel` rendering harness: explicit missing metadata and explicit empty `submission_types: []` produce distinct, correct explanations.
+- Isolated mixed-method submission-panel harness: `none` + `online_upload` keeps the online method visible, respects explicit `can_submit: false`, and does not show the offline-only message.
+- Targeted repository test files `tests/submissions.test.mjs` and `tests/assignment-execution.test.mjs` passed when executed in an isolated V8 harness with compatibility shims. This is not a native Node/npm run.
+- The submission test file passed all 11 receipt assertions and 6 definitive-unsubmitted assertions in that harness. A separate Workspace transport harness confirmed missing/false/true `can_submit` values remain `null`/`false`/`true`; the full npm suite has not yet been run in this environment.
+- GitHub combined commit-status lookup: no status entries returned for the inspected commits; this is not evidence of a passing workflow.
+- Full `npm test`, Worker dry-run, full browser regression and Pages freshness/deployment: pending verification.
+- Real Canvas submission verification: blocked until an authorized test assignment/account and compatible deployed Worker are available.
+- Physical iPad Safari, Files and Apple Pencil qualification: unverified.
+
+Canvas Worker source was not changed in this initial repair batch. Its existing deployment record remains Worker `0.4.22`; current compatibility and live deployment still require a release-level check before promotion.
+
 ## NORTHSTAR / `.4.4.4` — Authenticated Canvas Sessions & LTI Launch
 
 **Implementation status: Worker/client foundation and host integration source added; live Canvas/provider acceptance still pending.**
@@ -654,3 +766,196 @@ No Canvas Worker source or private Cloudflare deployment is included.
 - GitHub Pages freshness verification, build and production/preview deploy all passed in workflow run 45092722735. The build independently verified NORTHSTAR 4.4.7.5 and npm package 0.4.19 for both output channels.
 - The private Cloudflare Worker remains separately deployed at 0.4.16 (4.4.7.2), with successful validation/deploy workflow run 45085853219. No Worker source change was part of the .7.5 frontend update.
 - Automated coverage validates the signed-upload finalization protocol, annotated-PDF-only submission handoff, bearer-token host restrictions, bridge fallback and browser boot. It does not replace live NNPS Canvas account acceptance or physical iPad Safari / Apple Pencil testing.
+
+
+## Phase 4.4.7.6 — Canvas PDF redirect authentication recovery
+
+- The user's live diagnostic for course 155417 / assignment 6986828 / file 61162022 showed metadata success followed by two redirects: `nnps.instructure.com` → `a16702-61162022.cluster277.canvas-user-content.com` → `inst-fs-iad-prod.inscloudgate.net`. The final storage edge returned HTTP 406 / Cloudflare HTML. Browser-direct retrieval was blocked by CORS.
+- Code inspection found that Worker 0.4.16 forwarded the Canvas bearer token to all trusted Instructure storage redirect hosts and replayed the iPad/Safari User-Agent to those hosts. The prior worker test positively asserted this token forwarding, so the regression suite encoded the risky behavior rather than the browser-style cross-origin redirect contract.
+- Worker 0.4.17 now sends Authorization only to the configured Canvas origin. It strips Authorization on cross-origin storage redirects, sends an origin-only Referer representing the previous hop, omits the incoming browser User-Agent on storage requests, and rejects non-HTTPS, credential-bearing, non-default-port, access-token-bearing or non-allowlisted initial/redirect destinations.
+- The bridge regression fixture reproduces the observed two-hop host chain and verifies successful PDF bytes, token isolation, referrer behavior, no browser-UA replay, redirect count/host diagnostics and safe 406 propagation.
+- App release candidate: NORTHSTAR 4.4.7.6 / package 0.4.20. Worker build marker: 0.4.17 (4.4.7.6).
+- This is not live-accepted until Worker validation/deployment succeeds and the user reopens the same real Canvas PDF in preview. A passing mock test does not prove that the NNPS storage edge now accepts the request. The subsequent annotated PDF upload, finalization, assignment submission, and physical iPad acceptance remain separate gates.
+
+
+### 4.4.7.6 preview deployment closeout — November 23, 2026
+
+- PR #13 was squash-merged into the preview branch as commit 1e1d9fe9979b204b6f92d500c209ff622687a880.
+- Exact-head Phase 4 passed on the merged preview commit in workflow run 45099837658.
+- Cloudflare Worker validation, syntax checks, Wrangler dry-run and full regression tests passed; Worker 0.4.17 was deployed successfully in run 45099837678. Cloudflare reported Worker version ID 4c1ac8f8-0733-478a-8291-cb85b0c11f97.
+- GitHub Pages freshness verification and build passed; the build verified production NORTHSTAR 4.4.7.5 / package 0.4.19 and preview NORTHSTAR 4.4.7.6 / package 0.4.20. Pages deployment succeeded in run 45099890111.
+- Production was intentionally not promoted. Live NNPS PDF retrieval, Document Studio editing/export, real Canvas upload/finalization/submission and physical iPad acceptance remain open.
+
+
+## NORTHSTAR 4.4.7.7 — Canvas-origin request compatibility candidate (2026-11-23)
+
+- Live diagnostic for attachment `61162022` on Worker `0.4.17` returned HTTP 403 from `nnps.instructure.com` with zero redirects. This is distinct from the earlier 406 at the final storage edge.
+- Source comparison against the previous deployed Worker showed that the previous content request forwarded the requesting browser User-Agent, while 0.4.17 omitted it. This is a plausible explanation for the new origin-level 403, not yet proven.
+- Candidate Worker `0.4.18` restores the browser User-Agent only when the download target origin exactly equals `CANVAS_ORIGIN`; cross-origin storage hosts still receive neither the Canvas bearer token nor the browser User-Agent.
+- Regression tests assert both sides of this boundary. Candidate release NORTHSTAR `4.4.7.7` / package `0.4.21`; preview deployment and live PDF acceptance pending.
+- Production remains unchanged. Do not promote until the same live NNPS attachment opens and the full PDF edit/export/upload/submission lifecycle is separately verified.
+
+
+## NORTHSTAR 4.4.7.7 — Preview deployment verified (2026-11-23)
+
+- Exact preview commit `d4740f8f280b358bbe9d64770d6b2ae94714b842` passed the full Phase 4 suite in run `45103459276`.
+- Private Cloudflare Worker 0.4.18 deployed successfully by run `45103459358`; Worker version ID `2e7ced36-da0b-4091-9bd2-7dedfcf4adc2`.
+- Pages workflow run `45103520416` passed freshness, build, and deployment; the artifact includes the `/preview/` site. Preview is NORTHSTAR 4.4.7.7 / package 0.4.21.
+- Production remains NORTHSTAR 4.4.7.5 / package 0.4.19. Live NNPS PDF retrieval is still unaccepted; next action is to reopen the same `ionic nomenclature problem set 2026.pdf` attachment in preview and provide a fresh diagnostic if it fails.
+
+
+## NORTHSTAR 4.4.7.8 — Canvas public-preview PDF retrieval candidate (2026-11-23)
+
+- Live 4.4.7.7 diagnostic: Worker 0.4.18 reached the first `*.canvas-user-content.com` hop, then received Cloudflare HTTP 403 with one redirect. The school Canvas endpoint now accepted the initial request.
+- Added the documented Canvas `GET /api/v1/files/:id/public_url` path as the preferred retrieval route. It returns a user-authorized inline-preview URL; signed AWS object URLs are fetched without the Canvas bearer token.
+- Retained a fallback through the existing Canvas download URL. The bearer token and requesting browser User-Agent are sent only to the configured Canvas origin and explicit trusted Instructure file-host allowlist; external signed object storage receives neither.
+- Candidate release NORTHSTAR `4.4.7.8` / package `0.4.22`, Worker `0.4.19`. Production remains unchanged; Phase 4 CI, preview deployment, and live NNPS retrieval remain pending.
+
+
+## NORTHSTAR 4.4.7.8 — Preview deployment verified (2026-11-23)
+
+- Exact preview commit `fa2d9103811ae54def96ea456fcc5656c16f3917` passed the full Phase 4 suite in run `45104758130`.
+- Private Cloudflare Worker 0.4.19 deployed successfully by run `45104758113`; Worker version ID `69a055e5-4edc-426b-9f0b-c3a964b92d66`.
+- Pages workflow run `45104813239` passed freshness, build, and deployment; preview is NORTHSTAR 4.4.7.8 / package 0.4.22.
+- The preferred PDF retrieval path now uses the authenticated Canvas `public_url` endpoint, then retrieves a signed object URL without forwarding the Canvas token to external object storage. Authenticated fallback remains restricted to the configured Canvas origin and Instructure file-host allowlist.
+- Production remains NORTHSTAR 4.4.7.5 / package 0.4.19. Live NNPS PDF retrieval remains unaccepted; next action is to retry `ionic nomenclature problem set 2026.pdf` in preview and inspect any fresh diagnostic.
+
+
+
+## NORTHSTAR 4.4.7.9 — Canvas signed preview capability retrieval (2026-11-23)
+
+- The 4.4.7.8 live NNPS test still returned HTTP 406 from `inst-fs-iad-prod.inscloudgate.net`. The final storage edge and redirect chain confirm that the Document Studio viewer/editor still cannot receive PDF bytes; this remains a retrieval issue, not a PDF.js rendering issue.
+- Code inspection found that the preferred authenticated Canvas `public_url` route did not treat all returned preview URLs as signed capabilities. It withheld credentials from AWS hosts but replayed the Canvas bearer token and browser User-Agent to trusted Instructure storage URLs, and silently dropped the direct-route failure details before attempting the legacy fallback.
+- Worker 0.4.20 now treats every validated `public_url` result and its bounded redirects as a self-authorizing signed capability: no Canvas bearer token or browser User-Agent is sent to that URL or storage redirect, including `*.inscloudgate.net`. Strict HTTPS, URL credential, port, access-token and trusted-host validation remains active. The legacy metadata URL fallback remains separate and keeps its previously bounded authentication rules.
+- Added safe `publicUrlAttempt` diagnostics to record endpoint result/status/content type, returned host, fetch status/host/content type/server/Cloudflare ray and redirect hosts only. No signed query, full URL, bearer token, response body or PDF contents are exposed.
+- Added regression tests for successful Instructure-hosted signed preview retrieval, token/User-Agent isolation, endpoint failure fallback, and a signed-preview 406 followed by a legacy fallback 406. Report sanitization and release regression assertions were extended.
+- Release candidate: NORTHSTAR 4.4.7.9 / package 0.4.23; private Worker build 0.4.20. Production remains NORTHSTAR 4.4.7.5 / package 0.4.19. Phase 4, Worker deployment, Pages preview deployment and live NNPS PDF acceptance remain pending.
+
+
+### NORTHSTAR 4.4.7.9 preview deployment closeout — November 23, 2026
+
+- PR #16 was squash-merged into the preview branch as commit `a4c111b87e5508b1ce78deca24832c71dc4bcf44`.
+- Phase 4 passed on the exact merged preview commit in workflow run `45107151322`.
+- The private Canvas bridge validation and regression suite passed; Worker 0.4.20 deployed successfully by workflow run `45107151368`. Cloudflare Worker version ID: `63004244-cd78-4fb6-b02b-9f36ef05ff45`.
+- GitHub Pages freshness verification, build and deployment succeeded in run `45107205281`. The build log verified preview release NORTHSTAR `4.4.7.9 / 0.4.23` and generated `./preview/index.html` and `./preview/release.json`.
+- Preview: `https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/`. Production remains NORTHSTAR `4.4.7.5 / 0.4.19`.
+- This deployment does not establish live Canvas PDF acceptance. The next required test is the same NNPS attachment in preview, then—only after it opens—the Document Studio edit/export and real Canvas upload/finalization/submission lifecycle.
+
+
+
+## NORTHSTAR 4.4.8.0 — Browser-native Canvas PDF delivery rebuild (2026-11-23)
+
+- The user's 4.4.7.9 live diagnostic provided decisive evidence: Canvas's authenticated `public_url` endpoint returned 200, but the signed URL was hosted at `inst-fs-iad-prod.inscloudgate.net` and the Cloudflare edge returned HTTP 406. This is a storage-edge/egress rejection, not a Canvas permission failure and not a PDF.js rendering error.
+- Stopped iterating on Worker-side storage fetches. Removed the Worker file-download handlers and storage redirect machinery. The private Worker now proxies Canvas API JSON only; it authenticates metadata and `public_url` on the configured Canvas origin and never fetches signed storage bytes.
+- Rebuilt `NorthstarWorkspace.downloadCanvasFile` to request Canvas metadata and the authenticated `public_url` via the bridge, then fetch the signed URL from the user's browser with CORS mode, no Canvas bearer token, no cookies, trusted-host validation, PDF magic validation and a 100 MB safety ceiling.
+- If the browser can read the PDF, Document Studio uses its existing PDF.js editor and flattened export. If cross-origin storage CORS blocks byte access, the assignment workspace shows the native Safari PDF preview and direct Safari link; it also offers the official Canvas course/file session handoff. On iPad the user can Save to Files and import the local PDF into the same editor and export pipeline.
+- Temporary signed preview URLs remain in memory only. They are not written to localStorage, sent to the Worker a second time, or included in diagnostics. Canvas bearer credentials remain confined to the exact school Canvas origin.
+- Added Worker tests proving that `public_url` is proxied and no Worker storage fetch occurs; browser tests for signed-byte success, CORS fallback, hostile URL rejection and Canvas-origin-only fallback; native preview UI tests for Safari/Canvas handoff, signed URL privacy and local PDF import validation; safe diagnostic tests for browser delivery outcome.
+- Added an explicit user-triggered preview refresh action. It requests a new authenticated Canvas `public_url`, verifies the returned Canvas file ID still matches the active attachment, and replaces the expired preview without an automatic retry loop.
+- Persisted a separate attachment identity record keyed by the Canvas assignment/file IDs. It retains course ID, assignment ID, Canvas file ID, original filename, content type, size and stable course/file route; temporary signed URLs are deliberately excluded. Local import preserves the original attachment filename and records the selected local filename separately, validates the PDF header before editor initialization, and warns the user to verify that the chosen file is the intended attachment rather than attempting filename-based matching.
+- Regression coverage now verifies explicit signed-URL refresh, course/file identity preservation, mismatched-file rejection, signed URL non-persistence and invalid PDF rejection. GitHub Actions Phase 4 passed on candidate source commit `1da4daa5f40cc9fc48233e4caacfd8b49d4c5ad7` (run `45204117240`); package/release metadata updates are undergoing current-head validation.
+- Worker 0.4.21 deployed successfully from commit `5b1daa09e97872c3f7fedfa49014ad9aa1849261` by workflow run `45110523121`; Cloudflare version ID `77127915-573e-4f41-87f6-9ba50c73592d`. The Worker proxies Canvas API JSON only and never fetches storage bytes.
+- Candidate: NORTHSTAR 4.4.8.0 / package 0.4.25; Worker 0.4.21. Phase 4 tests passed on final source commit `f476eec77950ca77f235f142990228cfc7b0ab99` (run `45204857584`). GitHub Pages preview deployed successfully by run `45204976839`; its build verified production 4.4.7.5 / package 0.4.19 and preview 4.4.8.0 / package 0.4.25. Preview URL: `https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/`. Live NNPS PDF retrieval/viewing/edit/export and physical iPad Safari/Files acceptance remain pending. Production remains 4.4.7.5 / package 0.4.19.
+
+## NORTHSTAR 4.4.8.1 — PDF Document Studio persistence and recovery (2026-11-23)
+
+- Owner confirmed Phase 1 live acceptance on a physical iPad: real Canvas assignment PDFs now open within NORTHSTAR, can be fully viewed, and accept text annotations. This is recorded as user-reported device verification, not inferred from CI.
+- Added `scripts/document-storage.js`, an IndexedDB persistence adapter with separate `documents` and `drafts` stores. Original PDF bytes are written once per attachment identity; autosave writes only the changing annotation draft, page number, zoom and update timestamp. This avoids cloning large PDF source files on each annotation update.
+- Document records and drafts are keyed using the existing preview/production-separated assignment/file key and include the stable Canvas file ID, course ID and assignment ID. A cached record is restored only when all three identifiers match the currently opened attachment. Signed preview URLs are not stored.
+- Assignment PDF opening now checks for a matching local source document and draft before issuing another Canvas download. A saved local Files import can therefore reopen in the existing editor after reload without repeating the CORS fallback/import sequence.
+- Preserved localStorage annotations as a compatibility fallback for browsers where IndexedDB is unavailable or quota-limited. The editor reports when durable recovery is unavailable and keeps export as the backup action.
+- Added a Document Studio flush method for in-progress rich-text edits. The active text object is captured on pagehide and when Safari changes the document to hidden; export also flushes text edits and waits for queued draft persistence before flattening.
+- Corrected multi-page export mapping: before drawing annotations on a page, the exporter now resolves that page's own PDF.js viewport. The original PDF is still loaded and saved with pdf-lib, rather than rebuilding pages, preserving source page dimensions, page content and per-page rotation.
+- Added IndexedDB tests for source bytes, independent draft records, stable identity metadata, page/zoom state, deletion and unsupported-browser fallback. Added editor flush regression coverage. Existing Pencil/finger, highlight, text, shape, eraser, undo/redo and flattened export implementation remains in place.
+- **Candidate:** NORTHSTAR 4.4.8.1 / package 0.4.26; Canvas Worker 0.4.21 unchanged. Phase 4 syntax, Worker dry-run, unit and browser boot tests passed on exact candidate commit `c2dc832833f658c339fbce0bc3c4b96098dc3a29` in run `45211194018`. GitHub Pages preview deployed successfully in run `45211301327`; build verified production `4.4.7.5 / 0.4.19` and preview `4.4.8.1 / 0.4.26`. Preview URL: `https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/`. Physical iPad verification of saved-draft reload recovery, browser interruption recovery, Apple Pencil resumption and multi-page flattened export remains required. Production remains NORTHSTAR 4.4.7.5 / package 0.4.19.
+
+## NORTHSTAR 4.4.8.3 — Canvas-aligned assignment architecture pivot
+
+**Date:** 2026-11-24  
+**Status:** Development candidate; exact-head Phase 4 freshness gate and external qualification pending  
+**Branch:** `northstar-4.4.8.3-assignment-routing`  
+**Base:** `313b903a365910eb3a1753299119b30b0c40cc8c`  
+**Target:** NORTHSTAR 4.4.8.3 / package 0.4.31 / Canvas Worker 0.4.22 (unchanged)
+
+### Strategy and implementation
+
+- Added centralized metadata-driven classification in `scripts/assignment-execution.js`. It preserves multiple Canvas submission types and identifies file/text/URL, quiz, discussion, Student Annotation, explicit Google Assignments/Drive LTI, generic external tools, offline and unknown workflows.
+- Provider identity is never guessed from assignment titles or arbitrary URLs. Unknown external providers remain generic until Canvas returns launch metadata.
+- Live quizzes and discussions now use official Canvas assignment/session execution by default. Legacy custom quiz/discussion code remains in the repository but is no longer the default live route.
+- Student Annotation uses Canvas's official assignment workflow; local PDF annotations are not represented as native DocViewer submissions.
+- External LTI assignments use Canvas's assignment-specific `sessionless_launch` endpoint.
+- Added identifier-only external return context and event-driven read-only Canvas refresh on Safari/PWA return and provider-view close. No one-time launch URL or credential is persisted; no submission POST is replayed.
+- Added architecture research at `docs/PHASE3-ASSIGNMENT-ARCHITECTURE.md` and classifier regression tests.
+
+### Qualification boundaries
+
+- Local tests/build: not run in this environment. Exact-head Phase 4 CI passed for preview source `b844132bd49975743b291e8c5edd9a361c907081` in run `45396767776`; the same workflow passed for the Pages production-source head `881eeca59c81b0cb6546c5b29bd5ecdaee4afd24` in run `45396981486`.
+- Preview deployment: Pages run `45397062468` succeeded. Freshness gate verified both exact source heads; the preview branch source was `b844132bd49975743b291e8c5edd9a361c907081`. Preview URL: https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/.
+- Real Canvas / Google Workspace LTI: not verified; authorized school test course and Google Workspace identity are unavailable in this session.
+- Physical iPad Safari: not verified in this session.
+- Worker 0.4.22 retained unchanged. Production remains 4.4.7.5 / package 0.4.19.
+
+All prior release entries, including 4.4.8.2.1, remain intact.
+
+
+## NORTHSTAR 4.4.8.3.1 — Assignment architecture stabilization
+
+**Date:** 2026-11-24  
+**Status:** Preview deployed; exact-head automated qualification passed. External Canvas/Google and physical iPad acceptance remain open.  
+**Branch:** `northstar-4.4.8.3.1-stabilization`  
+**Base:** `9994935f8b440445316e1ce8468d861f2e893238` (NORTHSTAR 4.4.8.3 preview source)  
+**Target:** NORTHSTAR 4.4.8.3.1 / package 0.4.32 / Canvas Worker 0.4.22 (unchanged)
+
+### Reported issues addressed in source
+
+- Canvas submission metadata: missing, empty and unsupported `submission_types` remain unknown/unavailable; only explicit `none` or `on_paper` is confirmed offline. Assignment-list and assignment-detail type arrays are merged rather than replacing valid list data with an empty detail array. Failed detail retrieval remains a failure/unknown state.
+- Assignment execution and supporting file format are separate. The resource classifier distinguishes PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, images, media, text and unknown binaries. Legacy Office files open through the original Canvas resource; they are not sent to PDF.js.
+- Provider, quiz, discussion, Student Annotation, offline and unknown assignments use a compact assignment control room without the generic empty Document Studio/writing pane.
+- External Canvas/LTI launches request a fresh assignment-specific Canvas sessionless URL and navigate the current tab at the top level. Temporary launch URLs are never persisted. Return context stores only course/assignment identity and safe state; Safari/PWA resume is event-driven and refreshes Canvas without replaying submission writes.
+- Standard file uploads retain the existing Canvas submit controls and event-binding nodes while hiding unrelated writing UI. Supporting attachment preview remains independent of the submission method.
+- Assignment cards show execution type, known resource summary, a same-school Canvas assignment link where available and no misleading 0% completion for unsubmitted work.
+- Canvas launch HTTP 403 errors are surfaced honestly. A Google-origin 403 cannot be read by NORTHSTAR after cross-origin top-level navigation; actual Google authorization requires a school-account and configured-LTI acceptance test, and is not assumed to be an iframe problem.
+
+### Files changed
+
+- `scripts/assignment-execution.js`, `scripts/external-navigation.js`, `scripts/workspace.js`, `scripts/assignment-room.js`, `scripts/premium.js`
+- `styles/assignment-room.css`, `index.html`, `package.json`
+- `tests/assignment-execution.test.mjs`, `tests/external-navigation.test.mjs`, `tests/workspace.test.mjs`, `tests/boot.test.mjs`, `tests/release.test.mjs`
+- `release.json`, `scripts/release.js`, README, capability matrix and this log
+- Phase 4 and Pages workflow files are updated in this candidate branch; the main Pages workflow will also be updated to recognize the new preview branch.
+
+### Qualification boundaries
+
+- Automated tests/build: exact-head Phase 4 CI passed for functional source `d75f82c728225d8207d802377630ca3f44b234b8` in run `45409554510`. The run passed `npm test`, JavaScript syntax checks and Cloudflare Worker dry-run.
+- Preview: Pages run `45410896624` succeeded. Its freshness gate verified main `82017f489dfd855e1bae564a560b246cc34d5757` and the stabilization source `89cac751db41ac523bf3bd0bd8973bb3d1ba0540`; the build checked out that exact preview SHA, verified NORTHSTAR `4.4.8.3.1 / 0.4.32`, assembled the preview artifact, and deployment succeeded. Preview URL: https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/.
+- Exact-head Phase 4 run `45410603140` passed for stabilization source `89cac751db41ac523bf3bd0bd8973bb3d1ba0540`, including JavaScript syntax checks, Cloudflare Worker dry-run validation and unit/browser boot tests.
+- Real Canvas: not verified; authorized school-course access is unavailable in this session.
+- Real Google Assignments: not verified. A mocked Canvas launch response only validates NORTHSTAR's request shape/top-level handoff; it does not prove the school identity/resource link is accepted or resolve the screenshot's Google-origin 403.
+- Physical iPad Safari: not verified.
+- Worker: 0.4.22 unchanged; no Worker source modification was justified by the current allowlisted sessionless-launch route.
+- Production remains 4.4.7.5 / package 0.4.19 and has not been promoted.
+
+
+### 4.4.8.3.1 exact-source preview closeout
+
+- Final preview source at this checkpoint: `89cac751db41ac523bf3bd0bd8973bb3d1ba0540`.
+- Exact-head Phase 4: run `45410603140` passed all steps.
+- GitHub Pages: run `45410896624` passed freshness, build and deploy. The freshness log explicitly verified the stabilization branch at `89cac751db41ac523bf3bd0bd8973bb3d1ba0540`; the build checked out that exact SHA for `/preview/` and verified package `0.4.32`.
+- This is a preview deployment only. Production remains `4.4.7.5 / 0.4.19`; Worker `0.4.22` remains unchanged.
+- Real Canvas assignment/provider acceptance, authorized Google Assignments LTI acceptance (including the previously reported Google-origin 403), and physical iPad Safari acceptance remain unverified.
+
+
+## NORTHSTAR 4.4.8.3.2 — External return-context hardening (qualification follow-up)
+
+**Date:** 2026-11-24  
+**Branch:** `northstar-4.4.8.3.1-stabilization`  
+**Status:** Source change committed; exact-head CI and browser qualification pending. This is not a release promotion.
+
+- Code inspection found that provider and Canvas-session handoffs ignored the boolean result from storing the assignment return-context record. If browser storage was unavailable or quota-blocked, NORTHSTAR could still navigate away, losing the assignment identity needed to refresh and reopen the correct workspace on return.
+- Added `NorthstarExternalNavigation.requireSavedReturnContext`. Quiz/discussion/Student Annotation/Canvas session, LTI provider and original Canvas file handoffs now fail closed before top-level navigation unless the safe return context was stored successfully. The temporary launch/session URL remains memory-only.
+- Return reconciliation now retains its context marker when Canvas refresh fails or when the exact course/assignment is absent from the refreshed snapshot. It clears the marker only after the matching assignment workspace has been reopened. This avoids losing the recovery pointer during partial synchronization or an incomplete snapshot.
+- Added unit coverage for successful and failed return-context persistence and release-source assertions for the fail-closed launch and restore-before-clear ordering.
+- Commits: `fd0abb8c1d60949ac2673be7d8d1d4acc44e8969` (guard helper), `0d8ca9bb5a1d8701ba3099a011370c2c44e6cdf5` (handoff/return integration), `ea14f0d5e43e66f72f1b529f4fdc3f95f5368bf6` (unit tests), `a234a766119c3ad9b617deaa058978f518f1a6cc` (release regression guard).
+- Automated exact-head CI for the final commit is pending. The previous exact-head Phase 4 run `45410603140` passed for the prior preview SHA `89cac751db41ac523bf3bd0bd8973bb3d1ba0540`; that result does not qualify these new changes.
+- Real Canvas/Google provider authentication, provider return in a real school account, browser testing, and physical iPad Safari/Apple Pencil acceptance remain unverified. NORTHSTAR cannot inspect the provider-origin 403 after top-level cross-origin navigation; only an authorized real-account reproduction can identify whether Google authorization or institutional LTI configuration is responsible.
+- Package/release metadata remains `0.4.32` / `4.4.8.3.1`. Do not promote to `4.4.8.3.2` until exact-head regression and preview qualification are complete. Worker `0.4.22` remains unchanged; production remains `4.4.7.5 / 0.4.19`.

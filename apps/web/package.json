@@ -1,0 +1,40 @@
+{
+  "name": "@northstar/web",
+  "private": true,
+  "version": "5.0.5.6",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "node scripts/dev-with-server.mjs",
+    "build": "tsc -b tsconfig.json tsconfig.server.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --pretty tsconfig.json tsconfig.server.json",
+    "test": "vitest run",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "dev:simulated": "NORTHSTAR_BFF=simulated vite",
+    "preview:simulated": "NORTHSTAR_BFF=simulated vite preview",
+    "version:status": "node scripts/app-version.mjs status",
+    "version:record": "node scripts/app-version.mjs record",
+    "version:freeze": "node scripts/app-version.mjs freeze",
+    "version:bump": "node scripts/app-version.mjs bump"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "terser": "5.51.4",
+    "typescript": "~5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^4.1.11"
+  }
+}

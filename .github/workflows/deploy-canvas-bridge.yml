@@ -5,6 +5,11 @@ on:
   push:
     branches:
       - northstar-0.4.4.2-quiz-continuity
+      - northstar-4.4.7.7-canvas-download-ua
+      - northstar-4.4.7.8-canvas-public-url
+      - northstar-4.4.8.0-native-pdf-delivery
+      - northstar-4.4.8.2-canvas-submission
+      - northstar-4.4.7.9-canvas-signed-preview-fix
     paths:
       - canvas-bridge/**
       - wrangler.jsonc
@@ -69,3 +74,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify the deployed Worker build marker
+        if: steps.credentials.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          headers="$(curl --silent --show-error --max-time 20 --dump-header - --output /dev/null \
+            --header 'Origin: https://s0ndvyr.github.io' \
+            https://northstar-bridge.s0ndvyr.workers.dev/)"
+          printf '%s\\n' "$headers"
+          echo "$headers"
+          echo "$headers" | grep -Fqi 'x-northstar-worker-version: 0.4.22 (4.4.8.2)'

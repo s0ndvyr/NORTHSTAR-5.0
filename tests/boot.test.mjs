@@ -1,12 +1,13 @@
 import {JSDOM} from 'jsdom';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
 
 const root = new URL('../', import.meta.url).pathname;
 const releaseManifest = JSON.parse(readFileSync(root + 'release.json', 'utf8'));
 let html = readFileSync(root + 'index.html', 'utf8');
 html = html.replace(/<script[^>]*src="scripts\/[^"]+"[^>]*><\/script>/g, '');
-const scripts = ['app.js', 'canvas-debug.js', 'grades.js', 'ai.js', 'submissions.js', 'document-export.js', 'canvas-sync.js', 'studentvue.js', 'workspace.js', 'assignment-room.js', 'document-editor.js', 'release.js', 'premium.js']
+const scripts = ['app.js', 'canvas-debug.js', 'grades.js', 'ai.js', 'submissions.js', 'document-export.js', 'canvas-sync.js', 'studentvue.js', 'workspace.js', 'assignment-execution.js', 'external-navigation.js', 'document-storage.js', 'assignment-room.js', 'document-editor.js', 'release.js', 'premium.js']
   .map(f => readFileSync(root + 'scripts/' + f, 'utf8'));
 
 const errors = [];
@@ -17,8 +18,22 @@ const dom = new JSDOM(html, {
   beforeParse(window) {
     window.addEventListener('error', e => errors.push('window error: ' + e.message));
     if (!window.structuredClone) window.structuredClone = v => JSON.parse(JSON.stringify(v));
-    if (!window.crypto || !window.crypto.randomUUID) {
-      try { Object.defineProperty(window, 'crypto', {value: {randomUUID: () => 'test-uuid'}}); } catch {}
+    try {
+      Object.defineProperty(window, 'crypto', {value: {
+        subtle: webcrypto.subtle,
+        randomUUID: () => 'test-uuid',
+        getRandomValues: array => webcrypto.getRandomValues(array)
+      }, configurable:true});
+    } catch {}
+    if (window.File && !window.File.prototype.arrayBuffer) {
+      Object.defineProperty(window.File.prototype, 'arrayBuffer', {configurable:true, value:function(){
+        return new Promise((resolve,reject)=>{
+          const reader=new window.FileReader();
+          reader.onload=()=>resolve(reader.result);
+          reader.onerror=()=>reject(reader.error||new Error('File read failed'));
+          reader.readAsArrayBuffer(this);
+        });
+      }});
     }
     window.fetch = async () => { throw new Error('network disabled in test'); };
     const vault = new Map();
@@ -157,27 +172,38 @@ assert.ok(!window.document.getElementById('aiStatus').textContent.includes('AIza
 window.openInDashboard('https://school.instructure.com/courses/1/assignments/2');
 
 // Exercise real sync wiring with deterministic Canvas-shaped responses.
+let pdfAssignmentSubmission=null;
 const canvasCalls=[];
+let currentQuizAttempt=null;
+let externalLaunchStatus=200;
 window.fetch = async (url, opts={}) => {
   const u = new URL(url);
   const path = u.searchParams.get('path') || u.pathname;
   canvasCalls.push({path,method:opts.method||'GET',body:opts.body?JSON.parse(opts.body):null});
   let data,status=200;
   if (path.startsWith('/api/v1/courses?')) data=[{id:1,name:'Math',course_code:'MATH',has_grading_periods:true,enrollments:[{type:'StudentEnrollment',computed_current_score:88.5,computed_current_grade:'B+',computed_final_score:90,current_grading_period_title:'Marking Period 2',current_grading_period_id:22,has_grading_periods:true,current_period_computed_current_score:91,current_period_computed_current_grade:'A-'}]}];
-  else if (path.endsWith('/assignments?include%5B%5D=submission') || path.includes('/assignments?')) data=[{id:10,name:'Test work',points_possible:100,assignment_group_id:5,submission_types:['online_text_entry','online_url'],due_at:'2026-10-31T19:00:00Z',submission:{workflow_state:'graded',score:90,grade:'A-',submitted_at:'2026-10-30T17:00:00Z',graded_at:'2026-10-31T10:00:00Z'}},{id:11,name:'Awaiting feedback',points_possible:20,assignment_group_id:5,submission_types:['online_text_entry'],due_at:'2026-11-20T19:00:00Z',submission:{workflow_state:'submitted',submitted_at:new Date(Date.now()-36*60*60*1000).toISOString(),score:null}},{id:12,name:'Canvas Quiz',points_possible:10,assignment_group_id:5,submission_types:['online_quiz'],due_at:'2026-11-25T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:13,name:'New Canvas Quiz',points_possible:5,assignment_group_id:5,submission_types:['online_quiz'],due_at:'2026-11-26T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:14,name:'PDF Upload Test',points_possible:15,assignment_group_id:5,submission_types:['online_upload'],allowed_extensions:['pdf'],due_at:'2026-11-27T19:00:00Z',submission:{workflow_state:'unsubmitted'}}];
+  else if (path.endsWith('/assignments?include%5B%5D=submission') || path.includes('/assignments?')) data=[{id:10,name:'Test work',points_possible:100,assignment_group_id:5,submission_types:['online_text_entry','online_url'],due_at:'2026-10-31T19:00:00Z',submission:{workflow_state:'graded',score:90,grade:'A-',submitted_at:'2026-10-30T17:00:00Z',graded_at:'2026-10-31T10:00:00Z'}},{id:11,name:'Awaiting feedback',points_possible:20,assignment_group_id:5,submission_types:['online_text_entry'],due_at:'2026-11-20T19:00:00Z',submission:{workflow_state:'submitted',submitted_at:new Date(Date.now()-36*60*60*1000).toISOString(),score:null}},{id:12,name:'Canvas Quiz',points_possible:10,assignment_group_id:5,submission_types:['online_quiz'],due_at:'2026-11-25T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:13,name:'New Canvas Quiz',points_possible:5,assignment_group_id:5,submission_types:['online_quiz'],due_at:'2026-11-26T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:14,name:'PDF Upload Test',points_possible:15,assignment_group_id:5,submission_types:['online_upload'],allowed_extensions:['pdf'],due_at:'2026-11-27T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:15,name:'Great Gatsby External Assignment',points_possible:20,assignment_group_id:5,submission_types:['external_tool'],external_tool_tag_attributes:{resource_link_title:'Google Assignments',resource_link_id:'resource-15'},html_url:'https://school.instructure.com/courses/1/assignments/15',due_at:'2026-11-28T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:16,name:'Assignment Metadata Test',points_possible:10,assignment_group_id:5,submission_types:[],html_url:'https://school.instructure.com/courses/1/assignments/16',due_at:'2026-11-29T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:17,name:'Valence Electrons Review',points_possible:10,assignment_group_id:5,submission_types:['online_text_entry'],html_url:'https://school.instructure.com/courses/1/assignments/17',due_at:'2026-11-30T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:18,name:'Assignment Detail Failure',points_possible:10,assignment_group_id:5,html_url:'https://school.instructure.com/courses/1/assignments/18',due_at:'2026-12-01T19:00:00Z',submission:{workflow_state:'unsubmitted'}},{id:19,name:'Mixed Offline and Upload Metadata',points_possible:10,assignment_group_id:5,submission_types:['none','online_upload'],html_url:'https://school.instructure.com/courses/1/assignments/19',due_at:'2026-12-02T19:00:00Z',submission:{workflow_state:'unsubmitted'}}];
+  else if(path.startsWith('/api/v1/courses/1/external_tools/sessionless_launch')) {status=externalLaunchStatus;data=externalLaunchStatus===200?{id:77,name:'Google Assignments',url:'https://assignments.google.com/lti/launch?state=one-time-state'}:{errors:['External tool launch forbidden']};}
   else if(path.startsWith('/api/v1/courses/1/quizzes?')) data=[{id:22,assignment_id:12,title:'Canvas Quiz',question_count:1,points_possible:10,html_url:'https://school.instructure.com/courses/1/quizzes/22'}];
   else if(path==='/api/quiz/v1/courses/1/quizzes/12'){status=404;data={errors:['Not a New Quiz']};}
   else if(path==='/api/quiz/v1/courses/1/quizzes/13') data={id:13,title:'New Canvas Quiz',instructions:'<p>Read the passage before answering.</p>',points_possible:5,workflow_state:'published',has_time_limit:false};
   else if(path==='/api/quiz/v1/courses/1/quizzes/13/items') data=[{id:301,position:1,points_possible:5,entry_type:'Item',entry:{title:'Question One',item_body:'<p>What is the main idea?</p>',interaction_type_slug:'essay',interaction_data:{correct_answer:'DO NOT SHOW THIS'}}}];
   else if(path==='/api/v1/courses/1/discussion_topics') data=[];
   else if(path==='/api/v1/courses/1/quizzes/22'&&opts?.method!=='POST') data={id:22,title:'Canvas Quiz',question_count:1,points_possible:10,workflow_state:'available',html_url:'https://school.instructure.com/courses/1/quizzes/22'};
-  else if(path==='/api/v1/courses/1/quizzes/22/submissions'&&opts?.method==='POST') data={quiz_submissions:[{id:77,attempt:1,validation_token:'quiz-validation',started_at:new Date().toISOString()}]};
+  else if(path==='/api/v1/courses/1/quizzes/22/submissions'&&opts?.method==='POST') { currentQuizAttempt={id:77,attempt:1,validation_token:'quiz-validation',started_at:new Date().toISOString(),workflow_state:'untaken',finished_at:null}; data={quiz_submissions:[currentQuizAttempt]}; }
+  else if(path==='/api/v1/courses/1/quizzes/22/submissions/77/complete'&&opts?.method==='POST') { currentQuizAttempt={...currentQuizAttempt,workflow_state:'complete',finished_at:'2026-11-23T22:00:00.000Z'}; data={quiz_submission:{id:77,attempt:1,workflow_state:'complete'}}; }
+  else if(path==='/api/v1/courses/1/quizzes/22/submission'&&opts?.method!=='POST') data={quiz_submissions:currentQuizAttempt?[currentQuizAttempt]:[]};
   else if(path.startsWith('/api/v1/quiz_submissions/77/questions')) data={quiz_submission_questions:[{id:9,answer:null,quiz_question:{id:9,question_type:'multiple_choice_question',question_text:'Choose A',answers:[{id:1,text:'A'},{id:2,text:'B'}]}}]};
   else if (path.startsWith('/login/session_token')) data={session_url:'https://school.instructure.com/login?session_token=boot-session-token'};
   else if (path==='/api/v1/users/self') data={id:7,name:'Test Student'};
   else if (path.startsWith('/api/v1/courses/1/assignments/10?')) data={id:10,name:'Test work',description:'Write your answer.',submission_types:['online_text_entry','online_url'],can_submit:true,locked_for_user:false,published:true,allowed_extensions:[]};
   else if (path.startsWith('/api/v1/courses/1/assignments/11?')) data={id:11,name:'Awaiting feedback',description:'Write a short response.',submission_types:['online_text_entry'],can_submit:true,locked_for_user:false,published:true,allowed_extensions:[],submission:{workflow_state:'submitted',attempt:1,submitted_at:new Date(Date.now()-36*60*60*1000).toISOString()}};
-  else if (path.startsWith('/api/v1/courses/1/assignments/14?')) data={id:14,name:'PDF Upload Test',description:'Upload the annotated PDF.',submission_types:['online_upload'],can_submit:true,locked_for_user:false,published:true,allowed_extensions:['pdf']};
+  else if (path.startsWith('/api/v1/courses/1/assignments/14?')) data={id:14,name:'PDF Upload Test',description:'Upload the annotated PDF.',submission_types:['online_upload'],can_submit:true,locked_for_user:false,published:true,allowed_extensions:['pdf'],attachments:[],submission:pdfAssignmentSubmission};
+  else if (path.startsWith('/api/v1/courses/1/assignments/15?')) data={id:15,name:'Great Gatsby External Assignment',description:'Complete the assignment in Google Assignments.',submission_types:['external_tool'],external_tool_tag_attributes:{resource_link_title:'Google Assignments',resource_link_id:'resource-15'},can_submit:true,locked_for_user:false,published:true,html_url:'https://school.instructure.com/courses/1/assignments/15',submission:{workflow_state:'unsubmitted'}};
+  else if (path.startsWith('/api/v1/courses/1/assignments/16?')) data={id:16,name:'Assignment Metadata Test',description:'This assignment has no submission type metadata.',submission_types:[],can_submit:false,published:true,html_url:'https://school.instructure.com/courses/1/assignments/16'};
+  else if (path.startsWith('/api/v1/courses/1/assignments/17?')) data={id:17,name:'Valence Electrons Review',description:'Review the attached Word worksheet.',submission_types:['online_text_entry'],can_submit:true,published:true,html_url:'https://school.instructure.com/courses/1/assignments/17',attachments:[{id:171,display_name:'Valence_Electrons_Dot_Diagrams_Review student version.doc',filename:'Valence_Electrons_Dot_Diagrams_Review student version.doc','content-type':'application/msword',content_type:'application/msword',url:'https://school.instructure.com/files/171',size:2048}]};
+  else if (path.startsWith('/api/v1/courses/1/assignments/18?')) {status=503;data={errors:['Canvas assignment detail unavailable']};}
+  else if (path.startsWith('/api/v1/courses/1/assignments/19?')) data={id:19,name:'Mixed Offline and Upload Metadata',description:'Canvas permits a file upload but currently reports the assignment unavailable.',submission_types:['none','online_upload'],can_submit:false,locked_for_user:false,published:true,allowed_extensions:['pdf'],html_url:'https://school.instructure.com/courses/1/assignments/19',submission:{workflow_state:'unsubmitted'}};
   else if (path.startsWith('/api/v1/courses/1/assignments/14/submissions/7?')) data={submission_history:[],submission_comments:[],rubric_assessment:{}};
   else if (path.startsWith('/api/v1/courses/1/assignments/11/submissions/7?')) data={submission_history:[{attempt:1,workflow_state:'submitted',submitted_at:'2026-11-16T17:00:00Z',score:null}],submission_comments:[{author_name:'Instructor',comment:'Good start. Add one more example.',created_at:'2026-11-17T12:00:00Z'}],rubric_assessment:{}};
   else if (path.endsWith('/assignment_groups')) data=[{id:5,name:'Tests',group_weight:100,rules:{}}];
@@ -229,62 +255,121 @@ window.toggleIgnoredCourse('canvas_1', false);
 window.renderLedger();
 assert.ok(window.document.getElementById('ledgerList').textContent.includes('Awaiting feedback'), 're-included course returns to the ledger');
 
+// Reset any previous unrelated resource preview before asserting provider routing.
+window.closeViewer(true);
+assert.equal(window.document.getElementById('viewerOverlay').classList.contains('open'),false,'provider handoff starts from a closed preview layer');
+// Provider-owned Classic and New Quizzes use fresh Canvas sessions and top-level navigation.
+const topLevelNavigations=[];
+window.NorthstarExternalNavigation.navigateTopLevel=url=>{
+ const safe=window.NorthstarExternalNavigation.validate(url);
+ topLevelNavigations.push(safe);
+ return safe;
+};
 await window.openWorkspace('canvas_12_1');
 await new Promise(r=>setTimeout(r,30));
-assert.ok(window.document.getElementById('workspace').textContent.includes('Start quiz in NORTHSTAR'),'classic Canvas quiz opens its own workspace page');
-window.confirm=()=>true;
-window.document.getElementById('phase4StartQuiz').click();
+assert.ok(window.document.getElementById('workspace').textContent.includes('Canvas quiz'),'Classic Quiz uses the Canvas-owned control room');
+assert.ok(window.document.getElementById('workspace').textContent.includes('Take Quiz in Canvas'),'Classic Quiz has the official Canvas action');
+assert.equal(window.document.getElementById('phase4StartQuiz'),null,'legacy custom quiz UI is not the default live route');
+const classicQuizLaunch=[...window.document.getElementById('workspace').querySelectorAll('button')].find(button=>button.textContent.includes('Take Quiz in Canvas'));
+assert.ok(classicQuizLaunch);
+classicQuizLaunch.click();
 await new Promise(r=>setTimeout(r,30));
-assert.ok(window.document.getElementById('workspace').textContent.includes('LIVE CANVAS ATTEMPT'),'quiz attempt starts and questions render in NORTHSTAR');
-const quizChoice=window.document.querySelector('[data-quiz-answer="9"]');
-assert.ok(quizChoice,'supported quiz answer control is rendered');
-assert.ok(window.document.querySelector('[data-quiz-jump="1"]'),'quiz question navigator renders');
-assert.ok(window.document.getElementById('phase4QuizProgressText').textContent.includes('0 of 1'),'quiz progress begins unanswered');
-window.document.querySelector('[data-quiz-flag="9"]').click();
-assert.equal(window.document.querySelector('[data-quiz-flag="9"]').getAttribute('aria-pressed'),'true','question can be flagged for review');
-quizChoice.checked=true;
-quizChoice.dispatchEvent(new window.Event('change',{bubbles:true}));
-assert.ok(window.document.getElementById('phase4QuizProgressText').textContent.includes('1 of 1'),'answered quiz question updates progress immediately');
-window.document.getElementById('phase4SaveQuiz').click();
-await new Promise(r=>setTimeout(r,20));
-assert.ok(canvasCalls.some(x=>x.path==='/api/v1/quiz_submissions/77/questions'&&x.method==='POST'),'quiz answers are saved to Canvas');
-assert.ok(canvasCalls.some(x=>x.path==='/api/v1/quiz_submissions/77/questions/9/flag'&&x.method==='PUT'),'review flags use Canvas official PUT flag endpoint');
-assert.ok(canvasCalls.find(x=>x.path==='/api/v1/quiz_submissions/77/questions/9/flag').body.validation_token==='quiz-validation','flag request includes the current Canvas validation token');
-quizChoice.checked=false;
-quizChoice.dispatchEvent(new window.Event('change',{bubbles:true}));
-window.document.getElementById('phase4SaveQuiz').click();
-await new Promise(r=>setTimeout(r,20));
-assert.ok(canvasCalls.some(x=>x.path==='/api/v1/quiz_submissions/77/questions'&&x.method==='POST'&&x.body.quiz_questions.some(q=>q.id==='9'&&q.answer===null)),'clearing a previously answered question is saved as unanswered');
-
-assert.ok(window.document.getElementById('phase4QuizProgressText').textContent.includes('0 of 1'),'clearing the response returns quiz progress to unanswered');
-window.document.getElementById('phase4CompleteQuiz').click();
-await new Promise(r=>setTimeout(r,100));
-assert.ok(canvasCalls.some(x=>x.path==='/api/v1/courses/1/quizzes/22/submissions/77/complete'&&x.method==='POST'),'quiz completion is sent to Canvas');
-assert.ok(window.document.getElementById('workspace').textContent.includes('Quiz submitted'),'workspace reports completion after Canvas confirms it');
+assert.ok(canvasCalls.some(x=>x.path.startsWith('/login/session_token?return_to=%2Fcourses%2F1%2Fassignments%2F12')),'Classic Quiz requests the correct authenticated Canvas session');
+assert.ok(topLevelNavigations.at(-1)?.includes('boot-session-token'),'Classic Quiz navigates top-level using the Canvas-issued session URL');
+assert.equal(window.document.getElementById('viewerOverlay').classList.contains('open'),false,'Canvas quiz does not use the generic iframe');
+assert.ok(!canvasCalls.some(x=>x.path.includes('/quizzes/22/submissions')&&x.method==='POST'),'NORTHSTAR does not create a competing Classic Quiz attempt');
 
 await window.openWorkspace('canvas_13_1');
 await new Promise(r=>setTimeout(r,30));
-assert.ok(window.document.getElementById('workspace').textContent.includes('New Quizzes'),'New Quiz opens an in-dashboard preview');
-assert.ok(window.document.getElementById('workspace').textContent.includes('What is the main idea?'),'New Quiz item prompts are previewed inside NORTHSTAR');
-assert.ok(window.document.getElementById('workspace').textContent.includes('Open official New Quizzes player inside NORTHSTAR'),'New Quiz player is launched inside NORTHSTAR');
-assert.ok(window.document.getElementById('nsLaunchNewQuiz'),'New Quiz preview provides an authenticated launch control');
-window.document.getElementById('nsLaunchNewQuiz').click();
+assert.ok(window.document.getElementById('workspace').textContent.includes('Canvas quiz'),'New Quizzes use the Canvas-owned execution boundary');
+assert.ok(!window.document.getElementById('workspace').textContent.includes('What is the main idea?'),'NORTHSTAR does not render provider quiz questions');
+const newQuizLaunch=[...window.document.getElementById('workspace').querySelectorAll('button')].find(button=>button.textContent.includes('Take Quiz in Canvas'));
+assert.ok(newQuizLaunch);
+newQuizLaunch.click();
 await new Promise(r=>setTimeout(r,30));
-assert.ok(canvasCalls.some(x=>x.path.startsWith('/login/session_token?return_to=%2Fcourses%2F1%2Fassignments%2F13')),'New Quiz launch requests a short-lived Canvas browser session for the correct assignment');
-assert.ok(window.document.getElementById('viewerOverlay').classList.contains('open'),'authenticated Canvas player opens inside the NORTHSTAR content view');
-assert.ok(window.document.getElementById('viewerFrame').src.includes('boot-session-token'),'the Canvas-issued session URL is opened without exposing the API token in the URL');
-window.closeViewer();
+assert.ok(canvasCalls.some(x=>x.path.startsWith('/login/session_token?return_to=%2Fcourses%2F1%2Fassignments%2F13')),'New Quiz requests the correct Canvas session');
+assert.ok(topLevelNavigations.at(-1)?.includes('boot-session-token'),'New Quiz navigates top-level');
+assert.equal(window.document.getElementById('viewerOverlay').classList.contains('open'),false,'New Quiz does not use the preview iframe');
 
-// Exercise the native iOS host path as well as the PWA iframe fallback.
-const nativeMessages=[];
-window.webkit={messageHandlers:{northstarSecureContent:{postMessage(message){nativeMessages.push(message);}}}};
-window.document.getElementById('nsLaunchNewQuiz').click();
+// Google Assignments-style LTI assignments get a provider-specific control room.
+await window.openWorkspace('canvas_15_1');
 await new Promise(r=>setTimeout(r,30));
-assert.equal(nativeMessages.length,1,'authenticated Canvas content uses the native message handler when the host is installed');
-assert.equal(nativeMessages[0].action,'open');
-assert.ok(nativeMessages[0].url.includes('boot-session-token'),'native handoff uses the Canvas-issued temporary session URL');
-assert.equal(window.document.getElementById('viewerOverlay').classList.contains('open'),false,'native handoff does not also open the PWA iframe');
-delete window.webkit;
+const externalWorkspace=window.document.getElementById('workspace');
+assert.ok(externalWorkspace.textContent.includes('Google Assignments'),'Canvas resource_link_title identifies Google Assignments');
+assert.ok(externalWorkspace.textContent.includes('Open in Google Assignments'),'external assignment has an explicit provider action');
+assert.ok(!externalWorkspace.textContent.includes('DOCUMENT STUDIO'),'external tool has no generic Document Studio');
+assert.ok(!externalWorkspace.textContent.includes('Your draft'),'external tool has no generic writing draft');
+assert.ok(!externalWorkspace.textContent.includes('Your workspace is ready'),'external tool has no empty preview placeholder');
+const providerButton=externalWorkspace.querySelector('#nsControlProviderLaunch');
+assert.ok(providerButton);
+providerButton.click();
+await new Promise(r=>setTimeout(r,35));
+assert.ok(canvasCalls.some(x=>x.path==='/api/v1/courses/1/external_tools/sessionless_launch?launch_type=assessment&assignment_id=15'),'launch uses Canvas assignment sessionless_launch with exact course/assignment IDs');
+assert.equal(topLevelNavigations.at(-1),'https://assignments.google.com/lti/launch?state=one-time-state','Canvas-issued Google launch is top-level');
+assert.equal(window.document.getElementById('viewerOverlay').classList.contains('open'),false,'Google assignment does not use the generic iframe');
+const returnContextKey=Object.keys(window.localStorage).find(key=>key.includes('external_return_v2'));
+assert.ok(returnContextKey,'external launch stores a return-context record');
+const returnContext=JSON.parse(window.localStorage.getItem(returnContextKey));
+assert.equal(returnContext.courseId,1);assert.equal(returnContext.assignmentId,15);
+assert.ok(!JSON.stringify(returnContext).includes('one-time-state'),'one-time LTI launch URL is not persisted');
+window.localStorage.removeItem(returnContextKey); // End the mocked top-level trip before the remainder of this in-page boot test.
+const launchesBeforeDenied=topLevelNavigations.length;
+externalLaunchStatus=403;
+providerButton.click();
+await new Promise(r=>setTimeout(r,35));
+assert.ok(externalWorkspace.querySelector('#nsControlLaunchStatus').textContent.includes('Canvas denied this external-tool launch (HTTP 403)'),'Canvas launch 403 is reported explicitly');
+assert.equal(topLevelNavigations.length,launchesBeforeDenied,'failed Canvas launch does not navigate');
+externalLaunchStatus=200;
+window.renderLedger();
+const externalLedgerRow=[...window.document.querySelectorAll('.ledger-row')].find(row=>row.textContent.includes('Great Gatsby External Assignment'));
+assert.ok(externalLedgerRow?.textContent.includes('Official Canvas/provider workflow'),'external-tool assignment cards disclose the official provider handoff');
+
+// Missing metadata and a failed detail request are not interpreted as offline.
+await window.openWorkspace('canvas_16_1');
+await new Promise(r=>setTimeout(r,30));
+assert.ok(window.document.getElementById('workspace').textContent.includes('Submission method unavailable'),'empty submission_types is unavailable, not offline');
+assert.ok(!window.document.getElementById('workspace').textContent.includes('No online submission configured')&&!window.document.getElementById('workspace').textContent.includes('OFFLINE ASSIGNMENT'),'unknown metadata is not presented as a confirmed offline assignment');
+assert.ok(window.document.getElementById('workspace').textContent.includes('No online submission capability has been inferred'),'the unavailable state explicitly explains that the method is unknown');
+assert.ok(window.document.getElementById('workspace').textContent.includes('Canvas returned an empty submission type list.'),'an explicit empty Canvas list is distinguished from missing submission metadata');
+assert.ok(window.document.getElementById('nsControlCanvasLaunch'),'unknown assignment has an official Canvas fallback');
+await window.openWorkspace('canvas_18_1');
+await new Promise(r=>setTimeout(r,30));
+assert.ok(window.document.getElementById('workspace').textContent.includes('Submission method unavailable'),'failed detail lookup does not fabricate offline status');
+assert.ok(window.document.getElementById('workspace').textContent.includes('Canvas did not return submission type metadata.'),'missing metadata is not misreported as an explicitly empty Canvas list');
+assert.ok(!window.document.getElementById('workspace').textContent.includes('Canvas returned an empty submission type list.'),'a failed detail lookup cannot be presented as an empty submission_types array');
+assert.ok(window.document.getElementById('workspace').textContent.includes('Open Canvas assignment'),'canonical Canvas link remains available');
+
+// A mixed `none` + online-upload response is not an offline assignment and must still respect Canvas can_submit=false.
+await window.openWorkspace('canvas_19_1');
+await new Promise(r=>setTimeout(r,30));
+const mixedOfflineUpload=window.document.getElementById('workspace');
+assert.ok(mixedOfflineUpload.textContent.includes('Submit to Canvas'),'the online-upload method remains discoverable when Canvas also returns none');
+assert.ok(mixedOfflineUpload.textContent.includes('Submission is not available in NORTHSTAR'),'Canvas can_submit=false blocks the mixed-method submission');
+assert.ok(!mixedOfflineUpload.textContent.includes('No online submission configured'),'a mixed online/offline type list is not misclassified as offline-only');
+assert.equal(mixedOfflineUpload.querySelector('#submitWork')?.disabled,true,'the submit action stays disabled until Canvas confirms availability');
+
+// .DOC resources use a specific Canvas Office fallback, never PDF.js.
+await window.openWorkspace('canvas_17_1');
+await new Promise(r=>setTimeout(r,30));
+const wordAttachment=[...window.document.querySelectorAll('[data-ns-file]')].find(button=>button.textContent.includes('.doc'));
+assert.ok(wordAttachment,'Word file appears in the real resource list');
+assert.ok(wordAttachment.textContent.includes('WordLegacy'),'legacy DOC has a distinct resource type');
+wordAttachment.click();
+await new Promise(r=>setTimeout(r,30));
+assert.ok(window.document.getElementById('nsDocumentStage').textContent.includes('Legacy Word document (.doc)'),'legacy DOC opens a clear Canvas Office access panel');
+assert.ok(!window.document.getElementById('nsDocumentStage').querySelector('.ns-pdf-native-preview'),'legacy DOC is never sent to PDF.js');
+window.renderLedger();
+const wordLedgerRow=[...window.document.querySelectorAll('.ledger-row')].find(row=>row.textContent.includes('Valence Electrons Review'));
+assert.ok(wordLedgerRow?.textContent.includes('Word document · DOC'),'assignment cards identify the actual Word attachment type');
+assert.ok(wordLedgerRow?.textContent.includes('NORTHSTAR workspace'),'native file assignments identify their NORTHSTAR execution route');
+
+// Ordinary Canvas file uploads retain submit controls and their event-binding elements.
+await window.openWorkspace('canvas_14_1');
+await new Promise(r=>setTimeout(r,30));
+assert.ok(window.document.getElementById('submitWork'),'standard upload keeps the Canvas submit control');
+assert.ok(window.document.getElementById('submissionFile'),'standard upload keeps the file picker');
+assert.equal(window.document.querySelector('[data-ns-room-panel="work"]').hidden,true,'irrelevant writing panel is hidden but not destroyed');
+assert.ok(!window.document.getElementById('nsDocumentStage'),'no blank document viewer remains without real resources');
 
 // Ordinary HTTPS resources are previewed inside NORTHSTAR before an external escape.
 let externalTabs=0;window.open=()=>{externalTabs++;return {};};
@@ -314,9 +399,23 @@ assert.ok(!JSON.parse(window.localStorage.getItem('northstar_hidden_assignments_
 
 
 await window.openWorkspace('canvas_10_1');
+assert.ok(window.document.getElementById('submissionStatus'),'text-entry assignment renders its submission receipt/status node');
+assert.ok(window.document.getElementById('submitWork'),'text-entry assignment renders its native Canvas submit button');
 window.document.getElementById('assignmentDraft').innerHTML='<p><strong>My own work</strong></p>';
 let writes=0;
-window.fetch=async(url,opts)=>{writes++;return {ok:true,json:async()=>({workflow_state:'submitted',attempt:2})};};
+window.fetch=async(url,opts)=>{
+  const target=new URL(url),path=target.searchParams.get('path')||target.pathname;
+  if(opts.method==='POST'){
+    writes++;
+    return {ok:true,status:200,json:async()=>({workflow_state:'submitted',attempt:2})};
+  }
+  if(path==='/api/v1/courses/1/assignments/10?include%5B%5D=submission&include%5B%5D=can_submit&all_dates=true')
+    return {ok:true,status:200,json:async()=>({id:10,name:'Test work',submission_types:['online_text_entry','online_url'],can_submit:true,locked_for_user:false,published:true,submission:{workflow_state:'submitted',submission_type:'online_text_entry',attempt:2,submitted_at:'2026-11-23T17:30:00Z'}})};
+  if(path==='/api/v1/users/self')return {ok:true,status:200,json:async()=>({id:7})};
+  if(path==='/api/v1/courses/1/assignments/10/submissions/7?include%5B%5D=submission_history&include%5B%5D=submission_comments&include%5B%5D=full_rubric_assessment')
+    return {ok:true,status:200,json:async()=>({submission_history:[{attempt:2,workflow_state:'submitted'}],submission_comments:[],rubric_assessment:{}})};
+  throw Error('Unexpected assignment receipt request: '+path);
+};
 // Credentials are already retained in the in-memory connection created above.
 window.confirm=()=>false;
 await window.submitAssignment();
@@ -326,11 +425,14 @@ window.confirm=msg=>{confirmation=msg;return true;};
 await window.submitAssignment();
 assert.equal(writes,1,'one confirmed write; status: '+window.document.getElementById('submissionStatus').textContent+'; type: '+window.document.getElementById('submissionType').value+'; confirmation: '+confirmation);
 assert.ok(confirmation.includes('My own work')&&confirmation.includes('Math')&&confirmation.includes('Test work'));
-assert.ok(window.document.getElementById('submissionStatus').textContent.includes('Canvas confirmed'));
+assert.ok(window.document.getElementById('submissionStatus').textContent.includes('Canvas independently verified'),'assignment receipt is shown only after authoritative Canvas read-back');
 assert.ok(window.document.getElementById('submissionStatus').textContent.includes('Offline coursework snapshot updated'));
 assert.equal(window.__testVault.get('canvas-snapshot').assignments.find(a=>a.canvasId===11).status,'Submitted','confirmed submission state is persisted into the offline snapshot');
 const savedSnapshot=window.__testVault.get('canvas-snapshot');
-assert.ok(savedSnapshot && savedSnapshot.assignments.length===5,'successful sync is saved as an offline snapshot, including the New Quizzes assignment');
+assert.ok(savedSnapshot && savedSnapshot.assignments.length===10,'successful sync is saved as an offline snapshot, including the New Quizzes assignment');
+window.dispatchEvent(new window.Event('offline'));
+assert.equal(window.document.getElementById('syncLabel').textContent,'Saved Canvas data · offline','loss of connectivity exposes the cached/offline state without discarding Canvas data');
+assert.ok(window.document.getElementById('canvasStatus').textContent.includes('last successful Canvas snapshot remains available'),'offline messaging confirms cached coursework is retained');
 // Verify the actual Document Studio button stages its exported PDF and sends only that PDF.
 window.fetch=canvasFetch;
 await window.openWorkspace('canvas_14_1');
@@ -343,7 +445,7 @@ let sentFromStudio=null;
 const originalUpload=window.NorthstarWorkspace.uploadAssignmentFile;
 const originalSend=window.NorthstarSubmissions.send;
 window.NorthstarWorkspace.uploadAssignmentFile=async args=>{uploadedFromStudio.push(args);return {id:777,display_name:args.file.name};};
-window.NorthstarSubmissions.send=async args=>{sentFromStudio=args;return {workflow_state:'submitted',attempt:1,submitted_at:'2026-11-22T12:30:00Z'};};
+window.NorthstarSubmissions.send=async args=>{sentFromStudio=args;pdfAssignmentSubmission={id:1401,workflow_state:'submitted',submission_type:'online_upload',attempt:1,submitted_at:'2026-11-22T12:30:00Z',attachments:[{id:777,display_name:'annotated-homework.pdf'}]};return {workflow_state:'submitted',attempt:1,submitted_at:'2026-11-22T12:30:00Z'};};
 window.document.getElementById('nsUseAnnotatedPdf').click();
 await new Promise(r=>setTimeout(r,10));
 assert.ok(window.document.getElementById('nsAnnotatedPdfStatus').textContent.includes('Ready to submit'));
@@ -356,7 +458,7 @@ assert.equal(uploadedFromStudio[0].courseId,1);
 assert.equal(uploadedFromStudio[0].assignmentId,14);
 assert.deepEqual(Array.from(sentFromStudio.data.submission.file_ids),[777],'the finalized Canvas file ID is submitted to the assignment');
 assert.equal(sentFromStudio.data.submission.submission_type,'online_upload');
-assert.ok(window.document.getElementById('submissionStatus').textContent.includes('Canvas confirmed your submission'));
+assert.ok(window.document.getElementById('submissionStatus').textContent.includes('Canvas independently verified your submission'));
 assert.equal(window.__testVault.get('canvas-snapshot').assignments.find(a=>a.canvasId===14).status,'Submitted');
 window.NorthstarWorkspace.uploadAssignmentFile=originalUpload;
 window.NorthstarSubmissions.send=originalSend;

@@ -23,39 +23,7 @@ function transport(credentials,fetchImpl=root.fetch){
     catch{throw Error('Canvas request did not return a response. Check Canvas before retrying; NORTHSTAR will not retry a write automatically.');}
     return json(response);
   }
-  async function getBinary(path){
-    const api=new URL(path,base);
-    if(api.origin!==base.origin||!api.pathname.startsWith('/api/v1/'))throw Error('Canvas file path is outside your connected school.');
-    if(!credentials.proxy)throw Error('In-dashboard document viewing requires your private Canvas bridge.');
-    const bridge=new URL(credentials.proxy);if(bridge.protocol!=='https:')throw Error('Canvas bridge must use HTTPS.');
-    bridge.searchParams.set('path',api.pathname+api.search);
-    let response;try{response=await fetchImpl(bridge.href,{method:'GET',headers:{Authorization:'Bearer '+credentials.token,Accept:'application/pdf,application/octet-stream,*/*'},cache:'no-store',redirect:'error'});}
-    catch{throw Error('The PDF could not be downloaded through the private Canvas bridge.');}
-    if(!response.ok){
-      let detail={};try{detail=await response.json();}catch{}
-      const stage=detail.stage||response.headers.get('X-Northstar-Stage')||'unknown';
-      const upstreamHeader=response.headers.get('X-Northstar-Upstream-Status');
-      const upstreamStatus=detail.upstreamStatus!==undefined?detail.upstreamStatus:(upstreamHeader!==null?Number(upstreamHeader):null);
-      const code=detail.code||'CANVAS_FILE_DOWNLOAD_FAILED';
-      const requestId=detail.requestId||response.headers.get('X-Northstar-Request-Id')||'';
-      const failureType=detail.diagnostics?.failureType||response.headers.get('X-Northstar-Failure')||'http';
-      const message=failureType==='network'
-        ? (stage==='metadata'?'NORTHSTAR could not reach Canvas for attachment metadata (bridge HTTP '+response.status+').':'NORTHSTAR could not reach the file host during download (bridge HTTP '+response.status+').')
-        : failureType==='redirect'
-          ? 'NORTHSTAR stopped an unsafe or invalid file redirect (bridge HTTP '+response.status+').'
-          : stage==='metadata'
-            ? 'Canvas rejected the file metadata request (HTTP '+upstreamStatus+').'
-            : stage==='content'
-              ? 'Canvas rejected the actual file download (HTTP '+upstreamStatus+').'
-              : 'Canvas file download failed (HTTP '+response.status+').';
-      const error=Error(message+(requestId?' Reference: '+requestId:''));error.status=response.status;error.upstreamStatus=upstreamStatus===null?null:Number(upstreamStatus);error.stage=stage;error.code=code;error.requestId=requestId;error.failureType=failureType;error.workerVersion=response.headers.get('X-Northstar-Worker-Version')||'';error.diagnostics=detail.diagnostics&&typeof detail.diagnostics==='object'?detail.diagnostics:{};error.bridgeStatus=response.status;throw error;
-    }
-    const contentType=response.headers.get('Content-Type')||'application/octet-stream';
-    const disposition=response.headers.get('Content-Disposition')||'';
-    const match=disposition.match(/filename\*?=(?:UTF-8''|")?([^;"]+)/i);
-    return {bytes:new Uint8Array(await response.arrayBuffer()),contentType,filename:match?decodeURIComponent(match[1].replace(/^"|"$/g,'')):'',workerVersion:response.headers.get('X-Northstar-Worker-Version')||''};
-  }
-  return {get:path=>request('GET',path),post:(path,body)=>request('POST',path,body,true),put:(path,body)=>request('PUT',path,body,true),getBinary};
+  return {get:path=>request('GET',path),post:(path,body)=>request('POST',path,body,true),put:(path,body)=>request('PUT',path,body,true)};
 }
 function safeCanvasReturnTo(value){
   if(typeof value!=='string'||!value.startsWith('/')||value.startsWith('//')||value.includes('\\')||value.includes('#'))return false;
@@ -73,14 +41,29 @@ async function getCanvasSessionUrl({credentials,returnTo,fetchImpl=root.fetch}){
   if(session.protocol!=='https:'||session.origin!==base.origin||session.username||session.password)throw Error('Canvas session URL did not match the connected school origin.');
   return {sessionUrl:session.href,expiresAt:result.expires_at||null};
 }
+async function getAssignmentSubmission({credentials,courseId,assignmentId,fetchImpl=root.fetch}){
+  const c=id(courseId),a=id(assignmentId),api=transport(credentials,fetchImpl);
+  const assignment=await api.get('/api/v1/courses/'+c+'/assignments/'+a+'?include%5B%5D=submission&include%5B%5D=can_submit&all_dates=true');
+  if(!assignment||!Object.prototype.hasOwnProperty.call(assignment,'submission'))throw Error('Canvas did not return the current student submission record. The result remains unverified.');
+  let userId=null,submissionDetails=null,historyError=null;
+  try{
+    const user=await api.get('/api/v1/users/self');userId=Number(user?.id);
+    if(Number.isSafeInteger(userId)&&userId>0){
+      submissionDetails=await api.get('/api/v1/courses/'+c+'/assignments/'+a+'/submissions/'+userId+'?include%5B%5D=submission_history&include%5B%5D=submission_comments&include%5B%5D=full_rubric_assessment');
+    }
+  }catch(error){historyError=String(error?.message||error);}
+  return {assignment,submission:assignment.submission||null,submissionDetails,userId,historyError,canSubmit:typeof assignment.can_submit==='boolean'?assignment.can_submit:null,lockedForUser:assignment.locked_for_user===true,published:assignment.published!==false,lockExplanation:assignment.lock_explanation||assignment.lock_info?.asset_string||'',unlockAt:assignment.unlock_at||null,groupAssignment:Number.isInteger(assignment.group_category_id)&&assignment.group_category_id>0};
+}
 async function getExternalToolLaunch({credentials,courseId,assignmentId,fetchImpl=root.fetch}){
   const c=id(courseId),a=id(assignmentId);
   const path='/api/v1/courses/'+c+'/external_tools/sessionless_launch?launch_type=assessment&assignment_id='+a;
   const result=await transport(credentials,fetchImpl).get(path);
   if(typeof result?.url!=='string'||!result.url)throw Error('Canvas did not return an authenticated external-tool launch URL for this assignment.');
-  let launch;try{launch=new URL(result.url);}catch{throw Error('Canvas returned an invalid external-tool launch URL.');}
+  const resolvedToolName=String(result.name||'').trim();
+  const checked=root.NorthstarExternalNavigation?.validate?root.NorthstarExternalNavigation.validate(result.url):(()=>{let u;try{u=new URL(result.url);}catch{throw Error('Canvas returned an invalid external-tool launch URL.');}if(u.protocol!=='https:'||u.username||u.password||u.href.length>12000)throw Error('External-tool launch URL did not pass security validation.');return u.href;})();
+  let launch;try{launch=new URL(checked);}catch{throw Error('Canvas returned an invalid external-tool launch URL.');}
   if(launch.protocol!=='https:'||launch.username||launch.password||launch.href.length>12000)throw Error('External-tool launch URL did not pass security validation.');
-  return {url:launch.href,name:String(result.name||'External course tool').slice(0,160),id:result.id??null};
+  return {url:launch.href,name:String(resolvedToolName||'External course tool').slice(0,160),id:result.id??null};
 }
 async function uploadCanvasFileThroughBridge({credentials,courseId,resourceId,kind,file,fetchImpl=root.fetch}){
   if(!credentials?.proxy)throw Error('Connect through your private Canvas bridge to upload files.');
@@ -151,7 +134,17 @@ async function startQuiz({credentials,courseId,quizId,accessCode='',fetchImpl}){
   let timing=null;try{timing=await api.get('/api/v1/courses/'+c+'/quizzes/'+q+'/submissions/'+id(sub.id)+'/time');}catch(error){}
   return {submission:sub,questions,timing};
 }
-async function getCurrentQuizSubmission({credentials,courseId,quizId,fetchImpl}){const result=await transport(credentials,fetchImpl).get('/api/v1/courses/'+id(courseId)+'/quizzes/'+id(quizId)+'/submission');const rows=result?.quiz_submissions||result?.quiz_submission||[];return Array.isArray(rows)?(rows[0]||null):(rows&&typeof rows==='object'?rows:null);}
+async function getCurrentQuizSubmission({credentials,courseId,quizId,fetchImpl}){
+ const result=await transport(credentials,fetchImpl).get('/api/v1/courses/'+id(courseId)+'/quizzes/'+id(quizId)+'/submission');
+ const raw=result?.quiz_submissions||result?.quiz_submission||[];
+ if(raw&&typeof raw==='object'&&!Array.isArray(raw))return raw;
+ if(!Array.isArray(raw)||!raw.length)return null;
+ return raw.slice().sort((a,b)=>{
+  const activeA=!!(a&&!a.finished_at&&!['complete','pending_review'].includes(String(a.workflow_state||'').toLowerCase())),activeB=!!(b&&!b.finished_at&&!['complete','pending_review'].includes(String(b.workflow_state||'').toLowerCase()));
+  if(activeA!==activeB)return activeA?-1:1;
+  return Number(b?.attempt||0)-Number(a?.attempt||0);
+ })[0]||null;
+}
 async function resumeQuiz({credentials,courseId,quizId,submission,validationToken,accessCode='',fetchImpl}){
  if(!submission?.id||!submission?.attempt||!validationToken)throw Error('The saved Canvas quiz session is incomplete. Do not start another attempt.');
  const api=transport(credentials,fetchImpl),submissionId=id(submission.id);
@@ -179,68 +172,112 @@ async function updateQuizQuestionFlag({credentials,submission,questionId,flagged
 }
 async function completeQuiz({credentials,courseId,quizId,submission,accessCode='',fetchImpl}){
   if(!submission?.id||!submission?.attempt||!submission?.validation_token)throw Error('The Canvas quiz session is incomplete. Reopen the quiz.');
-  return transport(credentials,fetchImpl).post('/api/v1/courses/'+id(courseId)+'/quizzes/'+id(quizId)+'/submissions/'+id(submission.id)+'/complete',{
-    attempt:Number(submission.attempt),validation_token:String(submission.validation_token),access_code:accessCode||null
-  });
+  const c=id(courseId),q=id(quizId),attempt=Number(submission.attempt),api=transport(credentials,fetchImpl);
+  let response=null,completionRequestError=null;
+  try{
+    response=await api.post('/api/v1/courses/'+c+'/quizzes/'+q+'/submissions/'+id(submission.id)+'/complete',{
+      attempt,validation_token:String(submission.validation_token),access_code:accessCode||null
+    });
+  }catch(error){
+    // A definite Canvas 4xx rejection is not an accepted completion. Network
+    // failures and 5xx responses are ambiguous: Canvas may have committed the
+    // attempt before the response was lost, so reconcile before allowing retry.
+    if(Number(error?.status)>=400&&Number(error?.status)<500)throw error;
+    completionRequestError=error;
+  }
+  let verified;
+  try{verified=await getCurrentQuizSubmission({credentials,courseId:c,quizId:q,fetchImpl});}
+  catch(error){
+    const uncertain=Error('The Canvas completion response was '+(completionRequestError?'lost or unavailable':'received')+', but NORTHSTAR could not independently read the current attempt. Check Canvas status before retrying; no completion request was repeated.');
+    uncertain.completionOutcomeUnknown=true;uncertain.cause=error;uncertain.completionRequestError=completionRequestError;throw uncertain;
+  }
+  const state=String(verified?.workflow_state||'').toLowerCase();
+  const sameAttempt=Number(verified?.attempt)===attempt&&Number(verified?.id)===Number(submission.id);
+  const finished=!!verified?.finished_at&&['complete','pending_review'].includes(state);
+  if(!sameAttempt||!finished){
+    const uncertain=Error('Canvas has not independently confirmed that this exact quiz attempt is complete. Its current state is '+(state||'unknown')+'. Do not submit again; refresh the attempt status first.');
+    uncertain.completionOutcomeUnknown=true;uncertain.currentSubmission=verified||null;uncertain.completionResponse=response;uncertain.completionRequestError=completionRequestError;throw uncertain;
+  }
+  return {response,submission:verified,confirmed:true,completionResponseLost:!!completionRequestError};
+}
+function trustedCanvasPreviewUrl(value,base){
+  try{
+    const url=value instanceof URL?new URL(value.href):new URL(String(value||''),base);
+    const host=url.hostname.toLowerCase(),baseHost=new URL(base).hostname.toLowerCase();
+    const trusted=host===baseHost||host.endsWith('.instructure.com')||host.endsWith('.canvas-user-content.com')||host.endsWith('.inscloudgate.net')||host==='amazonaws.com'||host.endsWith('.amazonaws.com');
+    return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.searchParams.has('access_token')&&trusted?url:null;
+  }catch{return null;}
+}
+async function readBrowserPdf(url,fetchImpl,authorization){
+  const headers={Accept:'application/pdf,application/octet-stream,*/*'};
+  // A legacy file URL may still be on the school's exact Canvas origin. In
+  // that single-origin case the authenticated request cannot leak on redirect.
+  if(authorization)headers.Authorization=authorization;
+  const response=await fetchImpl(url.href,{method:'GET',headers,mode:'cors',credentials:'omit',cache:'no-store',redirect:authorization?'error':'follow'});
+  const finalUrl=trustedCanvasPreviewUrl(response.url||url.href,url.origin);
+  if(!response.ok)return {result:'http_error',status:response.status,host:finalUrl?.hostname||url.hostname,contentType:response.headers.get('Content-Type')||''};
+  if(!finalUrl)return {result:'untrusted_redirect',status:response.status,host:'untrusted-redirect',contentType:response.headers.get('Content-Type')||''};
+  const contentType=response.headers.get('Content-Type')||'';
+  const length=Number(response.headers.get('Content-Length')||0);
+  if(length>100*1024*1024)return {result:'file_too_large',status:response.status,host:finalUrl.hostname,contentType};
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if(bytes.byteLength>100*1024*1024)return {result:'file_too_large',status:response.status,host:finalUrl.hostname,contentType};
+  if(bytes.byteLength<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')return {result:'not_pdf',status:response.status,host:finalUrl.hostname,contentType};
+  return {result:'success',status:response.status,host:finalUrl.hostname,contentType:contentType||'application/pdf',bytes};
 }
 async function downloadCanvasFile({credentials,courseId,fileId,fetchImpl=root.fetch}){
-  const c=id(courseId),f=id(fileId),api=transport(credentials,fetchImpl);
+  const c=id(courseId),f=id(fileId),api=transport(credentials,fetchImpl),base=new URL(credentials.base);
   const metadata=await api.get('/api/v1/courses/'+c+'/files/'+f);
-  // Canvas requires the student's bearer token on authenticated file-download URLs.
-  // Fetch the short-lived metadata URL in the browser first, but only when its HTTPS
-  // host belongs to the explicit Instructure allowlist. Send no browser cookies.
-  // If CORS blocks the Authorization preflight or the response cannot be read, the
-  // private bridge performs the same authenticated download with bounded redirects.
-  // Never log, persist, or send the bearer token to an untrusted host.
-  const raw=metadata.url||metadata.download_url;
-  const trustedHost=host=>{const h=String(host||'').toLowerCase();const base=new URL(credentials.base).hostname.toLowerCase();return h===base||h.endsWith('.instructure.com')||h.endsWith('.canvas-user-content.com')||h.endsWith('.inscloudgate.net');};
-  const trustedFileUrl=value=>{
-    try{
-      const url=value instanceof URL?value:new URL(value,credentials.base);
-      return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&
-        !url.searchParams.has('access_token')&&trustedHost(url.hostname);
-    }catch{return false;}
-  };
-  const browserDelivery={attempted:false,result:'not_attempted',status:null,host:null,contentType:null};
-  if(typeof raw==='string'&&raw){
-    try{
-      const target=new URL(raw,credentials.base);
-      if(trustedFileUrl(target)){
-        browserDelivery.attempted=true;browserDelivery.host=target.hostname;
-        const response=await fetchImpl(target.href,{method:'GET',headers:{
-          Accept:'application/pdf,application/octet-stream,*/*',
-          Authorization:'Bearer '+String(credentials.token)
-        },mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow'});
-        const finalUrl=response.url?new URL(response.url):target;
-        browserDelivery.host=trustedFileUrl(finalUrl)?finalUrl.hostname:'untrusted-redirect';
-        browserDelivery.status=response.status;
-        browserDelivery.contentType=response.headers.get('Content-Type')||'';
-        if(!response.ok)browserDelivery.result='http_error';
-        else if(!trustedFileUrl(finalUrl))browserDelivery.result='untrusted_redirect';
-        else{
-          const bytes=new Uint8Array(await response.arrayBuffer());
-          if(bytes.length>=5&&String.fromCharCode(...bytes.slice(0,5))==='%PDF-'){
-            const disposition=response.headers.get('Content-Disposition')||'';
-            const match=disposition.match(/filename\\*?=(?:UTF-8''|")?([^;"]+)/i);
-            return {id:f,name:(match?decodeURIComponent(match[1].replace(/^"|"$/g,'')):'')||metadata.display_name||metadata.filename||('Canvas file '+f),contentType:browserDelivery.contentType||metadata['content-type']||metadata.content_type||'application/pdf',bytes,size:bytes.byteLength,workerVersion:'browser-direct'};
-          }
-          browserDelivery.result='not_pdf';
-        }
-      }else browserDelivery.result='url_not_trusted';
-    }catch(error){
-      // Do not retain or report the temporary URL or browser exception text.
-      browserDelivery.result='browser_fetch_blocked';
-    }
-  }else browserDelivery.result='metadata_url_missing';
+  const name=String(metadata.display_name||metadata.filename||('Canvas file '+f));
+  const delivery={attempted:false,result:'not_attempted',status:null,host:'',contentType:''};
+  let previewUrl=null,endpointResult='not_attempted',endpointStatus=null;
   try{
-    const download=await api.getBinary('/api/v1/courses/'+c+'/files/'+f+'/download');
-    return {id:f,name:download.filename||metadata.display_name||metadata.filename||('Canvas file '+f),contentType:download.contentType||metadata['content-type']||metadata.content_type||'',bytes:download.bytes,size:download.bytes.byteLength,workerVersion:download.workerVersion||''};
+    const publicData=await api.get('/api/v1/files/'+f+'/public_url');
+    endpointResult='response';endpointStatus=200;
+    const candidate=trustedCanvasPreviewUrl(publicData?.public_url,base.origin);
+    if(candidate){
+      previewUrl=candidate;
+      delivery.attempted=true;delivery.host=candidate.hostname;
+      try{
+        const read=await readBrowserPdf(candidate,fetchImpl);
+        Object.assign(delivery,{result:read.result,status:read.status,host:read.host,contentType:read.contentType});
+        if(read.result==='success')return {id:f,name,contentType:read.contentType,bytes:read.bytes,size:read.bytes.byteLength,workerVersion:'browser-public-preview',previewDelivery:delivery};
+      }catch{
+        // CORS is expected on some Canvas-managed storage hosts. Native Safari
+        // navigation does not require JavaScript to read the cross-origin bytes.
+        delivery.result='browser_fetch_blocked';
+      }
+    }else{
+      endpointResult=typeof publicData?.public_url==='string'?'url_rejected':'no_public_url';
+    }
   }catch(error){
-    error.browserDelivery=browserDelivery;
-    throw error;
+    endpointResult='http_error';endpointStatus=Number.isFinite(Number(error?.status))?Number(error.status):null;
   }
+  // Only fall back to a browser-authenticated download when the target is
+  // exactly the Canvas origin and redirects are refused. Never send a Canvas
+  // token to a storage hostname, even if it is operated by Instructure.
+  if(!previewUrl&&typeof metadata.url==='string'){
+    const legacy=trustedCanvasPreviewUrl(metadata.url,base.origin);
+    if(legacy&&legacy.origin===base.origin){
+      delivery.attempted=true;delivery.host=legacy.hostname;
+      try{
+        const read=await readBrowserPdf(legacy,fetchImpl,'Bearer '+String(credentials.token));
+        Object.assign(delivery,{result:read.result,status:read.status,host:read.host,contentType:read.contentType});
+        if(read.result==='success')return {id:f,name,contentType:read.contentType,bytes:read.bytes,size:read.bytes.byteLength,workerVersion:'browser-canvas-origin',previewDelivery:delivery};
+      }catch{delivery.result='canvas_origin_fetch_blocked';}
+    }
+  }
+  return {
+    id:f,name,contentType:metadata['content-type']||metadata.content_type||'application/pdf',
+    bytes:null,size:Number(metadata.size)||null,previewUrl:previewUrl?.href||'',
+    canvasReturnTo:'/courses/'+c+'/files/'+f,
+    publicUrlEndpoint:{result:endpointResult,status:endpointStatus},
+    previewDelivery:delivery,
+    workerVersion:'browser-native-fallback'
+  };
 }
-const api={transport,getCanvasSessionUrl,getExternalToolLaunch,uploadAssignmentFile,uploadAssignmentFiles,uploadQuizSubmissionFile,downloadCanvasFile,startQuiz,getCurrentQuizSubmission,resumeQuiz,getQuizTime,saveQuizAnswers,updateQuizQuestionFlag,completeQuiz,questionType,questionSupported};
+
+const api={transport,getCanvasSessionUrl,getExternalToolLaunch,getAssignmentSubmission,uploadAssignmentFile,uploadAssignmentFiles,uploadQuizSubmissionFile,downloadCanvasFile,startQuiz,getCurrentQuizSubmission,resumeQuiz,getQuizTime,saveQuizAnswers,updateQuizQuestionFlag,completeQuiz,questionType,questionSupported};
 root.NorthstarWorkspace=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

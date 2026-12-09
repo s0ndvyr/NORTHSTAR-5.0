@@ -1,6 +1,60 @@
-# NORTHSTAR | Academic Command Center
+# NORTHSTAR 5.0.0 | Academic Command Center
 
-A redesigned, iPad-friendly academic dashboard for GitHub Pages. The interface starts with **example data**, clearly labeled; connecting Canvas replaces that data with your live courses and assignments.
+NORTHSTAR 5.0 is a personal, iPad-first academic organizer and intelligence layer. It coordinates courses, assignments, planning, calendar, gradebook insights, resources, study aids and local writing feedback. It is **not** a Canvas/LMS replacement.
+
+> **Important:** This repository still contains the historical NORTHSTAR 4.4.x root application and its Canvas Worker. The old 4.4.x instructions are retained below for historical reference only; they are not the NORTHSTAR 5.0 product specification or deployment instructions.
+
+## Current NORTHSTAR 5.0 application
+
+> **Versioning (mandatory for every phase and update):** [docs/VERSIONING-POLICY.md](docs/VERSIONING-POLICY.md). The application version lives only in `apps/web/package.json` (currently **5.0.5.4**); a phase's first build is the phase number (5.0.3), each later application update the next patch (5.0.3.1, 5.0.3.2, …). Check with `npm run version:status` in `apps/web`. The root `VERSION` file is the historical 5.0.0 baseline marker, not the application version.
+
+> **Current initiative:** NORTHSTAR **5.0.5.4**, Canvas Personal API Integration, Security & Full Feature Implementation. Implemented and qualified locally (`a3fc079`). **Not deployed, and not verified against real Canvas.** See [docs/5.0.5.4/README.md](docs/5.0.5.4/README.md) and the owner steps in [docs/5.0.5.4/OWNER-CONNECTION-GUIDE-5.0.5.4.md](docs/5.0.5.4/OWNER-CONNECTION-GUIDE-5.0.5.4.md).
+
+> **Phase status:** Phase 5.0.4 (Dashboard Studio & Personalization) is at application version **5.0.4.2** (layout management & dashboard customization), **formally closed** (owner approval 2026-12-06; implemented, qualified and owner-tested (owner-reported); owner decisions A approved and B accepted on 2026-12-05; 5.0.4.2 qualified build `96d946b`; 5.0.4.1 qualified build `a15a922`; 5.0.4 itself failed qualification and was fixed in 5.0.4.1; real Canvas verification not done (NSX-027); no hosted preview, nothing pushed or deployed) — see [docs/5.0.4/PHASE-5.0.4-CLOSURE-REPORT.md](docs/5.0.4/PHASE-5.0.4-CLOSURE-REPORT.md) (closure record and owner sign-off) and [docs/5.0.4/UPDATE-REPORT-5.0.4.2.md](docs/5.0.4/UPDATE-REPORT-5.0.4.2.md). Phase 5.0.3 (Courses, Calendar & Resources) is **formally closed** (2026-12-03; qualified build `3172c0f`) — see [docs/5.0.3/PHASE-5.0.3-CLOSURE-REPORT.md](docs/5.0.3/PHASE-5.0.3-CLOSURE-REPORT.md).
+
+- Application source: `apps/web/` (React 19, TypeScript, Vite 6, iPad-first PWA).
+- Development branch: `northstar-5.0.0-development`.
+- Data mode: synthetic/local demo data; no live Canvas, StudentVUE or AI provider connection.
+- Canvas boundary: the new app's adapter is unconfigured and read-only. No provider write operation is exposed.
+- Assignment boundary: organize and track work; no native turn-in, upload, re-submit or submission receipt workflow. Submitted/Graded records are display-only.
+- Study Lab: flashcards, spaced repetition and course guides; no timed quiz/test engine or graded attempts.
+- Course editor: personal NORTHSTAR course organization only; it does not edit Canvas.
+- Review Center: limited local writing feedback/drafts, not a general-purpose document editor.
+- AI Workspace: deterministic local simulation; no real AI API key or provider request.
+
+### Local development and qualification
+
+Requirements: Node.js 20.19+ (CI uses Node 22).
+
+```bash
+cd apps/web
+npm ci
+npm run dev
+```
+
+Available checks:
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm run check:bundle
+```
+
+The GitHub Actions workflow `.github/workflows/northstar-web-qualification.yml` runs typecheck, production dependency audit, domain tests, production build and Playwright browser qualification. Playwright is installed ephemerally by CI; the workflow does not deploy the app.
+
+### Current release and qualification boundary
+
+- No NORTHSTAR 5.0 Pages/production deployment or 5.0 release entry is recorded.
+- The current `release.json` remains a legacy 4.4.x manifest: it records Pages production 4.4.7.5, preview 4.4.8.3.1 and Canvas Worker 0.4.22. Those are repository release records; the live deployment was not rechecked in this work session.
+- The legacy Worker source still contains submission, quiz, upload and discussion-write routes. It is not used by the new 5.0 app. Its deactivation/retirement requires a separate owner decision and deployment authorization.
+- Live Canvas authorization under the current Instructure API Policy is unresolved; no tenant request or credential use is authorized.
+- Latest application-code checkpoint d6622c8d passed GitHub Actions run 45744506192: typecheck, production dependency audit, 61 domain tests across 4 files, production build and all 13 Playwright browser journeys. This includes HTTPS-only external resource URL validation and explicit conflict-export save acknowledgement. Physical iPad Safari testing, full accessibility/security/performance qualification, live provider verification, data migration and production release are not claimed.
+- The current local academic snapshot and attachment files are stored separately in browser localStorage/IndexedDB. The JSON backup does not include attachment bytes; see `docs/5.0.0/SOURCE-TREE-AND-PERSISTENCE-INVENTORY.md`.
+
+## Legacy NORTHSTAR 4.4.x application documentation (historical; not the 5.0 scope)
+
+The following root-level files and instructions describe the 4.4.x application and its existing deployment. They are retained to preserve project history and support legacy investigation. Do not interpret them as approval to add these workflows to NORTHSTAR 5.0.
 
 ## Run and publish
 
@@ -267,3 +321,128 @@ The **Use annotated PDF from Document Studio** action stages the exported flatte
 
 
 Phase 4.4.7.4 corrects the release-history regression assertion so the current preview candidate is kept pending until its own CI and deployment pass, while the earlier 4.4.7.2 preview deployment remains recorded as verified.
+
+
+### Canvas PDF preview recovery — NORTHSTAR 4.4.7.6
+
+The private Canvas bridge authenticates the original file-download URL against the configured school Canvas origin. When Canvas redirects to a signed Instructure storage URL, the bridge strips the Canvas bearer token, sends only an origin-level Referer for the immediately preceding redirect origin, and does not replay the student's browser User-Agent to storage. Redirect targets must remain HTTPS and on the explicit Instructure file-host allowlist. The token is never sent to signed storage. If a PDF still fails, copy the NORTHSTAR Canvas attachment diagnostic; it records the failed stage and safe HTTP/Cloudflare request references without including credentials, signed URLs or file bytes.
+
+## NORTHSTAR 4.4.8.0 — Browser-native Canvas PDF delivery
+
+**Preview:** https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/  
+**Candidate package:** 0.4.25 · **Canvas Worker:** 0.4.21
+
+The Canvas Worker authenticates Canvas API metadata and `public_url` requests only; it does not fetch Instructure storage bytes. The browser reads signed preview URLs without Canvas credentials. When cross-origin browser access is blocked, the assignment workspace offers Safari-native preview, an official Canvas session handoff, and local PDF import into the existing Document Studio.
+
+Temporary preview URLs are refreshed only after an explicit user action and are never persisted. Canvas attachment identity is stored separately from annotations using the Canvas file, course and assignment identifiers. The local import keeps the original Canvas filename and records the selected local filename separately; the user must confirm the selected local PDF is the intended attachment.
+
+Automated Phase 4 tests and Worker deployment have passed. The preview is not yet accepted against the live NNPS Canvas account or a physical iPad. Live PDF retrieval, Safari preview, Files import, editing, export and actual Canvas submission remain manual acceptance requirements. Production remains NORTHSTAR 4.4.7.5 / package 0.4.19 until those checks pass.
+
+## NORTHSTAR 4.4.8.1 — PDF Document Studio
+
+**Preview candidate:** https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/  
+**Frontend package:** 0.4.26 · **Canvas Worker:** 0.4.21 (unchanged)
+
+Phase 1 was accepted by the owner on a physical iPad: actual Canvas assignment PDFs open in NORTHSTAR, can be fully viewed and accept text annotations.
+
+The Document Studio candidate adds IndexedDB-backed PDF source storage and independent annotation drafts. It restores a cached PDF only when its Canvas file ID, course ID and assignment ID match the active attachment. In-progress text is flushed when Safari backgrounds or closes the page. Multi-page export resolves a viewport for each annotated page and continues to add flattened annotations to the original PDF rather than recreating its pages.
+
+The editor's existing Apple Pencil, finger navigation, highlighting, text, shapes, eraser, undo/redo and export controls are preserved. Automated tests cover the IndexedDB storage adapter and rich-text flush. The 4.4.8.1 parent source SHA 917c3a5e3f2862dba263fab4ee7ff0ab620b2566 passed Phase 4 run 45212530217 and was deployed to preview by Pages run 45212652910. The new persistence/reload/export behavior still needs physical iPad verification before Phase 2 can be signed off. Production remains NORTHSTAR 4.4.7.5 / package 0.4.19.
+
+## NORTHSTAR 4.4.8.1.1 — Phase 2 Document Studio qualification
+
+This is a sub-priority release within the existing 4.4.8.1 Document Studio milestone. It does **not** rebuild the 4.4.8.0 Canvas PDF delivery path, replace PDF.js, rewrite the annotation engine, or change the Canvas upload/submission implementation. The published 4.4.8.1 parent preview is retained as the baseline.
+
+### Existing architecture retained
+
+- Canvas file/course/assignment identity keys the IndexedDB source-document record and its separately stored annotation draft.
+- The original PDF bytes are only cached after PDF.js successfully parses the file. Annotation updates do not rewrite the original PDF record.
+- LocalStorage remains a compatibility fallback for annotation drafts.
+- Pagehide, hidden-document visibility changes, assignment-room exit, and Document Studio editor flushes persist the active draft.
+- Recovery checks the local matching source and draft before asking Canvas for another copy.
+- The existing per-page PDF.js viewport conversion preserves the original PDF page model when flattening annotations. Canvas remains the authoritative submission and grading service.
+
+### 4.4.8.1.1 hardening
+
+- Explicit Canvas assignment IDs are included in the attachment identity. Legacy identity records remain readable through the local assignment-key fallback.
+- Draft writes are serialized per document key. Rapid edits and repeated opens cannot allow an older pending write to overtake a newer write for the same attachment.
+- Async recovery/editor initialization is scoped to the active open operation. Stale reads and parses cannot mount an old editor over a newly opened assignment.
+- IndexedDB exposes the stage and browser error for unavailable storage, blocked/open errors, transaction failures, quota exhaustion, and interrupted writes. A later successful transaction clears a recovered error.
+- Source PDF writes validate the PDF header and the 100 MB storage ceiling. A failed draft write leaves the previous completed record intact; the source record and draft record remain separate.
+- Flattened export verifies the source page count, uses the viewport for each annotated page, retains Pencil pressure differences in freehand strokes, wraps long unbroken words, and reports text that cannot fit inside its text object rather than silently clipping it.
+- Export qualification creates multi-page PDFs with distinct page sizes and rotations, exports annotations, and reopens the result with PDF.js as an independent parser. Source bytes and original page content are checked.
+
+### Qualification status
+
+The 4.4.8.1 parent was tested in its exact preview source at commit 917c3a5e3f2862dba263fab4ee7ff0ab620b2566 (Phase 4 run 45212530217) and deployed by Pages run 45212652910. The owner separately reported on-device Safari persistence after navigating away, leaving the site, and powering down the iPad. The parent version remains available as the published baseline while 4.4.8.1.1 is qualified.
+
+The final 4.4.8.1.1 candidate source SHA 3312aecf49d03ef16030f7a17b896b99364e73f5 passed exact-head Phase 4 run 45248995494 and was deployed to the GitHub Pages preview by Pages run 45249098517. The Pages freshness gate verified production main SHA 99b49b2cc1115abaf7623a19da2485529c1a2dbd and checked out the exact candidate SHA above as the preview source. Preview is NORTHSTAR 4.4.8.1.1 / package 0.4.27; production remains 4.4.7.5 / package 0.4.19; the deployed Canvas Worker remains 0.4.21. Automated PDF parsing and simulated browser tests do not establish physical iPad or Apple Pencil acceptance.
+
+### Owner iPad Safari acceptance checklist
+
+Use a real Canvas PDF, preferably a three-or-more-page file with at least two different page orientations/sizes:
+
+- [ ] Open the real attachment in the 4.4.8.1.1 preview and confirm course, assignment and file context.
+- [ ] Draw on one page with Apple Pencil; add editable text and formatting on another; annotate only selected pages.
+- [ ] Navigate to another page and back; verify the annotations remain correctly positioned.
+- [ ] Leave the assignment, return to the dashboard, reopen the same assignment and confirm the saved source/draft restore without re-importing the Canvas file.
+- [ ] Reload Safari, reopen the site and assignment, and confirm the saved work is still present.
+- [ ] Background Safari, return, and verify the most recent rich-text change remains.
+- [ ] Open a second assignment with a different attachment; confirm its edits do not appear in the first assignment.
+- [ ] Test Pencil-only drawing, finger navigation, two-finger pan/pinch, text selection/move/resize, undo and redo.
+- [ ] Rotate iPad portrait/landscape, revisit pages, and check toolbars and text objects remain usable.
+- [ ] Export the edited PDF, open the exported copy in Files/Preview, and check every page, orientation, original content, annotation position, text formatting and clipping.
+- [ ] Compare the exported PDF against the original; confirm the source attachment remains unchanged.
+- [ ] If an export or save warning appears, preserve the original and last-known-good draft; report the visible error before trying destructive recovery.
+
+Do not mark the phase iPad-accepted until this physical checklist, especially export inspection, is completed on the owner's device.
+
+## NORTHSTAR 4.4.8.2 — Phase 3: Native Canvas submission and assessment integration
+
+This development candidate is based on the exact qualified 4.4.8.1.1 source. It preserves the PDF delivery and Document Studio architecture. It does not promote production.
+
+### Submission and assessment behavior
+
+- Standard assignment uploads and text/URL submits now distinguish finalized file upload from official assignment submission. After the submission POST, NORTHSTAR reads the current user's official assignment submission record and checks state, timestamp, expected attempt, type, and (for files) all finalized attachment IDs before showing a verified receipt.
+- Finalized but not-yet-submitted file IDs are stored by Canvas course, assignment, local assignment and file signature for recovery after refresh. The raw file bytes, bearer token and signed storage URL are not stored in this staged-upload index.
+- Ambiguous assignment submit outcomes are persisted and lock another submit action until the current Canvas record is read. The receipt displays only on an authoritative submitted/graded/pending-review record.
+- Classic Quiz completion now requires a fresh Canvas attempt read for the same attempt ID and number, with a finished timestamp and completed/pending-review workflow state. Final answer saves are flushed before completion; the UI preserves an attempt and asks for reconciliation when the result is uncertain.
+- Classic Quiz file-upload question status is shown as linked only after the uploaded file answer has been saved to the active attempt.
+- New Quizzes remains an official provider-owned assessment workflow. Canvas documents New Quiz and item APIs for retrieving/building assessments, but the documented student response/attempt write path used by Classic Quizzes is not the same API. NORTHSTAR does not fabricate New Quiz answers or completion. The official player is launched and the assignment submission record is refreshed afterward where accessible.
+- Discussions now retain local drafts, publish/reply through Canvas, independently look up the returned entry, and permit an edit request only for an entry whose author ID matches the connected Canvas user. Canvas remains authoritative and may reject edits when the institution locks a thread or does not allow changes.
+
+### Worker versioning and security
+
+- Frontend candidate: NORTHSTAR 4.4.8.2 / package 0.4.28.
+- Canvas Worker candidate: 0.4.22 / NORTHSTAR 4.4.8.2, tracked independently. The last confirmed deployed Worker remains 0.4.21 until its own Cloudflare validation/deployment job succeeds.
+- Worker discussion edits use a narrowly allowlisted PUT route and message-only JSON body; entry lookup accepts a bounded list of numeric IDs. Canvas still verifies that the connected user may edit the entry.
+- No Canvas bearer token is forwarded to signed file storage, and no New Quizzes private endpoints are used.
+
+### Qualification status
+
+This is a development candidate. Its exact-head Phase 4 run, preview deployment, and separate Worker deployment must be recorded before it is marked deployed. No real Canvas test assignment, actual student record, or physical iPad test was available to verify in this engineering pass. Mocked API tests do not constitute real Canvas acceptance. Production remains NORTHSTAR 4.4.7.5 / package 0.4.19.
+
+Before Phase 3 signoff, use instructor-approved test assignments and quizzes, then verify the actual Canvas submission/attempt records and receipt fields. Physical iPad acceptance must include Files picker imports, upload interruptions, Classic Quiz recovery and final receipts, and discussion post/edit flows.
+
+
+
+## NORTHSTAR 4.4.8.2.1 — Phase 3 completion and qualification
+
+**Release candidate:** NORTHSTAR 4.4.8.2.1 / package 0.4.29  
+**Branch:** `northstar-4.4.8.2-canvas-submission`  
+**Production remains:** NORTHSTAR 4.4.7.5 / package 0.4.19
+
+This qualification sub-release preserves the existing 4.4.8.2 Canvas architecture and Document Studio. It repairs assignment submission read-back credentials and the staged PDF upload progress argument, adds Classic Quiz completion reconciliation when the completion POST response is lost, and requires an authoritative Canvas read of the exact attempt before showing a receipt. The browser qualification now provides real WebCrypto and File byte access rather than bypassing the SHA-256 staged-upload fingerprint.
+
+The Canvas Worker is independently deployed as **0.4.22 (4.4.8.2)** at [northstar-bridge.s0ndvyr.workers.dev](https://northstar-bridge.s0ndvyr.workers.dev). Cloudflare Version ID: `f06f5377-632b-44c9-b647-dcfca3166f54`. Deployment workflow run [45301624724](https://github.com/s0ndvyr/NORTHSTAR-2.0/actions/runs/45301624724) completed successfully, and its post-deployment HTTP smoke check confirmed the live `X-Northstar-Worker-Version` header.
+
+The Worker validates signed upload hosts against trusted Canvas/Instructure and S3 storage host patterns, rejects non-HTTPS destinations, credentials, unusual ports, URL fragments and access-token query parameters, and never forwards the Canvas bearer token to signed storage.
+
+**Integration boundaries:** Classic Quizzes use the native supported workflow with exact-attempt confirmation. New Quizzes retain the official Canvas provider/player handoff; NORTHSTAR does not fabricate native New Quiz answer entry or a completion receipt. Discussion actions remain subject to Canvas permissions and authoritative read-back.
+
+**Qualification status:** Automated browser, unit, PDF, bridge-security and Worker bundle tests have passed on the preceding Phase 3 candidate commits. The preview is published at https://s0ndvyr.github.io/NORTHSTAR-2.0/preview/ through the exact-head Phase 4 freshness gate. The Pages workflow checks out the exact qualified Phase 3 source SHA and validates the release manifest/package before deployment. The production artifact continues to be built from main; production application source remains unchanged. Real Canvas verification is BLOCKED until an authorized test course and credentials are available. Physical iPad Safari and Apple Pencil acceptance has not been performed for this release. No production deployment is authorized by this development release.
+
+
+## NORTHSTAR 4.4.8.3.1 stabilization candidate
+
+The stabilization branch is `northstar-4.4.8.3.1-stabilization` (target package 0.4.32). Assignment execution is Canvas/provider-aligned: provider-owned LTI and Google work uses a fresh Canvas sessionless launch with same-tab top-level navigation; Classic/New Quizzes, discussions and Student Annotation use the official Canvas environment; standard online file uploads retain the existing Canvas upload/verification workflow. Assignment execution, submission method and attachment format are distinct. Missing submission types are shown as unavailable rather than offline. DOC/DOCX/XLS/XLSX/PPT/PPTX resources are not sent through PDF.js. The initial preview deployment succeeded in Pages run 45409670485 after exact-head Phase 4 run 45409554510 passed for functional source SHA d75f82c728225d8207d802377630ca3f44b234b8. A release-metadata follow-up is being requalified for exact-head deployment. This is not a production promotion; real Canvas, Google Workspace and physical iPad acceptance are separate release gates.

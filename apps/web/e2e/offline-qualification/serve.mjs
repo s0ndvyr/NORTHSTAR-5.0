@@ -1,0 +1,4 @@
+// Static server equivalent to `vite preview` for this check: serves dist/ with SPA fallback to index.html.
+import http from "node:http"; import fs from "node:fs"; import path from "node:path";
+const ROOT = path.resolve("dist"); const T = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
+http.createServer((req, res) => { const u = new URL(req.url, "http://x"); let f = path.join(ROOT, decodeURIComponent(u.pathname)); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(ROOT, "index.html"); res.writeHead(200, { "Content-Type": T[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(res); }).listen(4173, "127.0.0.1", () => console.log("serving on 4173"));
