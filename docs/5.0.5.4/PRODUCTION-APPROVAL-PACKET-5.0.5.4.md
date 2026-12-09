@@ -1,5 +1,7 @@
 # NORTHSTAR 5.0.5.4 Stage D: production approval packet
 
+> **Superseded in part (2026-12-09).** The release candidate is now application version **5.0.5.5** (encryption preflight and a touch-target fix). The run to approve is the 5.0.5.5 run, not 48205088266, and a missing or unusable key is now reported on the Canvas page before any token is created. Current owner steps: STAGE-D-DELIVERY-5.0.5.5.md §8. Everything else here still holds.
+
 **Prepared:** 2026-12-09, from the code at the qualified commit `adb9cedcff755801cf82eec2ee22195a6ffd3181` and from GitHub's run records.
 
 **Read-only preparation.** Nothing was deployed, approved, rejected or cancelled while preparing this packet. No migration was applied, no variable was set and no token was used.

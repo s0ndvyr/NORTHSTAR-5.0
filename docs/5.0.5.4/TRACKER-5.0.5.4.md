@@ -1,6 +1,6 @@
 # NORTHSTAR 5.0.5.4: requirement tracker
 
-Status as of 2026-12-08. Each column needs its own evidence. A column is **Yes** only with that evidence. "Emulated" is not "iPad tested". "Simulated" is not "Real Canvas verified".
+Status as of 2026-12-09 (rows 24–25 added for application version 5.0.5.5). Each column needs its own evidence. A column is **Yes** only with that evidence. "Emulated" is not "iPad tested". "Simulated" is not "Real Canvas verified".
 
 | Column | Meaning |
 |---|---|
@@ -36,4 +36,6 @@ Status as of 2026-12-08. Each column needs its own evidence. A column is **Yes**
 | 20 | AI under $0: credential unreachable from AI; Canvas context only through user selection (WP-11) | Yes | Yes | Yes (T-17) | n/a | n/a | No | No (AI off until zero-spend verification) |
 | 21 | Deployment: Stage D token mode guard; key provisioning; owner-approved additive migration (WP-14) | Yes | Yes (deployment tests) | Yes (T-21) | n/a | n/a | No | n/a |
 | 22 | Bundle within OD-501-06 without raising budgets | Yes (terser) | Yes (`check:bundle`) | n/a | Yes | n/a | No | n/a |
+| 24 | Encryption preflight before any token is created (5.0.5.5, Stage D directive Part II.B) | Yes | Yes (10 unit, 4 Worker tests) | Yes (negative control) | Yes (J117, J121) | No | No | No (owner step 6 is the production check) |
+| 25 | 44 px touch area for "Open in Canvas" links (5.0.5.5) | Yes | n/a | n/a | Yes (J117, emulated) | No | No | n/a |
 | 23 | Documentation: 15 deliverables (WP-14) | Yes (README.md index) | n/a | n/a | n/a | n/a | n/a | n/a |

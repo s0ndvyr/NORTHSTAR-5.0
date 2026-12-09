@@ -89,9 +89,10 @@
     {
       "version": "5.0.5.5",
       "fingerprint": "sha256:6cd9ebc1bdebd9a85ca9a0c2132cebb8b900a9a2266bb927270dacbc2336c439",
-      "frozen": false,
+      "frozen": true,
       "recorded": "2026-12-09",
-      "note": ""
+      "note": "Stage D release candidate: encryption preflight and Open-in-Canvas touch area",
+      "frozenOn": "2026-12-09"
     }
   ]
 }
