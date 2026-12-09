@@ -66,3 +66,17 @@ Production at the time of writing: `{"worker":"northstar-505","version":"5.0.5.2
 | 15:36:5x → 15:37:24 | 48291180353 attempt 2 (953484d, 5.0.5.5, Stage D) | Approved. **Failed at step 11** (D1 check). `NORTHSTAR_D1_MIGRATION_APPROVAL` was **empty** in the step's environment. `wrangler d1 migrations list DB --remote` listed `0003_canvas_credentials.sql` to apply. Steps 12–19 (migration, keys, deploy, secrets, live checks) were **skipped** |
 
 Production at 15:46Z: `{"worker":"northstar-505","version":"5.0.5.3","ok":true}`. The app and the Canvas page answer 200; the provider status is 401 `owner-auth-required` when signed out.
+
+## Deployment of 5.0.5.5 (run 48291180353, attempt 4)
+
+Job 148475774357 "Deploy to northstar-505": **success**, finished 2026-12-09T16:43Z. All 19 working steps succeeded, except step 13 (Canvas developer key, OAuth only), which is skipped in personal-token mode.
+
+The run report shows:
+- migration `0003_canvas_credentials` applied; nothing pending;
+- encryption key created;
+- `NORTHSTAR_BFF_SECRET` kept;
+- owner sign-in hash set;
+- live health `5.0.5.5`, and every live check passed;
+- other Workers unchanged.
+
+Claude's own checks afterwards are in STAGE-D-DELIVERY-5.0.5.5.md §8.2.

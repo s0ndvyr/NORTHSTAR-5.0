@@ -208,11 +208,11 @@ The source notes and the sync indicator show these labels.
 
 | Item | Value |
 |---|---|
-| Production URL | **https://northstar-505.s0ndvyr.workers.dev** (Worker `northstar-505`, D1 `northstar-505`, GitHub environment `northstar-505`). Since 2026-12-09 15:20Z it serves **5.0.5.3** (commit `0325574`, Stage A, Canvas off), from run 48099679236, which was approved. The app and the sign-in page load |
-| Release candidate | 5.0.5.5, commit `953484d`. Local qualification 26/26 (evidence/QUALIFICATION-5.0.5.5-953484d.md); GitHub qualification success |
-| Deploy run | **48291180353**. Attempt 1 was cancelled at 13:06Z. Attempt 2 was approved, then **stopped at the database check at 15:37Z**, because `NORTHSTAR_D1_MIGRATION_APPROVAL` reached the job **empty**. Nothing from 5.0.5.5 was deployed (§8.1) |
-| Migration | `0001`, `0002` applied; **`0003_canvas_credentials` pending** (Wrangler's remote list at 15:37:24Z) |
-| Old runs | 48099679236 (5.0.5.3) **completed, deployed**. It must not be re-run. 48131156620 and 48205088266 were cancelled by GitHub |
+| Production URL | **https://northstar-505.s0ndvyr.workers.dev**. Worker `northstar-505`, D1 `northstar-505`, GitHub environment `northstar-505`, on workers.dev only (no custom domain). This is the live deployment. Every NORTHSTAR 5 build labels itself "Preview" in the app (`buildBadgeLabel`, fixed channel `development-preview`); that label is not a separate preview environment |
+| Deployed | **5.0.5.5, commit `953484d`**, by run **48291180353**, attempt 4, which finished at 2026-12-09 16:43Z (§8.2) |
+| Migration | `0001`, `0002`, **`0003_canvas_credentials` applied** by the run with owner approval; nothing remains pending |
+| Encryption key | `NORTHSTAR_CREDENTIAL_KEY_G1` **created** by the run (random, never displayed, held only as a Worker secret) |
+| Old runs | 48099679236 (5.0.5.3) completed earlier and must not be re-run. 48131156620 and 48205088266 were cancelled by GitHub |
 
 ### 8.1 Failed deployment, 2026-12-09 (run 48291180353, attempt 2)
 
@@ -236,32 +236,64 @@ The session's GitHub access cannot read environment settings, so which one it wa
 - Earlier, run 48099679236 did change production at 15:20Z. It deployed 5.0.5.3 (Stage A), kept `NORTHSTAR_BFF_SECRET`, set the owner sign-in hash from the environment secret, and passed its live checks. Other Workers were unchanged.
 - No encryption key exists yet; 5.0.5.3 has no key step.
 
-**Owner steps, in order (no other approvals are needed):**
+This failure was resolved: the owner set the variable and re-ran the job (§8.2).
 
-1. **GitHub › Settings › Environments › `northstar-505`.** Under **Environment variables** (not *Environment secrets*), add or edit the variable `NORTHSTAR_D1_MIGRATION_APPROVAL` with the value `0003_canvas_credentials`: no quotes, no spaces.
-2. **GitHub › Actions › run 48291180353 › Re-run jobs › Re-run failed jobs.** When it waits, **Review deployments › `northstar-505` › Approve and deploy.** Do **not** re-run 48099679236. Then tell Claude, who checks the run and production.
-3. If the run stops again with the variable empty, a screenshot of the environment's *Variables* list (names only) settles it.
+### 8.2 Deployment of 5.0.5.5 (run 48291180353, attempt 4, job 148475774357)
 
-4. **On the iPad, in Safari:**
+**Run report:** all 19 working steps succeeded.
+- 0003 applied; nothing remains pending.
+- Encryption key created.
+- `NORTHSTAR_BFF_SECRET` kept.
+- Owner sign-in hash set from the environment secret.
+- Live health `{"worker":"northstar-505","version":"5.0.5.5","ok":true}`.
+- App shell, assets, manifest and deep links served.
+- Security headers present; no CORS.
+- Signed-out API returns 401; a request without the app header returns 403.
+- D1 binding answers; a wrong passphrase is refused.
+- Other Workers unchanged: ipad-northstar-hub, northstar, northstar-2-0, northstar-5-0, northstar-bridge.
+
+**Claude's own checks afterwards** (read-only, no sign-in, 2026-12-09 ~16:50Z):
+
+| Check | Result |
+|---|---|
+| Health | `5.0.5.5`, ok |
+| Deployed bundle | `index-DiXu9azk.js`, 807,938 bytes. It contains version `5.0.5.5`, commit `953484d5af45f2a9e3249233b835352e0a9c06b5`, the personal-token panel ("Connect with a personal access token", "Check and save token") and the encryption-ready text. It contains no Canvas host: the server supplies the host after sign-in |
+| Service worker | Shell cache `northstar-shell-5.0.5.5-953484d-…`; `sw.js` returns early for every `/api/` request |
+| Headers | HSTS, `x-frame-options: DENY`, `nosniff`, `referrer-policy: no-referrer`, CSP `frame-ancestors 'none'` |
+| Gateway, signed out | `provider/read` with GET, POST, PUT, PATCH or DELETE, a method-override header, a cross-site POST to `provider/credential`, or a proxy-shaped path → all **401** `owner-auth-required`. A cross-origin OPTIONS gets 401 and no `Access-Control-Allow-*` header |
+| Pages, emulated iPad Pro 11 (Chromium) | Overview, Courses, Calendar, Assignments, Gradebook, Resources, Settings and Canvas each render their heading, with no horizontal overflow and **no page errors**. The only console entry is the expected 401 from `/connection` before sign-in |
+| Canvas page, signed out | "Not configured · NORTHSTAR server · owner sign-in required", with the Owner passphrase sign-in |
+| Browser storage | localStorage holds only `northstar-5-academic-demo-v1` and `northstar-theme` |
+
+**What only a signed-in owner can see:**
+- The production encryption self-test result: the "Encryption ready" line, step 3 below. Without signing in, a working key and a missing key both answer 401.
+- The configured host `https://nnps.instructure.com`.
+- The allowlist behaviour against the live Worker.
+
+The deployed commit is the one qualified with J117–J121 and the adversarial tests. Claude does not hold the owner passphrase and did not sign in.
+
+**Owner steps, in order:**
+
+1. **On the iPad, in Safari:**
    1. open `https://northstar-505.s0ndvyr.workers.dev`;
-   2. Settings › About shows **5.0.5.5**;
+   2. the top bar shows **PREVIEW · 5.0.5.5 · 953484d** (the sidebar shows 5.0.5.5 under NORTHSTAR);
    3. Settings › Workspace › **Start my personal workspace**;
    4. Share › **Add to Home Screen**, then open NORTHSTAR from the Home Screen.
-5. Open Settings › Canvas (`/integrations/canvas`) and sign in with your owner passphrase.
-6. **Check before creating any token:** the token panel must show **"Encryption ready · AES-256-GCM self-test passed on this server · key generation 1"**. If it says encryption is not ready, stop and tell Claude the exact text.
-7. **Separate connection approval.** In Canvas (Safari): Account › Settings › Approved Integrations › New Access Token. Purpose "NORTHSTAR", with an expiry date.
-8. **Within 15 minutes of signing in,** in NORTHSTAR's Canvas page:
+2. Open Settings › Canvas (`/integrations/canvas`) and sign in with your owner passphrase.
+3. **Check before creating any token:** the token panel must show **"Encryption ready · AES-256-GCM self-test passed on this server · key generation 1"**. If it says encryption is not ready, stop and tell Claude the exact text.
+4. **Separate connection approval.** In Canvas (Safari): Account › Settings › Approved Integrations › New Access Token. Purpose "NORTHSTAR", with an expiry date.
+5. **Within 15 minutes of signing in,** in NORTHSTAR's Canvas page:
    1. Canvas address: `nnps.instructure.com`;
    2. paste the token only into "Personal access token";
    3. press **Check and save token**.
 
    If asked to sign in again, do so and paste it again.
-9. **Verify success:**
+6. **Verify success:**
    - the message reads "…saved encrypted on this server. Synchronizing.";
    - the heading reads **"Connected with your personal token"**, with "saved … · last checked …";
    - the sync finishes ("Synced" in the top bar);
    - reload the page: the token field is empty.
-10. Check the real data (§10) and the iPad checklist (§9). Report the results, **never the token**.
+7. Check the real data (§10) and the iPad checklist (§9). Report the results, **never the token**.
 
 ## 9. Part XI: iPad acceptance checklist (owner, physical device)
 
@@ -303,9 +335,9 @@ Answer each item yes or no, with a note.
 
 | Item | Implemented | Locally tested | GitHub qualified | Security qualified | Deployed | Browser verified (local) | Real Canvas verified | Physical iPad verified |
 |---|---|---|---|---|---|---|---|---|
-| Personal-token connection (5.0.5.4) | Yes | Yes | Yes (48291180353) | Yes (J117–J121, adversarial) | No | Yes | **No** | **No** |
-| Encryption preflight (5.0.5.5) | Yes | Yes | Yes (48291180353) | Yes | No | Yes | **No** (owner step 6 is the production check) | **No** |
-| Touch target fix (5.0.5.5) | Yes | Yes | Yes (48291180353) | n/a | No | Yes (emulated) | n/a | **No** |
-| 12 read-only resources | Yes | Yes | Yes (48291180353) | Yes | No | Yes (simulated) | **No** | **No** |
+| Personal-token connection (5.0.5.4) | Yes | Yes | Yes (48291180353) | Yes (J117–J121, adversarial) | **Yes (5.0.5.5, 953484d)** | Yes | **No** | **No** |
+| Encryption preflight (5.0.5.5) | Yes | Yes | Yes (48291180353) | Yes | **Yes** (key created; self-test result visible to the owner) | Yes | **No** (owner step 6 is the production check) | **No** |
+| Touch target fix (5.0.5.5) | Yes | Yes | Yes (48291180353) | n/a | **Yes** | Yes (emulated) | n/a | **No** |
+| 12 read-only resources | Yes | Yes | Yes (48291180353) | Yes | **Yes** | Yes (simulated) | **No** | **No** |
 
-**5.0.5.4 / Stage D cannot formally close** until deployment, real-Canvas verification and the physical iPad checklist are done and recorded.
+**5.0.5.4 / Stage D cannot formally close** until real-Canvas verification and the physical iPad checklist are done and recorded.
