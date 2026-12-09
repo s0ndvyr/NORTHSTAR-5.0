@@ -8,7 +8,7 @@ This replaces the developer-key route of CANVAS-CONNECTION-OWNER-GUIDE-5.0.5.3.m
 
 | Step | What | Who | Status |
 |---|---|---|---|
-| A | Record the NSX-027 reference and authorize Stage D personal-token | You, in a message to Claude | **Open** |
+| A | Record the NSX-027 reference and authorize Stage D personal-token | You, in a message to Claude | **Done 2026-12-09** (STAGE-D-5.0.5.4.md §1–§2) |
 | B | Approve migration 0003 and the deployment | You, in GitHub | Open |
 | C | Create the token in Canvas and save it in NORTHSTAR | You, on the iPad | Open; needs your separate connection approval |
 | D | Verify with your real data | You, then tell Claude the results | Open |

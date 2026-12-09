@@ -22,7 +22,7 @@ Status as of 2026-12-08. Each column needs its own evidence. A column is **Yes**
 | 6 | Key rotation and fail-closed key loss (WP-03) | Yes | Yes | Yes (T-16) | n/a | n/a | No | n/a |
 | 7 | Worker-only Canvas communication; browser never authenticates to Canvas (WP-06) | Yes | Yes | Yes (T-13) | Yes (J111) | No | No | No |
 | 8 | HTTPS-only configured host; SSRF, redirect and pagination-link protection (WP-06) | Yes | Yes | Yes (T-04, T-05) | Yes (J113) | No | No | No |
-| 9 | Session security: owner session, CSRF, no CORS, reauthentication within 15 min, rate limits (WP-04) | Yes | Yes | Yes (T-10, T-11, T-12) | Partly: CSRF and sign-in in existing journeys; the reauthentication screen path is **not** covered by a journey (L-13) | No | No | No |
+| 9 | Session security: owner session, CSRF, no CORS, reauthentication within 15 min, rate limits (WP-04) | Yes | Yes | Yes (T-10, T-11, T-12) | Yes: J117 (recent sign-in accepted), J118 (aged sign-in refused; recovery path), J119 (token not visible), J120 (no write path); L-13 closed | No | No | No |
 | 10 | No token in logs, audit, errors, URL, AI or GitHub (WP-04, WP-11) | Yes | Yes | Yes (T-08, T-09, T-17, T-18) | Yes (J111 sweep) | No | No | No |
 | 11 | Security event monitoring (audit `canvas-credential`) (WP-04) | Yes | Yes | Yes | n/a | n/a | No | No |
 | 12 | Courses, enrollments and grades, assignments, submissions, calendar (WP-07) | Yes (5.0.5.3 read path, now token-authenticated) | Yes | Yes (T-20) | Yes (J111 and existing journeys) | No | No | No |

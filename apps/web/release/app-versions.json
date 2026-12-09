@@ -81,9 +81,10 @@
     {
       "version": "5.0.5.4",
       "fingerprint": "sha256:cddfe8929526c97e2a3f1dec0e0899175e99043fae68d75aa9b7815585e6a1a6",
-      "frozen": false,
+      "frozen": true,
       "recorded": "2026-12-09",
-      "note": ""
+      "note": "5.0.5.4 Stage D: personal-token read-only Canvas at nnps.instructure.com; qualified for the owner's deployment approval",
+      "frozenOn": "2026-12-09"
     }
   ]
 }

@@ -1,8 +1,9 @@
 # NORTHSTAR 5.0.5.4: Canvas Personal API Integration, Security & Full Feature Implementation
 
 **Status.**
-- Implemented and qualified locally on the branch `claude/northstar-5-0-1-impl-re525z`.
-- **Not deployed, and not verified against real Canvas.** Both need owner actions (CLOSURE-REPORT-5.0.5.4.md §M).
+- Implemented and qualified on the branch `claude/northstar-5-0-1-impl-re525z`.
+- **Stage D authorized by the owner (2026-12-08/09)** and configured: read-only Canvas with the personal token at `https://nnps.instructure.com` (STAGE-D-5.0.5.4.md).
+- **Not yet deployed, and not verified against real Canvas.** Deployment waits for the owner's migration approval and deployment approval (STAGE-D-5.0.5.4.md §6).
 
 **Decision.** Owner decision D-5054-01 (`docs/5.0.5/OWNER-DECISION-REGISTER-5.0.5.md`).
 
@@ -30,6 +31,7 @@
 
 | Document | Purpose |
 |---|---|
+| [STAGE-D-5.0.5.4.md](STAGE-D-5.0.5.4.md) | Stage D: configuration, NSX-027 assessment, preflight, new security journeys, migration 0003 approval request, owner actions |
 | [TRACKER-5.0.5.4.md](TRACKER-5.0.5.4.md) | Requirement tracker with the seven separate status columns |
 | [OWNER-CONNECTION-GUIDE-5.0.5.4.md](OWNER-CONNECTION-GUIDE-5.0.5.4.md) | Owner steps: NSX-027 reference, migration approval, deployment, saving the token on the iPad, verification |
 | [evidence/](evidence/) | Local and GitHub qualification evidence |
