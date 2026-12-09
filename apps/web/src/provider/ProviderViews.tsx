@@ -7,6 +7,7 @@ import { safeExternalUrl } from "../domain/external-links";
 import { reconciliationLabel, type AssignmentProviderDetail, type CourseProviderDetail, type ProviderViewIndex } from "../domain/academic-projection";
 import { CONTENT_COVERAGE, COVERAGE_LABELS } from "../domain/content-coverage";
 import { disconnectMessage, type BffConnectionStatus, type DisconnectResult } from "../domain/bff-contract";
+import { tokenConnectionSummary } from "../domain/token-connection-summary";
 import { latestSuccessfulSync, type ConflictRecord, type Freshness, type OverlayPriority, type PersonalPlanningStatus, type SyncState } from "../domain/provider-store";
 
 /**
@@ -316,6 +317,8 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
   // 5.0.5.5 encryption preflight, reported by the server before any token is entered. An older server omits it.
   const encryption = status.encryption ?? null;
   const encryptionBlocked = encryption !== null && !encryption.ready;
+  // 5.0.5.6: profile availability and the synchronization state, each resource judged on its own Canvas answer.
+  const summary = tokenConnectionSummary({ credentialState: credential?.state ?? null, connected, profile: credential?.profile, syncing: provider.syncing, runs: provider.state.runs, checkpoints: Object.values(provider.state.checkpoints) });
   const olderKey = encryption?.ready && credential?.keyGeneration != null && encryption.keyGeneration !== null && credential.keyGeneration < encryption.keyGeneration;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -328,7 +331,7 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
     if (result.ok) setReplacing(false);
     // A save needs a recent sign-in: sign out with the reason, which the sign-in panel shows (this panel is hidden then).
     if (!result.ok && result.errorClass === "reauthentication-required") return provider.ownerLogout(result.message + " Then paste the token again; it was not kept.");
-    setMessage(result.ok ? [true, "Checked with " + name + " and saved encrypted on this server. Synchronizing."] : [false, result.message]);
+    setMessage(result.ok ? [true, "Checked with " + name + " and saved encrypted on this server. Synchronizing." + (result.status.credential?.profile === "unavailable" ? " " + name + " does not share your profile with this token, so no name is shown." : "")] : [false, result.message]);
   };
   const field = (label: string, input: ReactNode) => <label className="filter-control">{label}{input}</label>;
   const plain = { autoComplete: "off", autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const;
@@ -338,6 +341,8 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
       ? "Encryption ready · AES-256-GCM self-test passed on this server · key generation " + encryption.keyGeneration + (encryption.previousKey ? " (previous generation still configured for rotation)" : "")
       : "Encryption is not ready on this server, so no token can be saved. Do not create a Canvas token yet; the owner re-runs the approved deployment (recovery guide) and reloads this page."}</p>}
     {olderKey && <p className="editor-hint" data-testid="token-key-note">Your saved token is still encrypted with key generation {credential!.keyGeneration}. It is re-encrypted with generation {encryption!.keyGeneration} on the next synchronization.</p>}
+    {summary.profileUnavailable && <p className="editor-hint" data-testid="token-profile">Profile unavailable · {name} accepted this token but does not let it read your profile, so NORTHSTAR shows no name. Courses and the other resources it may read synchronize normally.</p>}
+    {summary.sync && <p className={summary.sync.kind === "authentication-rejected" ? "form-error" : "editor-hint"} role="status" data-testid="token-sync" data-kind={summary.sync.kind}>{summary.sync.text}{summary.sync.at ? " Last run " + when(summary.sync.at) + "." : ""}</p>}
     {credential && <p className="editor-hint" data-testid="token-status">{TOKEN_STATE[credential.state]} · saved {when(credential.savedAt)} · last checked {when(credential.validatedAt)}{credential.state !== "active" ? ". Paste a new token below; cached data and your notes are kept." : ""}</p>}
     {provider.serverOwner && !provider.serverOwner.authenticated ? <p className="editor-hint">Sign in to this server above first.</p> : !connected || replacing ? <form className="token-form" onSubmit={event => void submit(event)} autoComplete="off">
       {field("Canvas address", <input type="text" inputMode="url" {...plain} value={institution} maxLength={255} onChange={event => setInstitution(event.target.value)}/>)}

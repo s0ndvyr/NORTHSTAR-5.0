@@ -12,9 +12,11 @@ export const FIXTURE_TENANT_SCOPE = "canvas.simulated.northstar.invalid";
 
 export type FixtureScenario =
   | "baseline" | "due-date-changed" | "grade-posted" | "assignment-removed" | "course-concluded"
-  | "rate-limit-once" | "outage-page-2" | "malformed-pages" | "revoke-token" | "expire-token" | "slow-responses";
+  | "rate-limit-once" | "outage-page-2" | "malformed-pages" | "revoke-token" | "expire-token" | "slow-responses"
+  /** 5.0.5.6: Canvas accepts the token but refuses users/self/profile with 403, as the owner's school did. */
+  | "profile-forbidden";
 
-export const FIXTURE_SCENARIOS: FixtureScenario[] = ["baseline", "due-date-changed", "grade-posted", "assignment-removed", "course-concluded", "rate-limit-once", "outage-page-2", "malformed-pages", "revoke-token", "expire-token", "slow-responses"];
+export const FIXTURE_SCENARIOS: FixtureScenario[] = ["baseline", "due-date-changed", "grade-posted", "assignment-removed", "course-concluded", "rate-limit-once", "outage-page-2", "malformed-pages", "revoke-token", "expire-token", "slow-responses", "profile-forbidden"];
 
 type Json = Record<string, unknown>;
 

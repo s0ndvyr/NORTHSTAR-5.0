@@ -22,8 +22,11 @@ export interface CanvasCredentialRecord {
   tenantOrigin: string;
   /** nscred1 envelope, or null once the credential is invalid. */
   envelope: string | null;
-  /** Identity Canvas reported for the token (users/self/profile). */
-  user: { externalId: string; name: string | null };
+  /**
+   * Identity Canvas reported for the token (users/self/profile), or null when Canvas accepted the token but did not
+   * share the profile with it (5.0.5.6). No identity is ever invented.
+   */
+  user: { externalId: string; name: string | null } | null;
   savedAt: string;
   validatedAt: string;
   state: CredentialState;

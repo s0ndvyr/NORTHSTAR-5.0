@@ -340,4 +340,6 @@ Answer each item yes or no, with a note.
 | Touch target fix (5.0.5.5) | Yes | Yes | Yes (48291180353) | n/a | **Yes** | Yes (emulated) | n/a | **No** |
 | 12 read-only resources | Yes | Yes | Yes (48291180353) | Yes | **Yes** | Yes (simulated) | **No** | **No** |
 
+**2026-12-09, real connection attempt on 5.0.5.5:** encryption ready; Canvas answered the profile check with 403 and nothing was saved. This is a validation defect, fixed in **5.0.5.6** (DEFECT-5.0.5.6-PROFILE-403.md). The owner retries only after 5.0.5.6 is deployed.
+
 **5.0.5.4 / Stage D cannot formally close** until real-Canvas verification and the physical iPad checklist are done and recorded.

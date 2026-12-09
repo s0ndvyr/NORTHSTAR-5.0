@@ -93,6 +93,14 @@
       "recorded": "2026-12-09",
       "note": "Stage D release candidate: encryption preflight and Open-in-Canvas touch area",
       "frozenOn": "2026-12-09"
+    },
+    {
+      "version": "5.0.5.6",
+      "fingerprint": "sha256:dca0db9a501c79c7ee8a08769f1d1ce42855d7278a5cdb19d41ffd971a18f867",
+      "frozen": true,
+      "recorded": "2026-12-09",
+      "note": "Personal-token validation no longer requires the Canvas profile (owner's 403 on 5.0.5.5)",
+      "frozenOn": "2026-12-09"
     }
   ]
 }

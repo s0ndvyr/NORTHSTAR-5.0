@@ -3,7 +3,7 @@
 **Status.**
 - Implemented and qualified on the branch `claude/northstar-5-0-1-impl-re525z`.
 - **Stage D authorized by the owner (2026-12-08/09)** and configured: read-only Canvas with the personal token at `https://nnps.instructure.com` (STAGE-D-5.0.5.4.md).
-- **Release candidate is now application version 5.0.5.5** (encryption preflight and a touch-target fix; STAGE-D-DELIVERY-5.0.5.5.md).
+- **5.0.5.5 is deployed** (encryption preflight and a touch-target fix; STAGE-D-DELIVERY-5.0.5.5.md). The owner's first real connection found that validation required the Canvas profile (Canvas answered 403). **5.0.5.6 fixes it** (DEFECT-5.0.5.6-PROFILE-403.md).
 - **Not yet deployed, and not verified against real Canvas.** Deployment waits for the owner's migration approval and deployment approval (STAGE-D-5.0.5.4.md §6).
 
 **Decision.** Owner decision D-5054-01 (`docs/5.0.5/OWNER-DECISION-REGISTER-5.0.5.md`).
@@ -32,6 +32,7 @@
 
 | Document | Purpose |
 |---|---|
+| [DEFECT-5.0.5.6-PROFILE-403.md](DEFECT-5.0.5.6-PROFILE-403.md) | Defect found on 5.0.5.5 in production (profile 403 blocked the token), root cause, fix and tests in 5.0.5.6 |
 | [STAGE-D-DELIVERY-5.0.5.5.md](STAGE-D-DELIVERY-5.0.5.5.md) | **Stage D delivery (application 5.0.5.5):** key lifecycle, encryption preflight, gateway and feature verification, owner steps, iPad checklist, status matrix |
 | [PRODUCTION-APPROVAL-PACKET-5.0.5.4.md](PRODUCTION-APPROVAL-PACKET-5.0.5.4.md) | Stage D production approval: migration 0003, key provisioning, rollback, the deployment runs, security confirmation, decisions A–C |
 | [STAGE-D-5.0.5.4.md](STAGE-D-5.0.5.4.md) | Stage D: configuration, NSX-027 assessment, preflight, new security journeys, migration 0003 approval request, owner actions |

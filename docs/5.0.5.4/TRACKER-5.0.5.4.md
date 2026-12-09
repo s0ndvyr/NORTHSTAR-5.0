@@ -38,4 +38,5 @@ Status as of 2026-12-09 (rows 24–25 added for application version 5.0.5.5). Ea
 | 22 | Bundle within OD-501-06 without raising budgets | Yes (terser) | Yes (`check:bundle`) | n/a | Yes | n/a | No | n/a |
 | 24 | Encryption preflight before any token is created (5.0.5.5, Stage D directive Part II.B) | Yes | Yes (10 unit, 4 Worker tests) | Yes (negative control) | Yes (J117, J121) | No | No | No (owner step 6 is the production check) |
 | 25 | 44 px touch area for "Open in Canvas" links (5.0.5.5) | Yes | n/a | n/a | Yes (J117, emulated) | No | No | n/a |
+| 26 | Token validation without the profile: 401 rejected, 403 = resource not permitted, confirmed on courses/enrollments; honest connection states (5.0.5.6, DEFECT-5.0.5.6-PROFILE-403.md) | Yes | Yes (12 + 8 unit tests; negative control) | Yes (allowlisted GETs only, no token exposure) | Yes (J122) | No | No | No (owner retries on 5.0.5.6) |
 | 23 | Documentation: 15 deliverables (WP-14) | Yes (README.md index) | n/a | n/a | n/a | n/a | n/a | n/a |

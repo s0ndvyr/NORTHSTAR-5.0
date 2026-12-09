@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// NORTHSTAR 5.0.5.4 Stage D journeys (J117–J121; J121 and the J117 encryption check since 5.0.5.5): the built app served by the northstar-505 Worker in the LOCAL
+// NORTHSTAR 5.0.5.4 Stage D journeys (J117–J122; J121 and the J117 encryption check since 5.0.5.5, J122 since 5.0.5.6): the built app served by the northstar-505 Worker in the LOCAL
 // Cloudflare runtime in PERSONAL-TOKEN mode (playwright.worker.config.mjs, project "worker-personal-token", port 8789).
 // Owner sessions, reauthentication, the D1 credential store, the audit log and the BFF are the Worker's real code. The
 // upstream is the SIMULATED tenant, never Canvas. The passphrase is the published local-qualification test value and
@@ -121,6 +121,30 @@ test("J121 Stage D: when the server reports encryption not ready, the page says 
   await page.getByLabel("Canvas address").fill(HOST);
   await page.getByTestId("token-input").fill(SYNTHETIC_TOKEN);
   await expect(page.getByRole("button", { name: "Check and save token" })).toBeDisabled();
+});
+
+test("J122 5.0.5.6: Canvas refuses the profile (403) but accepts the token: it is saved, synchronized, and each resource is reported on its own", async ({ page }) => {
+  // The owner's production failure on 5.0.5.5, reproduced with the SIMULATED tenant: users/self/profile answers 403.
+  expect((await page.request.post(BFF + "/simulated/scenario", { headers: APP, data: { scenario: "profile-forbidden" } })).ok()).toBe(true);
+  await page.reload();
+  await fillToken(page);
+  await expect(page.getByTestId("token-message")).toContainText("saved encrypted on this server");
+  await expect(page.getByTestId("token-message")).toContainText("does not share your profile with this token");
+  await expect(page.getByRole("heading", { name: "Connected with your personal token" })).toBeVisible();
+  await expect(page.getByTestId("token-profile")).toContainText("Profile unavailable");
+  // The run finishes; the simulated tenant also refuses one course's files, which is named; the profile is not a failure.
+  await expect(page.getByTestId("token-sync")).toHaveAttribute("data-kind", "not-permitted", { timeout: 30_000 });
+  await expect(page.getByTestId("token-sync")).toContainText("Synchronized, except what Canvas does not let this token read: files (1 course).");
+  await expect(page.getByText(/Signed in as/)).toHaveCount(0);
+  const status = await (await page.request.get(BFF + "/connection", { headers: { "x-northstar-bff": "1" } })).json();
+  expect(status).toMatchObject({ state: "connected", user: null, credential: { state: "active", profile: "unavailable" } });
+  // Permitted academic data arrived despite the profile refusal.
+  await page.goto("/courses");
+  await expect(page.getByText("Cell Biology").first()).toBeVisible();
+  const log = await audit(page);
+  expect(log).toContain("profile-unavailable:forbidden");
+  expect(log).not.toContain(SECRET_PART);
+  expect(await browserHaystack(page)).not.toContain(SECRET_PART);
 });
 
 test("J118 Stage D: an expired sign-in is refused before Canvas is contacted, and the owner is led through recovery", async ({ page }) => {

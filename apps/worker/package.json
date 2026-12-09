@@ -1,7 +1,7 @@
 {
   "name": "@northstar/worker",
   "private": true,
-  "version": "5.0.5.5",
+  "version": "5.0.5.6",
   "type": "module",
   "description": "NORTHSTAR Worker northstar-505 (application 5.0.5.2): serves the app, the Canvas BFF and AI routes; the local development backend (npm run dev:server). Stage A: Canvas and AI off.",
   "engines": {

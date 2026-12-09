@@ -35,6 +35,11 @@ export interface BffConnectionStatus {
     state: "active" | "invalid" | "unreadable"; savedAt: string; validatedAt: string; stateChangedAt: string;
     /** 5.0.5.5: the key generation the stored envelope was sealed with (from its key id, not decrypted); null = no configured key opens it. */
     keyGeneration?: number | null;
+    /**
+     * 5.0.5.6: "unavailable" when Canvas accepted the token but did not let it read users/self/profile (permission,
+     * account policy or token scope) or answered it unusably; then `user` is null and no identity is invented.
+     */
+    profile?: "available" | "unavailable";
   } | null;
   /** 5.0.5.5, personal-token mode: the server's encryption preflight. Never the key or any part of it. */
   encryption?: BffEncryptionStatus;
@@ -64,10 +69,10 @@ export function credentialErrorMessage(errorClass: string, institutionHost: stri
     "institution-not-allowed": "This server is set up for " + (institutionHost ?? "one Canvas address") + " only. Your token was not sent anywhere.",
     "token-format": "That is not a Canvas access token. Copy the whole token and paste it again.",
     "token-rejected": "Canvas did not accept this token. It may be mistyped, expired or deleted.",
-    "token-forbidden": "Canvas accepted the token but refused to share your profile with it.",
+    "token-forbidden": "Canvas recognized this token, but it may not read your profile, courses or enrollments, so NORTHSTAR cannot use it. Nothing was saved. Check the token in Canvas (Account › Settings › Approved Integrations).",
     "canvas-unavailable": "Canvas could not be reached to check the token. Nothing was saved.",
     "reauthentication-required": "For your security, sign in to NORTHSTAR again before saving a token.",
-    "rate-limited": "Too many attempts. Wait a few minutes.",
+    "rate-limited": "Too many attempts, or Canvas is limiting requests right now. Nothing was saved. Wait a few minutes.",
     "gate-closed": "Canvas access is not enabled on this server yet.",
     "owner-auth-required": "Sign in to this NORTHSTAR server first.",
     "encryption-unavailable": "Encryption is not ready on this NORTHSTAR server, so no token can be saved. Your token was not sent anywhere. Do not create a new Canvas token until the Canvas page reports encryption as ready.",
@@ -134,7 +139,8 @@ export function parseConnectionStatus(value: unknown): BffConnectionStatus | nul
   const credential = value.credential;
   if (credential !== undefined && credential !== null && (!isObject(credential) || !["active", "invalid", "unreadable"].includes(String(credential.state))
     || typeof credential.savedAt !== "string" || typeof credential.validatedAt !== "string" || typeof credential.stateChangedAt !== "string"
-    || !(credential.keyGeneration === undefined || credential.keyGeneration === null || (Number.isInteger(credential.keyGeneration) && (credential.keyGeneration as number) >= 1)))) return null;
+    || !(credential.keyGeneration === undefined || credential.keyGeneration === null || (Number.isInteger(credential.keyGeneration) && (credential.keyGeneration as number) >= 1))
+    || !(credential.profile === undefined || credential.profile === "available" || credential.profile === "unavailable"))) return null;
   const encryption = value.encryption;
   if (encryption !== undefined && (!isObject(encryption) || typeof encryption.ready !== "boolean" || typeof encryption.previousKey !== "boolean"
     || !(encryption.keyGeneration === null || (Number.isInteger(encryption.keyGeneration) && (encryption.keyGeneration as number) >= 1)))) return null;

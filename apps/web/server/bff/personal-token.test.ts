@@ -214,28 +214,38 @@ describe("connecting with a personal token (simulated Canvas)", () => {
     expect(harness.logs.filter(event => event.errorClass === "institution-refused").length).toBeGreaterThan(0);
   });
 
-  it("does not follow a redirect from the profile endpoint and rejects hostile profile answers", async () => {
+  it("does not follow a redirect from the profile endpoint, and never takes an identity from a hostile profile answer", async () => {
     const { connect, upstream, answerWith, store } = await tokenHarness();
-    const cases: Array<[Response, string]> = [
-      [new Response(null, { status: 302, headers: { location: "https://evil.example/steal" } }), "canvas-unavailable"],
-      [new Response("<html>login</html>", { status: 200, headers: { "content-type": "text/html" } }), "schema"],
-      [new Response(JSON.stringify({ id: 1, name: "x".repeat(70_000) }), { status: 200, headers: { "content-type": "application/json" } }), "schema"],
-      [new Response(JSON.stringify({ name: "No id" }), { status: 200, headers: { "content-type": "application/json" } }), "schema"],
-      [new Response(JSON.stringify({ id: -4 }), { status: 200, headers: { "content-type": "application/json" } }), "schema"],
-      [new Response(JSON.stringify({ id: "1 OR 1=1" }), { status: 200, headers: { "content-type": "application/json" } }), "schema"],
-      [new Response("{}", { status: 403, headers: { "content-type": "application/json" } }), "token-forbidden"],
-      [new Response("{}", { status: 500, headers: { "content-type": "application/json" } }), "canvas-unavailable"],
-    ];
-    for (const [answer, errorClass] of cases) {
-      answerWith(() => answer);
+    const profileOnly = (make: () => Response) => answerWith(url => url.pathname === "/api/v1/users/self/profile" ? make() : null);
+    // Refused: nothing is saved and nothing but the profile was asked.
+    for (const [make, errorClass] of [
+      [() => new Response(null, { status: 302, headers: { location: "https://evil.example/steal" } }), "canvas-unavailable"],
+      [() => new Response("{}", { status: 500, headers: { "content-type": "application/json" } }), "canvas-unavailable"],
+    ] as Array<[() => Response, string]>) {
+      profileOnly(make);
       const response = await connect();
       expect((await response.json() as { error: { class: string } }).error.class).toBe(errorClass);
     }
     expect(upstream.every(entry => entry.url === FIXTURE_TENANT_ORIGIN + "/api/v1/users/self/profile")).toBe(true);
     expect(await store.get("local-owner")).toBeNull();
-    answerWith(() => new Response(JSON.stringify({ id: "77", name: "<img src=x onerror=alert(1)>\u0000Student" }), { status: 200, headers: { "content-type": "application/json" } }));
-    const status = await (await connect()).json() as { user: { name: string } };
+    // 5.0.5.6: a 200 profile without a valid Canvas user id is not an identity. The token is then authenticated on the
+    // allowlisted courses read; it is saved without any identity (none is invented from the hostile answer).
+    for (const make of [
+      () => new Response("<html>login</html>", { status: 200, headers: { "content-type": "text/html" } }),
+      () => new Response(JSON.stringify({ id: 1, name: "x".repeat(70_000) }), { status: 200, headers: { "content-type": "application/json" } }),
+      () => new Response(JSON.stringify({ name: "No id" }), { status: 200, headers: { "content-type": "application/json" } }),
+      () => new Response(JSON.stringify({ id: -4 }), { status: 200, headers: { "content-type": "application/json" } }),
+      () => new Response(JSON.stringify({ id: "1 OR 1=1" }), { status: 200, headers: { "content-type": "application/json" } }),
+    ]) {
+      profileOnly(make);
+      const status = await (await connect()).json() as { state: string; user: unknown; credential: { profile: string } };
+      expect(status).toMatchObject({ state: "connected", user: null, credential: { profile: "unavailable" } });
+      expect((await store.get("local-owner"))!.user).toBeNull();
+    }
+    profileOnly(() => new Response(JSON.stringify({ id: "77", name: "<img src=x onerror=alert(1)>\u0000Student" }), { status: 200, headers: { "content-type": "application/json" } }));
+    const status = await (await connect()).json() as { user: { externalId: string; name: string }; credential: { profile: string } };
     expect(status.user.name).not.toMatch(/[<>\u0000]/);
+    expect(status).toMatchObject({ user: { externalId: "77" }, credential: { profile: "available" } });
   });
 
   it("a network failure or timeout saves nothing", async () => {

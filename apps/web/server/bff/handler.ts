@@ -90,6 +90,20 @@ function errorResponse(errorClass: ProviderErrorClass, status: number, message: 
 }
 
 /** Reads at most `max` bytes of a body; null when it is longer (the rest is not read). */
+/** How Canvas answered one personal-token validation GET (5.0.5.6). */
+type ValidationProbe =
+  | { kind: "ok"; body: unknown } | { kind: "unauthorized" } | { kind: "forbidden" } | { kind: "throttled" }
+  | { kind: "unavailable" } | { kind: "schema" } | { kind: "unreachable"; timeout: boolean };
+
+/** The identity in a users/self/profile answer, or null when it has no valid Canvas user id (none is ever invented). */
+function profileIdentity(profile: unknown): { externalId: string; name: string | null } | null {
+  if (typeof profile !== "object" || profile === null) return null;
+  const { id, name: rawName } = profile as Record<string, unknown>;
+  if (!(typeof id === "string" && /^[0-9]{1,24}$/.test(id)) && !(typeof id === "number" && Number.isSafeInteger(id) && id > 0)) return null;
+  const name = typeof rawName === "string" ? rawName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 120) || null : null;
+  return { externalId: String(id), name };
+}
+
 async function readCapped(response: Response, max: number): Promise<string | null> {
   if (!response.body) return "";
   const reader = response.body.getReader();
@@ -213,6 +227,8 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
         state: connected ? "active" : record.state === "active" ? "unreadable" : record.state, savedAt: record.savedAt, validatedAt: record.validatedAt, stateChangedAt: record.stateChangedAt,
         // Which key generation the stored envelope depends on (read from its key id; nothing is decrypted).
         keyGeneration: config.credentialKeys ? credentialKeyGenerationOf(config.credentialKeys, record.envelope) : null,
+        // 5.0.5.6: whether Canvas shared the profile when the token was saved (no identity is stored when it did not).
+        profile: record.user ? "available" : "unavailable",
       } : null,
       encryption: await encryptionStatus(),
     };
@@ -267,6 +283,23 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     };
   }
 
+  /** One approved validation GET with the candidate token, classified as Canvas documents its answers (5.0.5.6). */
+  async function validationProbe(token: string, url: URL): Promise<ValidationProbe> {
+    let response: Response;
+    try {
+      response = await upstream(url, { method: "GET", headers: { authorization: "Bearer " + token, accept: "application/json+canvas-string-ids, application/json" } });
+    } catch (error) {
+      return { kind: "unreachable", timeout: error instanceof DOMException && error.name === "AbortError" };
+    }
+    if (response.status === 401) return { kind: "unauthorized" };
+    if (response.status === 429) return { kind: "throttled" };
+    if (response.status === 403) return /rate limit exceeded/i.test((await readCapped(response, 4096)) ?? "") ? { kind: "throttled" } : { kind: "forbidden" };
+    if (!response.ok) return { kind: "unavailable" };
+    const text = /json/i.test(response.headers.get("content-type") ?? "") ? await readCapped(response, MAX_PROFILE_BYTES) : null;
+    if (text === null) return { kind: "schema" };
+    try { return { kind: "ok", body: JSON.parse(text.replace(/^while\(1\);/, "")) as unknown }; } catch { return { kind: "schema" }; }
+  }
+
   /** POST /credential: validate a personal token with Canvas, then store it encrypted. Returns the status, never the token. */
   async function saveCredential(request: Request): Promise<Response> {
     if (!trustedAppRequest(request)) return credentialError("invalid-request", 403, "Request not accepted");
@@ -293,33 +326,57 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       credentialEvent(outcome, status);
       return credentialError(errorClass, status, message);
     };
-    let response: Response;
-    try {
-      response = await upstream(new URL("/api/v1/users/self/profile", config.tenantOrigin), { method: "GET", headers: { authorization: "Bearer " + token, accept: "application/json+canvas-string-ids, application/json" } });
-    } catch (error) {
-      const timeout = error instanceof DOMException && error.name === "AbortError";
-      credentialEvent(timeout ? "validation-timeout" : "validation-network", 504);
-      return credentialError(timeout ? "canvas-unavailable" : "network", 504, "Canvas could not be reached; nothing was saved");
+    // 5.0.5.6: Canvas answers 401 to a token it does not accept, and 403 to an accepted token that may not read one
+    // resource (role or account policy, or the token's scope); "403 Forbidden (Rate Limit Exceeded)" is throttling. So
+    // the token is authenticated by Canvas accepting it on an approved read: the profile when it is permitted, otherwise
+    // one page of the allowlisted courses list, then of the own enrollments. Only those approved GETs are made, and
+    // nothing is saved unless Canvas accepted the token on one of them.
+    const outcome = (answer: ValidationProbe, resource: string): Response => {
+      if (answer.kind === "unauthorized") return failed("token-rejected", 401, "Canvas did not accept this token", "validation-failed");
+      if (answer.kind === "throttled") { credentialEvent("validation-throttled", 429); return credentialError("rate-limited", 429, "Canvas is limiting requests; nothing was saved", CREDENTIAL_FAILURE_WINDOW_MS); }
+      if (answer.kind === "unreachable") { credentialEvent(answer.timeout ? "validation-timeout" : "validation-network", 504); return credentialError(answer.timeout ? "canvas-unavailable" : "network", 504, "Canvas could not be reached; nothing was saved"); }
+      if (answer.kind === "schema") { credentialEvent("validation-schema", 502); return credentialError("schema", 502, "Canvas answered the " + resource + " check unexpectedly; nothing was saved"); }
+      credentialEvent("validation-unavailable", 502);
+      return credentialError("canvas-unavailable", 502, "Canvas could not check the token; nothing was saved");
+    };
+    const profile = await validationProbe(token, canvasUrlFor({ resource: "profile", params: {} }, config.tenantOrigin));
+    let user: CanvasCredentialRecord["user"] = null;
+    let profileUnavailable: "forbidden" | "unreadable" | null = null;
+    if (profile.kind === "ok") {
+      user = profileIdentity(profile.body);
+      if (!user) profileUnavailable = "unreadable";
+    } else if (profile.kind === "forbidden") {
+      profileUnavailable = "forbidden";
+    } else if (profile.kind === "schema") {
+      profileUnavailable = "unreadable";
+    } else {
+      return outcome(profile, "profile");
     }
-    if (response.status === 401) return failed("token-rejected", 401, "Canvas did not accept this token", "validation-failed");
-    if (response.status === 403) return failed("token-forbidden", 403, "Canvas refused the profile read for this token", "validation-forbidden");
-    if (!response.ok) { credentialEvent("validation-unavailable", 502); return credentialError("canvas-unavailable", 502, "Canvas could not check the token; nothing was saved"); }
-    const profileText = /json/i.test(response.headers.get("content-type") ?? "") ? await readCapped(response, MAX_PROFILE_BYTES) : null;
-    let profile: unknown = null;
-    try { profile = profileText === null ? null : JSON.parse(profileText.replace(/^while\(1\);/, "")); } catch { profile = null; }
-    const id = typeof profile === "object" && profile !== null ? (profile as Record<string, unknown>).id : undefined;
-    if (!(typeof id === "string" && /^[0-9]{1,24}$/.test(id)) && !(typeof id === "number" && Number.isSafeInteger(id) && id > 0)) { credentialEvent("validation-schema", 502); return credentialError("schema", 502, "Canvas answered with an unexpected profile; nothing was saved"); }
-    const rawName = (profile as Record<string, unknown>).name;
-    const name = typeof rawName === "string" ? rawName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 120) || null : null;
+    if (!user) {
+      let accepted = false;
+      for (const resource of ["courses", "enrollments"] as const) {
+        const url = canvasUrlFor({ resource, params: {} }, config.tenantOrigin);
+        url.searchParams.set("per_page", "1");
+        const answer = await validationProbe(token, url);
+        if (answer.kind === "forbidden") continue;
+        if (answer.kind !== "ok") return outcome(answer, resource);
+        if (!Array.isArray(answer.body)) return outcome({ kind: "schema" }, resource);
+        accepted = true;
+        break;
+      }
+      if (!accepted) return failed("token-forbidden", 403, "Canvas recognised the token but lets it read none of the profile, courses or enrollments; nothing was saved", "validation-forbidden");
+    }
     const now = config.now().toISOString();
     const existing = await credentials.get(accountId);
     const record: CanvasCredentialRecord = {
       accountId, tenantOrigin: config.tenantOrigin, envelope: await sealCredential(config.credentialKeys!, token, credentialAad(accountId, config.tenantOrigin)),
-      user: { externalId: String(id), name }, savedAt: now, validatedAt: now, state: "active", stateChangedAt: now,
+      user, savedAt: now, validatedAt: now, state: "active", stateChangedAt: now,
     };
     await credentials.put(record);
     credentialFailures.delete(accountId);
     credentialEvent(existing ? "replaced" : "connected", 200);
+    // Recorded as an outcome only: no identity is invented when Canvas does not share the profile.
+    if (profileUnavailable) credentialEvent("profile-unavailable:" + profileUnavailable, 200);
     return jsonResponse(await tokenStatus(record));
   }
 

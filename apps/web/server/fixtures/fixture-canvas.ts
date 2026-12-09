@@ -152,6 +152,7 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       rateLimited = true;
       return json({ errors: [{ message: "403 Forbidden (Rate Limit Exceeded)" }] }, 429, { "retry-after": "1", "x-rate-limit-remaining": "0" });
     }
+    if (path === "/users/self/profile" && scenario === "profile-forbidden") return json({ status: "unauthorized", errors: [{ message: "user not authorized to perform that action" }] }, 403);
     if (path === "/users/self/profile") return new Response(serialize(data.profile, stringIds), { headers: { "content-type": "application/json" } });
     if (path === "/courses") return page(data.courses, url, stringIds);
     if (path === "/users/self/enrollments") return page(data.enrollments, url, stringIds);
