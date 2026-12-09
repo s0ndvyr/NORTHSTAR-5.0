@@ -209,16 +209,16 @@ The source notes and the sync indicator show these labels.
 | Item | Value |
 |---|---|
 | Production URL | **https://northstar-505.s0ndvyr.workers.dev** (Worker `northstar-505`, D1 `northstar-505`, GitHub environment `northstar-505`). Today it serves **5.0.5.2** (Stage A, Canvas off), and the sign-in page and app load |
-| Release candidate | 5.0.5.5 at the qualified commit recorded in `evidence/` |
-| Deploy run | The "NORTHSTAR 505 — Qualify and deploy" run for that commit (recorded in `evidence/GITHUB-ACTIONS-5.0.5.4.md`) |
+| Release candidate | 5.0.5.5, commit `953484d`. Local qualification 26/26 (evidence/QUALIFICATION-5.0.5.5-953484d.md); GitHub qualification success |
+| Deploy run | **48291180353**. Its deploy job is pending behind 48099679236 (evidence/GITHUB-ACTIONS-5.0.5.4.md) |
 | Migration | `0003_canvas_credentials`, pending, needing `NORTHSTAR_D1_MIGRATION_APPROVAL` (PRODUCTION-APPROVAL-PACKET §1, §6A) |
-| Old runs | 48099679236 (5.0.5.3) is **waiting** and must be **rejected**, never approved. 48131156620 was cancelled by GitHub. 48205088266 (5.0.5.4) is superseded by the 5.0.5.5 run |
+| Old runs | 48099679236 (5.0.5.3) is **waiting** and must be **rejected**, never approved. 48131156620 was cancelled by GitHub. 48205088266 (5.0.5.4) was cancelled by GitHub when the 5.0.5.5 run queued |
 
 **Owner steps, in order (no other approvals are needed):**
 
 1. **GitHub › Actions › "NORTHSTAR 505 — Qualify and deploy" › run 48099679236 › Review deployments › select `northstar-505` › Reject.**
 2. **GitHub › Settings › Environments › `northstar-505` › Environment variables › Add variable:** `NORTHSTAR_D1_MIGRATION_APPROVAL` = `0003_canvas_credentials`.
-3. **Approve the 5.0.5.5 run:** open it in Actions, then Review deployments › `northstar-505` › Approve and deploy. Then tell Claude, who checks the run and production.
+3. **Approve run 48291180353 (5.0.5.5, commit `953484d`):** open it in Actions, then Review deployments › `northstar-505` › Approve and deploy. Then tell Claude, who checks the run and production.
 4. **On the iPad, in Safari:**
    1. open `https://northstar-505.s0ndvyr.workers.dev`;
    2. Settings › About shows **5.0.5.5**;
@@ -280,9 +280,9 @@ Answer each item yes or no, with a note.
 
 | Item | Implemented | Locally tested | GitHub qualified | Security qualified | Deployed | Browser verified (local) | Real Canvas verified | Physical iPad verified |
 |---|---|---|---|---|---|---|---|---|
-| Personal-token connection (5.0.5.4) | Yes | Yes | See evidence | Yes (J117–J121, adversarial) | No | Yes | **No** | **No** |
-| Encryption preflight (5.0.5.5) | Yes | Yes | See evidence | Yes | No | Yes | **No** (owner step 6 is the production check) | **No** |
-| Touch target fix (5.0.5.5) | Yes | Yes | See evidence | n/a | No | Yes (emulated) | n/a | **No** |
-| 12 read-only resources | Yes | Yes | See evidence | Yes | No | Yes (simulated) | **No** | **No** |
+| Personal-token connection (5.0.5.4) | Yes | Yes | Yes (48291180353) | Yes (J117–J121, adversarial) | No | Yes | **No** | **No** |
+| Encryption preflight (5.0.5.5) | Yes | Yes | Yes (48291180353) | Yes | No | Yes | **No** (owner step 6 is the production check) | **No** |
+| Touch target fix (5.0.5.5) | Yes | Yes | Yes (48291180353) | n/a | No | Yes (emulated) | n/a | **No** |
+| 12 read-only resources | Yes | Yes | Yes (48291180353) | Yes | No | Yes (simulated) | **No** | **No** |
 
 **5.0.5.4 / Stage D cannot formally close** until deployment, real-Canvas verification and the physical iPad checklist are done and recorded.

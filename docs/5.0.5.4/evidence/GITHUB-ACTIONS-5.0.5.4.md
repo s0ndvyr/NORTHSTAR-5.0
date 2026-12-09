@@ -39,3 +39,20 @@ Commit `adb9cedcff755801cf82eec2ee22195a6ffd3181` is the Stage D configuration w
 - Approving 48099679236 would deploy older 5.0.5.3 code (Stage A).
 
 Production at the time of writing: `/api/northstar/v1/health` answers `{"worker":"northstar-505","version":"5.0.5.2","ok":true}`.
+
+## Release candidate 5.0.5.5, commit 953484d (2026-12-09)
+
+Commit `953484d5af45f2a9e3249233b835352e0a9c06b5` is version 5.0.5.5, frozen. It adds the encryption preflight and the touch-area fix; the Stage D configuration is unchanged. The same commit passed local qualification (QUALIFICATION-5.0.5.5-953484d.md).
+
+| Run | Job | Result |
+|---|---|---|
+| 48291180353 "NORTHSTAR 505 — Qualify and deploy" (push, branch `claude/northstar-5-0-1-impl-re525z`) | Qualification / Typecheck and production build (11:25:17Z → 11:37:45Z) | **success** (35 steps) |
+| 48291180353 | Check that deployments need the owner's approval | **success** |
+| 48291180353 | Deploy to northstar-505 | **pending**. It is queued behind 48099679236, which still waits for review and holds `northstar-505-deployment`. Nothing deployed |
+| 48291186032 "NORTHSTAR Web Qualification" | Typecheck and production build | **success** |
+
+**Superseded runs:**
+- 48205088266 (adb9ced): **cancelled** by GitHub's concurrency handling when the 5.0.5.5 deploy job queued. Nothing was deployed from it.
+- 48099679236 (0325574, 5.0.5.3): still **waiting**. The owner rejects it.
+
+Production at the time of writing: `{"worker":"northstar-505","version":"5.0.5.2","ok":true}`.
