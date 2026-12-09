@@ -12,7 +12,10 @@ export const BFF_SECRET = Buffer.alloc(32, 9).toString("base64url");
 export const APP = { "x-northstar-bff": "1" };
 
 /** Local runs answer on the harness's own address, never the deployed public origin committed in wrangler.jsonc. */
-const LOCAL_VARS = { NORTHSTAR_PUBLIC_ORIGIN: "" };
+// Every test Worker starts from Stage A (Canvas off), whatever wrangler.jsonc commits (Stage D since 5.0.5.4), and a test
+// opts into the mode it checks. The committed configuration itself is tested in worker.test.ts and deployment.test.ts.
+const LOCAL_VARS = { NORTHSTAR_PUBLIC_ORIGIN: "", NORTHSTAR_BFF_MODE: "off", NORTHSTAR_CANVAS_ORIGIN: "", NORTHSTAR_CANVAS_CLIENT_ID: "", NORTHSTAR_CANVAS_RESOURCES: "",
+  NORTHSTAR_CANVAS_AUTHORIZATION_RECORD: "", NORTHSTAR_CANVAS_AUTH: "", NORTHSTAR_CREDENTIAL_KEY_GENERATION: "" };
 
 export interface Started { server: TestHarness; origin: string; db(): Promise<D1Database> }
 

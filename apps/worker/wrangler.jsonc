@@ -34,16 +34,19 @@
   "vars": {
     // "off" (default): Canvas routes answer unavailable. "simulated": the fixture provider, accepted only on a
     // 127.0.0.1/localhost origin. "canvas": the real tenant; the NSX-027 gate stays closed without the record below.
-    "NORTHSTAR_BFF_MODE": "off",
+    // Stage D (5.0.5.4), authorized by the owner on 2026-12-08: the read-only Canvas connection with the owner's personal
+    // token at the school's Canvas host. NSX-027 evidence: a written letter from the school office dated 2026-12-08, held
+    // by the owner (docs/5.0.5.4/STAGE-D-5.0.5.4.md). Resources empty = all 12 read-only resources, as the owner chose.
+    "NORTHSTAR_BFF_MODE": "canvas",
     "NORTHSTAR_PUBLIC_ORIGIN": "https://northstar-505.s0ndvyr.workers.dev",
-    "NORTHSTAR_CANVAS_ORIGIN": "",
+    "NORTHSTAR_CANVAS_ORIGIN": "https://nnps.instructure.com",
     "NORTHSTAR_CANVAS_CLIENT_ID": "",
     "NORTHSTAR_CANVAS_RESOURCES": "",
     // NSX-027 / NS-CAN-011 written authorization reference. Empty = gate closed (binding, Addendum §2).
-    "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD": "",
+    "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD": "NSX-027 owner attestation 2026-12-08 school office permission",
     // 5.0.5.4: how NORTHSTAR authenticates to Canvas. Empty or "oauth" = the institution's developer key;
     // "personal-token" = the owner's personal access token, stored encrypted (owner decision D-5054-01). Stage D only.
-    "NORTHSTAR_CANVAS_AUTH": "",
+    "NORTHSTAR_CANVAS_AUTH": "personal-token",
     // Personal-token encryption key generation n (secret NORTHSTAR_CREDENTIAL_KEY_G<n>). Empty = 1. Raised by 1 to rotate.
     "NORTHSTAR_CREDENTIAL_KEY_GENERATION": "",
     // Owner-recorded strict-$0 account verification (Addendum §8). Empty = live inference disabled.

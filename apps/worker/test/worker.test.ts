@@ -6,9 +6,10 @@ import { hashPassphrase } from "../scripts/hash-passphrase.mjs";
 const API = "/api/northstar/v1";
 const WEB_VERSION = (JSON.parse(readFileSync(new URL("../../web/package.json", import.meta.url), "utf8")) as { version: string }).version;
 
-describe("the committed (deployable) configuration keeps Canvas and AI off (Stage A, 5.0.5.1)", () => {
-  // wrangler.jsonc is what `wrangler deploy` uploads. Stage A authorizes the Worker with Canvas and AI OFF: this fails if
-  // any later-stage switch is ever committed (Stages B-D need their own owner authorizations).
+describe("the committed (deployable) configuration is exactly the owner-authorized Stage D, with AI off (5.0.5.4)", () => {
+  // wrangler.jsonc is what `wrangler deploy` uploads. Stage A (5.0.5.1) kept Canvas and AI off. The owner authorized Stage D
+  // on 2026-12-08 (docs/5.0.5.4/STAGE-D-5.0.5.4.md): the read-only Canvas connection with the personal token at the school's
+  // host. This pins those exact values, so any other Canvas value or any AI switch (Stages B and C) still fails.
   const text = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1")) as { name: string; vars: Record<string, string>; ai?: unknown; workers_dev: boolean; routes?: unknown; route?: unknown; assets: { binding: string; run_worker_first: boolean }; d1_databases: { binding: string; database_name: string }[] };
 
@@ -21,10 +22,13 @@ describe("the committed (deployable) configuration keeps Canvas and AI off (Stag
     expect(config.d1_databases).toEqual([expect.objectContaining({ binding: "DB", database_name: "northstar-505" })]);
   });
 
-  it("has no AI binding and every Canvas and AI switch empty or off", () => {
+  it("has no AI binding, every AI switch empty, and exactly the authorized Stage D Canvas values", () => {
     expect(config.ai).toBeUndefined();
-    expect(config.vars.NORTHSTAR_BFF_MODE).toBe("off");
-    for (const name of ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD", "NORTHSTAR_CANVAS_AUTH", "NORTHSTAR_CREDENTIAL_KEY_GENERATION",
+    expect(config.vars).toMatchObject({
+      NORTHSTAR_BFF_MODE: "canvas", NORTHSTAR_CANVAS_AUTH: "personal-token", NORTHSTAR_CANVAS_ORIGIN: "https://nnps.instructure.com",
+      NORTHSTAR_CANVAS_AUTHORIZATION_RECORD: "NSX-027 owner attestation 2026-12-08 school office permission",
+    });
+    for (const name of ["NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CREDENTIAL_KEY_GENERATION",
       "NORTHSTAR_AI_ZERO_SPEND_VERIFICATION", "NORTHSTAR_AI_MODEL", "NORTHSTAR_AI_DAILY_NEURON_CAP", "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION"]) expect(config.vars[name], name).toBe("");
   });
 

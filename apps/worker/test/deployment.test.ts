@@ -8,10 +8,15 @@ import { additiveProblems, parseApproval, pendingFrom, plan } from "../scripts/d
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const deployWorkflow = read("../../../.github/workflows/northstar-505-deploy.yml");
 const qualificationWorkflow = read("../../../.github/workflows/northstar-web-qualification.yml");
-const config = parseJsonc(read("../wrangler.jsonc")) as Record<string, unknown>;
+const committed = parseJsonc(read("../wrangler.jsonc")) as Record<string, any>;
+// Stage A as deployed by 5.0.5.1-5.0.5.3: the committed configuration with every Canvas switch off. The Stage A rules
+// keep being tested on it; the committed configuration itself is the owner-authorized Stage D (5.0.5.4).
+const config = structuredClone(committed);
+Object.assign(config.vars, { NORTHSTAR_BFF_MODE: "off", NORTHSTAR_CANVAS_ORIGIN: "", NORTHSTAR_CANVAS_CLIENT_ID: "", NORTHSTAR_CANVAS_RESOURCES: "",
+  NORTHSTAR_CANVAS_AUTHORIZATION_RECORD: "", NORTHSTAR_CANVAS_AUTH: "", NORTHSTAR_CREDENTIAL_KEY_GENERATION: "" });
 
 describe("pre-deployment guard (scripts/deploy-guard.mjs)", () => {
-  it("accepts the committed Stage A configuration of northstar-505", () => {
+  it("accepts the Stage A configuration of northstar-505", () => {
     expect(stageAProblems(config)).toEqual([]);
     expect(config.name).toBe(APPROVED.name);
   });
@@ -28,7 +33,12 @@ describe("pre-deployment guard (scripts/deploy-guard.mjs)", () => {
     expect(variant(c => { c.vars.NORTHSTAR_AI_ZERO_SPEND_VERIFICATION = "Z-1..Z-6"; })).not.toEqual([]);
     expect(variant(c => { c.vars.NORTHSTAR_AI_MODEL = "@cf/some/model"; })).not.toEqual([]);
   });
-  it("the committed configuration is Stage A: Canvas stays off until the owner records NSX-027", () => {
+  it("the committed configuration is the owner-authorized Stage D with the personal token, and the guard accepts it", () => {
+    expect(configurationProblems(committed)).toEqual({ stage: "D", problems: [] });
+    expect(canvasAuthOf(committed)).toBe("personal-token");
+    expect(credentialKeyGenerationOf(committed)).toBe(1);
+  });
+  it("Stage A (Canvas off) stays a valid configuration to return to (rollback)", () => {
     expect(configurationProblems(config)).toEqual({ stage: "A", problems: [] });
   });
   it("reads JSON with comments without breaking URLs inside strings", () => {
@@ -214,7 +224,7 @@ describe("5.0.5.4 Stage D with the personal token (deploy guard)", () => {
     expect(stageDProblems(tokenStage(v => { v.NORTHSTAR_CREDENTIAL_KEY_GENERATION = "0"; }))).not.toEqual([]);
     expect(stageDProblems(tokenStage(v => { v.NORTHSTAR_CANVAS_RESOURCES = "discussion_topics"; }))).not.toEqual([]);
   });
-  it("Stage A keeps both new switches empty, and the committed configuration is still Stage A", () => {
+  it("Stage A keeps both new switches empty", () => {
     expect(configurationProblems(config)).toEqual({ stage: "A", problems: [] });
     expect(canvasAuthOf(config)).toBe("");
     const c = structuredClone(config) as Record<string, any>; c.vars.NORTHSTAR_CANVAS_AUTH = "personal-token";

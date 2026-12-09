@@ -30,6 +30,12 @@ if (mode === "--ensure") {
     writeFileSync(file, text, { mode: 0o600 });
     console.error("[northstar-dev] created apps/worker/.wrangler/dev-server.env with a development server secret.");
   }
+  // 5.0.5.4 Stage D: the committed configuration uses the personal token, so the simulated development server needs a
+  // credential key too. A random DEVELOPMENT key, created once; never the deployed one (that exists only in Cloudflare).
+  if (!/^NORTHSTAR_CREDENTIAL_KEY_G1=/m.test(text)) {
+    text = set(text, "NORTHSTAR_CREDENTIAL_KEY_G1", randomBytes(32).toString("base64url"));
+    writeFileSync(file, text, { mode: 0o600 });
+  }
   const fromSecret = process.env.NORTHSTAR_DEV_OWNER_PASSPHRASE;
   const stored = /^NORTHSTAR_OWNER_PASSPHRASE_HASH=(.*)$/m.exec(text)?.[1];
   if (fromSecret && fromSecret.length < 12) {
