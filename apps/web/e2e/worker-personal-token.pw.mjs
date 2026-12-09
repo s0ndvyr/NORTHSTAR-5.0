@@ -91,6 +91,14 @@ test("J117 Stage D: a recent sign-in is accepted for saving the token; it is val
   const status = await (await page.request.get(BFF + "/connection", { headers: { "x-northstar-bff": "1" } })).json();
   expect(status).toMatchObject({ authMode: "personal-token", state: "connected", credential: { state: "active", keyGeneration: 1 }, encryption: { ready: true, keyGeneration: 1, previousKey: false } });
   expect(await audit(page)).toContain("\"connected\"");
+  // 5.0.5.5 (Stage D UX review): the "Open in Canvas" source links route to the real Canvas page; on the iPad their
+  // touch area is at least 44 px tall although the text is small (an invisible hit area; the layout is unchanged).
+  await page.goto("/gradebook");
+  const link = page.locator(".source-note a").first();
+  await link.scrollIntoViewIfNeeded();
+  const area = await link.evaluate(a => { const b = a.getBoundingClientRect(); const x = b.left + b.width / 2; return { above: document.elementFromPoint(x, b.top - 15) === a, below: document.elementFromPoint(x, b.bottom + 15) === a, height: b.height + 34 }; });
+  expect(area).toEqual(expect.objectContaining({ above: true, below: true }));
+  expect(area.height).toBeGreaterThanOrEqual(44);
 });
 
 test("J121 Stage D: when the server reports encryption not ready, the page says so with the recovery step and offers no token field", async ({ page }) => {
