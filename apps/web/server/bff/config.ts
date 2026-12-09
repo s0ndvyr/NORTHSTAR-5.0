@@ -113,18 +113,22 @@ export function parseAuthMode(value: string | undefined): CanvasAuthMode {
  * envelopes sealed before the rotation (they are re-sealed with the current key on their next use). A new generation is
  * a new secret name, so rotating never needs the old value. Missing current key: fail closed.
  */
+/** 5.0.5.5: a problem with the personal-token encryption key (missing, malformed or unusable). Its message names the
+ * secret, never its value. */
+export class CredentialKeyConfigError extends BffConfigError {}
+
 export async function credentialKeysFromEnv(env: Record<string, string | undefined>): Promise<CredentialKeyring> {
   const generationText = env.NORTHSTAR_CREDENTIAL_KEY_GENERATION?.trim() || "1";
-  if (!/^[1-9][0-9]?$/.test(generationText)) throw new BffConfigError("NORTHSTAR_CREDENTIAL_KEY_GENERATION must be 1-99");
+  if (!/^[1-9][0-9]?$/.test(generationText)) throw new CredentialKeyConfigError("NORTHSTAR_CREDENTIAL_KEY_GENERATION must be 1-99");
   const generation = Number(generationText);
-  const secretOf = (n: number) => { const value = env["NORTHSTAR_CREDENTIAL_KEY_G" + n]?.trim(); if (!value) return null; try { return fromBase64url(value); } catch { throw new BffConfigError("NORTHSTAR_CREDENTIAL_KEY_G" + n + " is not base64url"); } };
+  const secretOf = (n: number) => { const value = env["NORTHSTAR_CREDENTIAL_KEY_G" + n]?.trim(); if (!value) return null; try { return fromBase64url(value); } catch { throw new CredentialKeyConfigError("NORTHSTAR_CREDENTIAL_KEY_G" + n + " is not base64url"); } };
   const current = secretOf(generation);
-  if (!current) throw new BffConfigError("NORTHSTAR_CREDENTIAL_KEY_G" + generation + " is required in personal-token mode");
+  if (!current) throw new CredentialKeyConfigError("NORTHSTAR_CREDENTIAL_KEY_G" + generation + " is required in personal-token mode");
   const previous = generation > 1 ? secretOf(generation - 1) : null;
   try {
     return await credentialKeyring({ secret: current, generation }, previous ? { secret: previous, generation: generation - 1 } : null);
   } catch (error) {
-    throw new BffConfigError(error instanceof Error ? error.message : "Credential keys could not be derived");
+    throw new CredentialKeyConfigError("NORTHSTAR_CREDENTIAL_KEY_G" + generation + (previous ? " or NORTHSTAR_CREDENTIAL_KEY_G" + (generation - 1) : "") + " is not usable: " + (error instanceof Error ? error.message : "the key could not be derived"));
   }
 }
 

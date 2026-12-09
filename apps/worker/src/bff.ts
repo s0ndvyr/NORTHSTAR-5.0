@@ -1,4 +1,4 @@
-import { BffConfigError, createCanvasConfigFromEnv, createSimulatedConfig, credentialKeysFromEnv, parseAuthMode, type BffConfig, type SafeLogEvent } from "../../web/server/bff/config";
+import { BffConfigError, CredentialKeyConfigError, createCanvasConfigFromEnv, createSimulatedConfig, credentialKeysFromEnv, parseAuthMode, type BffConfig, type SafeLogEvent } from "../../web/server/bff/config";
 import { deriveKeys, fromBase64url } from "../../web/server/bff/crypto";
 import { createBffHandler, type BffHandler } from "../../web/server/bff/handler";
 import { createD1CredentialStore, OWNER_ACCOUNT_ID } from "./d1-credential-store";
@@ -73,6 +73,10 @@ async function build(env: WorkerEnv, publicOrigin: string, log: (event: SafeLogE
     }
     return { kind: "misconfigured", reason: "Unknown NORTHSTAR_BFF_MODE." };
   } catch (error) {
+    // 5.0.5.5: a key problem is reported as an encryption problem with its recovery, before any token is entered. The
+    // message names the secret, never its value; it is shown only to the signed-in owner (index.ts checks first).
+    // Kept under the client's 300-character limit for server messages (bff-contract parseBffError), so the recovery shows.
+    if (error instanceof CredentialKeyConfigError) return { kind: "misconfigured", reason: "Encryption is not ready on this NORTHSTAR server (" + error.message.slice(0, 120) + "). No Canvas token can be saved; do not create one yet. Recovery: re-run the approved deployment, which creates a missing key." };
     return { kind: "misconfigured", reason: error instanceof BffConfigError ? error.message : "The Canvas configuration could not be loaded." };
   }
 }

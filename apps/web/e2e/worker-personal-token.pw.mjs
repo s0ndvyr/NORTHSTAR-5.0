@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// NORTHSTAR 5.0.5.4 Stage D journeys (J117–J120): the built app served by the northstar-505 Worker in the LOCAL
+// NORTHSTAR 5.0.5.4 Stage D journeys (J117–J121; J121 and the J117 encryption check since 5.0.5.5): the built app served by the northstar-505 Worker in the LOCAL
 // Cloudflare runtime in PERSONAL-TOKEN mode (playwright.worker.config.mjs, project "worker-personal-token", port 8789).
 // Owner sessions, reauthentication, the D1 credential store, the audit log and the BFF are the Worker's real code. The
 // upstream is the SIMULATED tenant, never Canvas. The passphrase is the published local-qualification test value and
@@ -80,14 +80,39 @@ test.beforeEach(async ({ page }) => {
 
 test("J117 Stage D: a recent sign-in is accepted for saving the token; it is validated, encrypted and used", async ({ page }) => {
   await expect(page.getByTestId("token-panel")).toBeVisible();
+  // 5.0.5.5 preflight: the server's own encryption self-test is reported before a token is entered.
+  await expect(page.getByTestId("encryption-status")).toHaveText(/^Encryption ready · AES-256-GCM self-test passed on this server · key generation 1$/);
+  await expect(page.getByRole("button", { name: "Check and save token" })).toBeVisible();
   await fillToken(page);
   await expect(page.getByTestId("token-message")).toContainText("saved encrypted on this server");
   await expect(page.getByTestId("token-input")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Connected with your personal token" })).toBeVisible();
   await expect(page.locator(".sync-indicator")).toContainText("Synced", { timeout: 30_000 });
   const status = await (await page.request.get(BFF + "/connection", { headers: { "x-northstar-bff": "1" } })).json();
-  expect(status).toMatchObject({ authMode: "personal-token", state: "connected", credential: { state: "active" } });
+  expect(status).toMatchObject({ authMode: "personal-token", state: "connected", credential: { state: "active", keyGeneration: 1 }, encryption: { ready: true, keyGeneration: 1, previousKey: false } });
   expect(await audit(page)).toContain("\"connected\"");
+});
+
+test("J121 Stage D: when the server reports encryption not ready, the page says so with the recovery step and offers no token field", async ({ page }) => {
+  // The Worker's exact answer for a missing key (apps/worker/test/personal-token.test.ts proves the server side in the
+  // local runtime with the production configuration); here the page is shown that answer.
+  const message = "Encryption is not ready on this NORTHSTAR server (NORTHSTAR_CREDENTIAL_KEY_G1 is required in personal-token mode). No Canvas token can be saved; do not create one yet. Recovery: re-run the approved deployment, which creates a missing key.";
+  await page.route("**" + BFF + "/connection", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { class: "bridge-unavailable", status: null, retryAfterMs: null, message } }) }));
+  await page.reload();
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(page.getByText("NORTHSTAR server · Canvas not configured")).toBeVisible();
+  await expect(page.getByTestId("token-input")).toHaveCount(0);
+  // A server that loaded its key but failed the self-test: the panel shows the alert and the save button stays disabled.
+  await page.unroute("**" + BFF + "/connection");
+  await page.route("**" + BFF + "/connection", async route => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...real, encryption: { ready: false, keyGeneration: 1, previousKey: false } }) });
+  });
+  await page.reload();
+  await expect(page.getByTestId("encryption-status")).toHaveText(/^Encryption is not ready on this server, so no token can be saved\. Do not create a Canvas token yet/);
+  await page.getByLabel("Canvas address").fill(HOST);
+  await page.getByTestId("token-input").fill(SYNTHETIC_TOKEN);
+  await expect(page.getByRole("button", { name: "Check and save token" })).toBeDisabled();
 });
 
 test("J118 Stage D: an expired sign-in is refused before Canvas is contacted, and the owner is led through recovery", async ({ page }) => {

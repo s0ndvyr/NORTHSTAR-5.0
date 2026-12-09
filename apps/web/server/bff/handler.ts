@@ -1,10 +1,10 @@
-import { BFF_BASE_PATH, BFF_CONTRACT_VERSION, BFF_HEADER, type BffConnectionStatus, type BffReadResponse, type RevocationResult } from "../../src/domain/bff-contract";
+import { BFF_BASE_PATH, BFF_CONTRACT_VERSION, BFF_HEADER, type BffConnectionStatus, type BffEncryptionStatus, type BffReadResponse, type RevocationResult } from "../../src/domain/bff-contract";
 import { scopeKeyOf, validateReadRequest, type ProviderReadRequest } from "../../src/domain/canvas-resources";
 import type { ProviderErrorClass } from "../../src/domain/provider-store";
 import { FIXTURE_SCENARIOS, type FixtureScenario } from "../fixtures/canvas-fixture-data";
 import { canvasScopesFor, canvasUrlFor, nextLinkFrom, validateNextLink } from "./canvas-allowlist";
 import { gateOf, type BffConfig } from "./config";
-import { constantTimeEqual, openCredential, openJson, pkceChallenge, sealCredential, pkceVerifier, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
+import { constantTimeEqual, credentialKeyGenerationOf, credentialSelfTest, openCredential, openJson, pkceChallenge, sealCredential, pkceVerifier, randomToken, redact, sealJson, signValue, verifyValue } from "./crypto";
 import { createMemorySessionStore, type BffSessionRecord, type BffSessionStore } from "./session-store";
 import { createMemoryCredentialStore, normalizeInstitutionOrigin, plausibleToken, type CanvasCredentialRecord, type CredentialStore } from "./credential-store";
 
@@ -185,7 +185,23 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
   const credentialError = (errorClass: string, status: number, message: string, retryAfterMs: number | null = null) =>
     jsonResponse({ error: { class: errorClass, status: null, retryAfterMs, message } }, status);
 
-  function tokenStatus(record: CanvasCredentialRecord | null): BffConnectionStatus {
+  /**
+   * 5.0.5.5 encryption preflight. Before any token is entered, the status reports whether this server can actually
+   * encrypt and authenticate-decrypt with its configured key (a throw-away self-test; no Canvas request, no secret
+   * returned or logged). A success is remembered for this configuration; a failure is re-checked on the next request.
+   */
+  let encryptionCheck: Promise<BffEncryptionStatus> | null = null;
+  function encryptionStatus(): Promise<BffEncryptionStatus> {
+    encryptionCheck ??= (async () => {
+      const ring = config.credentialKeys;
+      const ready = ring ? await credentialSelfTest(ring, "canvas-personal-token|preflight|" + config.tenantOrigin) : false;
+      if (!ready) { encryptionCheck = null; credentialEvent("encryption-not-ready", 503); }
+      return { ready, keyGeneration: ring ? ring.current.generation : null, previousKey: Boolean(ring?.previous) };
+    })();
+    return encryptionCheck;
+  }
+
+  async function tokenStatus(record: CanvasCredentialRecord | null): Promise<BffConnectionStatus> {
     const connected = record?.state === "active" && record.tenantOrigin === config.tenantOrigin;
     return {
       bridge: "northstar-bff", contractVersion: BFF_CONTRACT_VERSION, mode: config.mode, gate: gateOf(config),
@@ -193,7 +209,12 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       tenantScope: config.tenantScope, tenantOrigin: config.tenantOrigin, user: connected ? record!.user : null,
       grantedResources: connected ? config.enabledResources : [], connectedAt: connected ? record!.savedAt : null,
       authMode: "personal-token",
-      credential: record ? { state: connected ? "active" : record.state === "active" ? "unreadable" : record.state, savedAt: record.savedAt, validatedAt: record.validatedAt, stateChangedAt: record.stateChangedAt } : null,
+      credential: record ? {
+        state: connected ? "active" : record.state === "active" ? "unreadable" : record.state, savedAt: record.savedAt, validatedAt: record.validatedAt, stateChangedAt: record.stateChangedAt,
+        // Which key generation the stored envelope depends on (read from its key id; nothing is decrypted).
+        keyGeneration: config.credentialKeys ? credentialKeyGenerationOf(config.credentialKeys, record.envelope) : null,
+      } : null,
+      encryption: await encryptionStatus(),
     };
   }
 
@@ -250,6 +271,8 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
   async function saveCredential(request: Request): Promise<Response> {
     if (!trustedAppRequest(request)) return credentialError("invalid-request", 403, "Request not accepted");
     if (!gateOf(config).open) return credentialError("gate-closed", 403, gateOf(config).reason);
+    // 5.0.5.5: never accept a token the server could not encrypt; checked before the body is read or Canvas contacted.
+    if (!(await encryptionStatus()).ready) return credentialError("encryption-unavailable", 503, "Encryption is not ready on this server. Nothing was sent to Canvas or saved.");
     const accountId = accountOf(request);
     if (!accountId) return credentialError("owner-auth-required", 401, "Sign in to this NORTHSTAR server first");
     if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) return credentialError("invalid-request", 415, "JSON required");
@@ -297,7 +320,7 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
     await credentials.put(record);
     credentialFailures.delete(accountId);
     credentialEvent(existing ? "replaced" : "connected", 200);
-    return jsonResponse(tokenStatus(record));
+    return jsonResponse(await tokenStatus(record));
   }
 
   /** Requests from the app itself: custom header present, and (when the browser sends them) same-origin signals. */
@@ -505,7 +528,7 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       if (!trustedAppRequest(request)) return errorResponse("invalid-request", 403, "Request not accepted");
       if (config.authMode === "personal-token") {
         const accountId = accountOf(request);
-        return jsonResponse(tokenStatus(accountId ? await credentials.get(accountId) : null));
+        return jsonResponse(await tokenStatus(accountId ? await credentials.get(accountId) : null));
       }
       return jsonResponse(statusOf(await session(request)));
     }
@@ -582,7 +605,7 @@ export function createBffHandler(config: BffConfig, options: BffHandlerOptions =
       const existing = await credentials.get(accountId);
       if (existing) { await credentials.delete(accountId); queues.delete("acct:" + accountId); credentialEvent("deleted", 200); }
       // NORTHSTAR cannot revoke a personal token for the owner; the answer tells them to delete it in Canvas.
-      return jsonResponse({ ...tokenStatus(null), revocation: existing ? "deleted" : "none" });
+      return jsonResponse({ ...(await tokenStatus(null)), revocation: existing ? "deleted" : "none" });
     }
 
     if (route === "/disconnect" && method === "POST") {

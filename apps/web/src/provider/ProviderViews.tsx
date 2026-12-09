@@ -313,9 +313,13 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<[boolean, string] | null>(null);
   const connected = status.state === "connected";
+  // 5.0.5.5 encryption preflight, reported by the server before any token is entered. An older server omits it.
+  const encryption = status.encryption ?? null;
+  const encryptionBlocked = encryption !== null && !encryption.ready;
+  const olderKey = encryption?.ready && credential?.keyGeneration != null && encryption.keyGeneration !== null && credential.keyGeneration < encryption.keyGeneration;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !token) return;
+    if (busy || !token || encryptionBlocked) return;
     const value = token;
     setToken("");
     setBusy(true);
@@ -330,11 +334,15 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
   const plain = { autoComplete: "off", autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const;
   return <section className="panel" aria-label="Personal access token" data-testid="token-panel"><span className="eyebrow">PERSONAL ACCESS TOKEN</span>
     <h3>{connected ? "Connected with your personal token" : credential?.state === "invalid" ? "Your token stopped working" : credential?.state === "unreadable" ? "Your saved token cannot be used" : "Connect with a personal access token"}</h3>
+    {encryption && <p className={encryption.ready ? "editor-hint" : "form-error"} role={encryption.ready ? undefined : "alert"} data-testid="encryption-status">{encryption.ready
+      ? "Encryption ready · AES-256-GCM self-test passed on this server · key generation " + encryption.keyGeneration + (encryption.previousKey ? " (previous generation still configured for rotation)" : "")
+      : "Encryption is not ready on this server, so no token can be saved. Do not create a Canvas token yet; the owner re-runs the approved deployment (recovery guide) and reloads this page."}</p>}
+    {olderKey && <p className="editor-hint" data-testid="token-key-note">Your saved token is still encrypted with key generation {credential!.keyGeneration}. It is re-encrypted with generation {encryption!.keyGeneration} on the next synchronization.</p>}
     {credential && <p className="editor-hint" data-testid="token-status">{TOKEN_STATE[credential.state]} · saved {when(credential.savedAt)} · last checked {when(credential.validatedAt)}{credential.state !== "active" ? ". Paste a new token below; cached data and your notes are kept." : ""}</p>}
     {provider.serverOwner && !provider.serverOwner.authenticated ? <p className="editor-hint">Sign in to this server above first.</p> : !connected || replacing ? <form className="token-form" onSubmit={event => void submit(event)} autoComplete="off">
       {field("Canvas address", <input type="text" inputMode="url" {...plain} value={institution} maxLength={255} onChange={event => setInstitution(event.target.value)}/>)}
       {field("Personal access token", <input type="password" {...plain} value={token} maxLength={256} onChange={event => setToken(event.target.value)} data-testid="token-input"/>)}
-      <div className="editor-actions"><button className="primary-action" type="submit" disabled={busy || !token || !institution}>{busy ? "Checking…" : connected ? "Replace token" : "Check and save token"}</button></div>
+      <div className="editor-actions"><button className="primary-action" type="submit" disabled={busy || !token || !institution || encryptionBlocked}>{busy ? "Checking…" : connected ? "Replace token" : "Check and save token"}</button></div>
     </form> : <button className="quiet-action" onClick={() => { setReplacing(true); setMessage(null); }}>Replace token</button>}
     {message && <p className={message[0] ? "editor-hint" : "form-error"} role={message[0] ? "status" : "alert"} data-testid="token-message">{message[1]}</p>}
     <details className="token-help"><summary>Creating a token, and how it is protected</summary><ul className="editor-hint">

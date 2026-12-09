@@ -145,6 +145,35 @@ export async function sealCredential(ring: CredentialKeyring, plaintext: string,
   return [CREDENTIAL_ENVELOPE_VERSION, id, base64url(nonce), base64url(ciphertext)].join(".");
 }
 
+/**
+ * 5.0.5.5 encryption preflight: seals and opens a random, throw-away value with the current key (and opens it with nothing
+ * else). True only when AES-256-GCM encryption and authenticated decryption both work in this runtime with this key.
+ * The probe value is random, never stored, never logged and never returned; the key is never exposed.
+ */
+export async function credentialSelfTest(ring: CredentialKeyring, aad: string): Promise<boolean> {
+  try {
+    const probe = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const sealed = await sealCredential(ring, probe, aad);
+    const opened = await openCredential(ring, sealed, aad);
+    const tampered = await openCredential(ring, sealed, aad + "|other");
+    return opened.ok && opened.plaintext === probe && !opened.needsRotation && !tampered.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which key generation sealed an envelope, read from its key id WITHOUT decrypting it: the current or the previous
+ * generation's number, or null when no configured key matches (the envelope cannot be opened) or there is no envelope.
+ * Used to show whether a stored credential still depends on the previous key during a rotation.
+ */
+export function credentialKeyGenerationOf(ring: CredentialKeyring, envelope: string | null): number | null {
+  const parts = typeof envelope === "string" ? envelope.split(".") : [];
+  if (parts.length !== 4 || parts[0] !== CREDENTIAL_ENVELOPE_VERSION) return null;
+  const match = [ring.current, ring.previous].find(candidate => candidate && candidate.id === parts[1]);
+  return match ? match.generation : null;
+}
+
 export async function openCredential(ring: CredentialKeyring, envelope: string, aad: string): Promise<CredentialOpenResult> {
   const parts = typeof envelope === "string" ? envelope.split(".") : [];
   if (parts.length !== 4 || parts[0] !== CREDENTIAL_ENVELOPE_VERSION || envelope.length > 4096) return { ok: false, reason: "malformed" };

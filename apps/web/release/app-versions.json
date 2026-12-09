@@ -85,6 +85,13 @@
       "recorded": "2026-12-09",
       "note": "5.0.5.4 Stage D: personal-token read-only Canvas at nnps.instructure.com; qualified for the owner's deployment approval",
       "frozenOn": "2026-12-09"
+    },
+    {
+      "version": "5.0.5.5",
+      "fingerprint": "sha256:bf5a156bb6918542da7027252db5ec708c398df624afd68c6f07716a4932b6b0",
+      "frozen": false,
+      "recorded": "2026-12-09",
+      "note": ""
     }
   ]
 }

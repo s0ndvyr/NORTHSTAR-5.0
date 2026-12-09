@@ -31,7 +31,22 @@ export interface BffConnectionStatus {
   /** 5.0.5.4: how this server authenticates to Canvas. Older servers omit it (= "oauth"). */
   authMode?: "oauth" | "personal-token";
   /** 5.0.5.4, personal-token mode: what the server holds. Never the token itself, nor any part of it. */
-  credential?: { state: "active" | "invalid" | "unreadable"; savedAt: string; validatedAt: string; stateChangedAt: string } | null;
+  credential?: {
+    state: "active" | "invalid" | "unreadable"; savedAt: string; validatedAt: string; stateChangedAt: string;
+    /** 5.0.5.5: the key generation the stored envelope was sealed with (from its key id, not decrypted); null = no configured key opens it. */
+    keyGeneration?: number | null;
+  } | null;
+  /** 5.0.5.5, personal-token mode: the server's encryption preflight. Never the key or any part of it. */
+  encryption?: BffEncryptionStatus;
+}
+
+/** 5.0.5.5: whether the server can encrypt and authenticate-decrypt with its configured key (a throw-away self-test). */
+export interface BffEncryptionStatus {
+  ready: boolean;
+  /** The current key generation (secret NORTHSTAR_CREDENTIAL_KEY_G<n>), or null when no key is configured. */
+  keyGeneration: number | null;
+  /** True during a rotation, while the previous generation is still configured to open older envelopes. */
+  previousKey: boolean;
 }
 
 /**
@@ -41,7 +56,7 @@ export interface BffConnectionStatus {
 export type CredentialErrorClass =
   | "institution-invalid" | "institution-not-allowed" | "token-format" | "token-rejected" | "token-forbidden"
   | "canvas-unavailable" | "reauthentication-required" | "rate-limited" | "gate-closed" | "invalid-request" | "schema"
-  | "owner-auth-required" | "network";
+  | "owner-auth-required" | "network" | "encryption-unavailable";
 
 export function credentialErrorMessage(errorClass: string, institutionHost: string | null): string {
   const messages: Record<string, string> = {
@@ -55,6 +70,7 @@ export function credentialErrorMessage(errorClass: string, institutionHost: stri
     "rate-limited": "Too many attempts. Wait a few minutes.",
     "gate-closed": "Canvas access is not enabled on this server yet.",
     "owner-auth-required": "Sign in to this NORTHSTAR server first.",
+    "encryption-unavailable": "Encryption is not ready on this NORTHSTAR server, so no token can be saved. Your token was not sent anywhere. Do not create a new Canvas token until the Canvas page reports encryption as ready.",
   };
   return messages[errorClass === "network" ? "canvas-unavailable" : errorClass] ?? "The token could not be saved. Nothing was stored.";
 }
@@ -117,7 +133,11 @@ export function parseConnectionStatus(value: unknown): BffConnectionStatus | nul
   if (value.authMode !== undefined && value.authMode !== "oauth" && value.authMode !== "personal-token") return null;
   const credential = value.credential;
   if (credential !== undefined && credential !== null && (!isObject(credential) || !["active", "invalid", "unreadable"].includes(String(credential.state))
-    || typeof credential.savedAt !== "string" || typeof credential.validatedAt !== "string" || typeof credential.stateChangedAt !== "string")) return null;
+    || typeof credential.savedAt !== "string" || typeof credential.validatedAt !== "string" || typeof credential.stateChangedAt !== "string"
+    || !(credential.keyGeneration === undefined || credential.keyGeneration === null || (Number.isInteger(credential.keyGeneration) && (credential.keyGeneration as number) >= 1)))) return null;
+  const encryption = value.encryption;
+  if (encryption !== undefined && (!isObject(encryption) || typeof encryption.ready !== "boolean" || typeof encryption.previousKey !== "boolean"
+    || !(encryption.keyGeneration === null || (Number.isInteger(encryption.keyGeneration) && (encryption.keyGeneration as number) >= 1)))) return null;
   // Defence in depth: a status that carries anything token-shaped is refused rather than shown or stored.
   if (/"(token|access_token|envelope|refresh_token)"/i.test(JSON.stringify(value))) return null;
   return value as unknown as BffConnectionStatus;

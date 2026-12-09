@@ -149,6 +149,47 @@ describe("personal-token mode fails closed without its encryption key", () => {
   });
 });
 
+describe("encryption preflight with the production Stage D configuration (canvas mode, local runtime; 5.0.5.5)", () => {
+  // The committed Stage D values (wrangler.jsonc), with the key supplied, missing or malformed as a Worker secret. The
+  // connection status is read only: no token is sent and no Canvas read is requested.
+  const STAGE_D = { NORTHSTAR_BFF_MODE: "canvas", NORTHSTAR_CANVAS_AUTH: "personal-token", NORTHSTAR_CANVAS_ORIGIN: "https://nnps.instructure.com",
+    NORTHSTAR_CANVAS_AUTHORIZATION_RECORD: "NSX-027 owner attestation 2026-12-08 school office permission" };
+  const statusWith = async (secrets: Record<string, string>) => {
+    const worker = await startWorker({ vars: STAGE_D, secrets });
+    try {
+      const signedOut = await browser(worker).request(API + "/connection", { headers: APP });
+      const client = browser(worker);
+      await client.login();
+      const response = await client.request(API + "/connection", { headers: APP });
+      return { signedOut: { status: signedOut.status, body: await signedOut.text() }, status: response.status, text: await response.text() };
+    } finally { await worker.server.close(); }
+  };
+
+  it("with the key: the signed-in status reports encryption ready (generation 1) before any token exists", async () => {
+    const result = await statusWith({ NORTHSTAR_CREDENTIAL_KEY_G1: CREDENTIAL_KEY });
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.text)).toMatchObject({ mode: "canvas", authMode: "personal-token", tenantScope: "nnps.instructure.com", state: "disconnected",
+      gate: { open: true }, credential: null, encryption: { ready: true, keyGeneration: 1, previousKey: false } });
+    expect(result.text).not.toContain(CREDENTIAL_KEY);
+    expect(result.signedOut.status).toBe(401);
+    expect(result.signedOut.body).not.toMatch(/encryption|NORTHSTAR_CREDENTIAL/i);
+  });
+
+  it("without the key, or with a malformed one: the owner sees that encryption is not ready and how to recover; the value never appears", async () => {
+    const short = Buffer.alloc(16, 9).toString("base64url");
+    for (const secrets of [{}, { NORTHSTAR_CREDENTIAL_KEY_G1: short }, { NORTHSTAR_CREDENTIAL_KEY_G1: "not base64url!" }] as Array<Record<string, string>>) {
+      const result = await statusWith(secrets);
+      expect(result.status).toBe(503);
+      const error = JSON.parse(result.text).error;
+      expect(error.class).toBe("bridge-unavailable");
+      expect(error.message).toMatch(/^Encryption is not ready on this NORTHSTAR server \(NORTHSTAR_CREDENTIAL_KEY_G1 .*\)\. No Canvas token can be saved; do not create one yet\. Recovery: re-run the approved deployment, which creates a missing key\.$/);
+      expect(error.message.length).toBeLessThanOrEqual(300);
+      if (secrets.NORTHSTAR_CREDENTIAL_KEY_G1) expect(result.text).not.toContain(secrets.NORTHSTAR_CREDENTIAL_KEY_G1);
+      expect(result.signedOut.status).toBe(401);
+    }
+  });
+});
+
 describe("the AI path cannot reach the Canvas credential ($0 AI policy, 5.0.5.4)", () => {
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   it("the AI modules import nothing that holds, opens or stores the token or its key", () => {
