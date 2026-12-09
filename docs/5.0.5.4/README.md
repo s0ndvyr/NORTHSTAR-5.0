@@ -31,6 +31,7 @@
 
 | Document | Purpose |
 |---|---|
+| [PRODUCTION-APPROVAL-PACKET-5.0.5.4.md](PRODUCTION-APPROVAL-PACKET-5.0.5.4.md) | Stage D production approval: migration 0003, key provisioning, rollback, the deployment runs, security confirmation, decisions A–C |
 | [STAGE-D-5.0.5.4.md](STAGE-D-5.0.5.4.md) | Stage D: configuration, NSX-027 assessment, preflight, new security journeys, migration 0003 approval request, owner actions |
 | [TRACKER-5.0.5.4.md](TRACKER-5.0.5.4.md) | Requirement tracker with the seven separate status columns |
 | [OWNER-CONNECTION-GUIDE-5.0.5.4.md](OWNER-CONNECTION-GUIDE-5.0.5.4.md) | Owner steps: NSX-027 reference, migration approval, deployment, saving the token on the iPad, verification |
