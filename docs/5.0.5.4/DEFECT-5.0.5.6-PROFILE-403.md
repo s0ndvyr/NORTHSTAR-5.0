@@ -109,6 +109,11 @@ A school can deny the profile to students while still letting them read their ow
 - build: JS 811.60 kB (gzip 236.53 kB);
 - bundle budgets passed.
 
-The full `qualify.sh` result is in `evidence/`.
+**Full qualification:**
+- `qualify.sh` on `28f840b`: 26/26 (evidence/QUALIFICATION-5.0.5.6-28f840b.md).
+- GitHub run 48358442365: qualification success.
+- Web Qualification run 48358456965: success.
+
+**Deployment:** run 48358442365 is waiting for the owner's approval.
 
 **Not verified:** these tests show how NORTHSTAR handles Canvas's documented answers. They do not show what `nnps.instructure.com` permits this token. That becomes known only when the owner connects on the deployed 5.0.5.6.

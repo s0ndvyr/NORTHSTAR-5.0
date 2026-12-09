@@ -80,3 +80,12 @@ The run report shows:
 - other Workers unchanged.
 
 Claude's own checks afterwards are in STAGE-D-DELIVERY-5.0.5.5.md §8.2.
+
+## Release candidate 5.0.5.6, commit 28f840b (2026-12-09)
+
+| Run | Job | Result |
+|---|---|---|
+| 48358442365 "NORTHSTAR 505 — Qualify and deploy" | Qualification / Typecheck and production build | **success** |
+| 48358442365 | Check that deployments need the owner's approval | **success** |
+| 48358442365 | Deploy to northstar-505 | **waiting** for the owner's review. Nothing deployed; production still serves 5.0.5.5 |
+| 48358456965 "NORTHSTAR Web Qualification" | Typecheck and production build | **success** |
