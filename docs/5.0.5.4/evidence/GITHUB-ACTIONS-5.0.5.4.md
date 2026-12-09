@@ -56,3 +56,13 @@ Commit `953484d5af45f2a9e3249233b835352e0a9c06b5` is version 5.0.5.5, frozen. It
 - 48099679236 (0325574, 5.0.5.3): still **waiting**. The owner rejects it.
 
 Production at the time of writing: `{"worker":"northstar-505","version":"5.0.5.2","ok":true}`.
+
+## Deployment events, 2026-12-09 (read from GitHub after the owner's report)
+
+| Time (UTC) | Run | Event |
+|---|---|---|
+| 13:06:22 | 48291180353 attempt 1 | Deploy job **cancelled** before it ran |
+| 15:19:59 → 15:20:53 | 48099679236 (0325574, 5.0.5.3, Stage A) | **Approved and deployed.** Report: live health `5.0.5.3`, D1 check found no pending migration for 5.0.5.3, `NORTHSTAR_BFF_SECRET` kept, owner sign-in hash set from the environment secret, all live checks passed, other Workers unchanged |
+| 15:36:5x → 15:37:24 | 48291180353 attempt 2 (953484d, 5.0.5.5, Stage D) | Approved. **Failed at step 11** (D1 check). `NORTHSTAR_D1_MIGRATION_APPROVAL` was **empty** in the step's environment. `wrangler d1 migrations list DB --remote` listed `0003_canvas_credentials.sql` to apply. Steps 12–19 (migration, keys, deploy, secrets, live checks) were **skipped** |
+
+Production at 15:46Z: `{"worker":"northstar-505","version":"5.0.5.3","ok":true}`. The app and the Canvas page answer 200; the provider status is 401 `owner-auth-required` when signed out.

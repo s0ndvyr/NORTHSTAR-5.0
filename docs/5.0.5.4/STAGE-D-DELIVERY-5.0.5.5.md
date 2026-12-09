@@ -208,17 +208,40 @@ The source notes and the sync indicator show these labels.
 
 | Item | Value |
 |---|---|
-| Production URL | **https://northstar-505.s0ndvyr.workers.dev** (Worker `northstar-505`, D1 `northstar-505`, GitHub environment `northstar-505`). Today it serves **5.0.5.2** (Stage A, Canvas off), and the sign-in page and app load |
+| Production URL | **https://northstar-505.s0ndvyr.workers.dev** (Worker `northstar-505`, D1 `northstar-505`, GitHub environment `northstar-505`). Since 2026-12-09 15:20Z it serves **5.0.5.3** (commit `0325574`, Stage A, Canvas off), from run 48099679236, which was approved. The app and the sign-in page load |
 | Release candidate | 5.0.5.5, commit `953484d`. Local qualification 26/26 (evidence/QUALIFICATION-5.0.5.5-953484d.md); GitHub qualification success |
-| Deploy run | **48291180353**. Its deploy job is pending behind 48099679236 (evidence/GITHUB-ACTIONS-5.0.5.4.md) |
-| Migration | `0003_canvas_credentials`, pending, needing `NORTHSTAR_D1_MIGRATION_APPROVAL` (PRODUCTION-APPROVAL-PACKET §1, §6A) |
-| Old runs | 48099679236 (5.0.5.3) is **waiting** and must be **rejected**, never approved. 48131156620 was cancelled by GitHub. 48205088266 (5.0.5.4) was cancelled by GitHub when the 5.0.5.5 run queued |
+| Deploy run | **48291180353**. Attempt 1 was cancelled at 13:06Z. Attempt 2 was approved, then **stopped at the database check at 15:37Z**, because `NORTHSTAR_D1_MIGRATION_APPROVAL` reached the job **empty**. Nothing from 5.0.5.5 was deployed (§8.1) |
+| Migration | `0001`, `0002` applied; **`0003_canvas_credentials` pending** (Wrangler's remote list at 15:37:24Z) |
+| Old runs | 48099679236 (5.0.5.3) **completed, deployed**. It must not be re-run. 48131156620 and 48205088266 were cancelled by GitHub |
+
+### 8.1 Failed deployment, 2026-12-09 (run 48291180353, attempt 2)
+
+**What the log shows (job 148328004776, step 11):**
+- The step's environment had `NORTHSTAR_D1_MIGRATION_APPROVAL:` set to an empty value. GitHub variables are not masked, so a set value would have been printed.
+- `wrangler d1 migrations list DB --remote` read D1 `northstar-505`, the database in `wrangler.jsonc`, and listed one migration to apply: `0003_canvas_credentials.sql`.
+- The guard stopped the job: "The deployed database needs the additive migration(s) 0003_canvas_credentials … set NORTHSTAR_D1_MIGRATION_APPROVAL to exactly "0003_canvas_credentials", then re-run this workflow. Nothing was deployed."
+
+**Cause:** GitHub had no non-empty Actions *variable* with that exact name visible to the `northstar-505` environment (or to the repository) when the job ran. The workflow reads it correctly (`${{ vars.NORTHSTAR_D1_MIGRATION_APPROVAL }}` in the job that uses `environment: northstar-505`). The database binding and the migration list were correct. **It is not a workflow defect, and no code changed.**
+
+The likely reasons are one of:
+- it was not created;
+- it was created as a **secret** rather than a variable;
+- it was created in another environment;
+- it was created after 15:37Z.
+
+The session's GitHub access cannot read environment settings, so which one it was is not known.
+
+**What changed in production:**
+- During this run, nothing: the migration, key, deploy and secret steps were all skipped.
+- Earlier, run 48099679236 did change production at 15:20Z. It deployed 5.0.5.3 (Stage A), kept `NORTHSTAR_BFF_SECRET`, set the owner sign-in hash from the environment secret, and passed its live checks. Other Workers were unchanged.
+- No encryption key exists yet; 5.0.5.3 has no key step.
 
 **Owner steps, in order (no other approvals are needed):**
 
-1. **GitHub › Actions › "NORTHSTAR 505 — Qualify and deploy" › run 48099679236 › Review deployments › select `northstar-505` › Reject.**
-2. **GitHub › Settings › Environments › `northstar-505` › Environment variables › Add variable:** `NORTHSTAR_D1_MIGRATION_APPROVAL` = `0003_canvas_credentials`.
-3. **Approve run 48291180353 (5.0.5.5, commit `953484d`):** open it in Actions, then Review deployments › `northstar-505` › Approve and deploy. Then tell Claude, who checks the run and production.
+1. **GitHub › Settings › Environments › `northstar-505`.** Under **Environment variables** (not *Environment secrets*), add or edit the variable `NORTHSTAR_D1_MIGRATION_APPROVAL` with the value `0003_canvas_credentials`: no quotes, no spaces.
+2. **GitHub › Actions › run 48291180353 › Re-run jobs › Re-run failed jobs.** When it waits, **Review deployments › `northstar-505` › Approve and deploy.** Do **not** re-run 48099679236. Then tell Claude, who checks the run and production.
+3. If the run stops again with the variable empty, a screenshot of the environment's *Variables* list (names only) settles it.
+
 4. **On the iPad, in Safari:**
    1. open `https://northstar-505.s0ndvyr.workers.dev`;
    2. Settings › About shows **5.0.5.5**;
