@@ -21,3 +21,21 @@ To proceed, the owner should:
 2. Approve run 48131156620 once it shows "waiting".
 
 Claude did neither.
+
+## Stage D commit adb9ced (2026-12-09)
+
+Commit `adb9cedcff755801cf82eec2ee22195a6ffd3181` is the Stage D configuration with version 5.0.5.4 frozen. It is the same commit that passed local qualification (QUALIFICATION-5.0.5.4-adb9ced.md).
+
+| Run | Job | Result |
+|---|---|---|
+| 48205088266 "NORTHSTAR 505 — Qualify and deploy" | Qualification / Typecheck and production build (2026-12-09T01:28:15Z → 01:44:33Z) | **success**. All 32 working steps passed, including the Worker tests, the Worker browser journeys, the CSP build and the O-2 build |
+| 48205088266 | Check that deployments need the owner's approval | **success** |
+| 48205088266 | Deploy to northstar-505 | **pending**. It queues behind the older 5.0.5.3 run 48099679236, which still waits for review and holds the concurrency group `northstar-505-deployment`. Nothing deployed |
+| 48205094300 "NORTHSTAR Web Qualification" | Typecheck and production build (35 steps) | **success** |
+
+**Superseded runs:**
+- 48131156620 (ce40948) was cancelled by GitHub's concurrency handling when the newer run queued.
+- 48099679236 (0325574, 5.0.5.3) is still **waiting**. Claude's attempt to cancel it was refused by the session's permission check, so it is left for the owner to reject.
+- Approving 48099679236 would deploy older 5.0.5.3 code (Stage A).
+
+Production at the time of writing: `/api/northstar/v1/health` answers `{"worker":"northstar-505","version":"5.0.5.2","ok":true}`.
