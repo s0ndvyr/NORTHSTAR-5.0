@@ -157,11 +157,14 @@ describe("encryption preflight with the production Stage D configuration (canvas
   const statusWith = async (secrets: Record<string, string>) => {
     const worker = await startWorker({ vars: STAGE_D, secrets });
     try {
-      const signedOut = await browser(worker).request(API + "/connection", { headers: APP });
+      // Every body is read as soon as its response arrives: Miniflare's dispatchFetch requires it, and a body left
+      // unread while later requests run can be gone when read ("Body is unusable", GitHub run 48549923758 attempt 4).
+      const signedOutResponse = await browser(worker).request(API + "/connection", { headers: APP });
+      const signedOut = { status: signedOutResponse.status, body: await signedOutResponse.text() };
       const client = browser(worker);
-      await client.login();
+      await (await client.login()).text();
       const response = await client.request(API + "/connection", { headers: APP });
-      return { signedOut: { status: signedOut.status, body: await signedOut.text() }, status: response.status, text: await response.text() };
+      return { signedOut, status: response.status, text: await response.text() };
     } finally { await worker.server.close(); }
   };
 
