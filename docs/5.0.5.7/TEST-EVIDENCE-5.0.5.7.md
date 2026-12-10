@@ -4,7 +4,16 @@ Every number below comes from a run on the commit named; nothing is estimated or
 NORTHSTAR's local Canvas fixture (`server/fixtures/fixture-canvas.ts`) and never a real token. **Nothing here is evidence
 from the real `nnps.instructure.com` or from a physical iPad.**
 
-## 0. Latest: commit `5e812752d0f6080e3226ba8c866c33322a5f90e0` (test fix)
+## 0a. Latest: commit `9b384341c500849c5fd8edd17b26719b9561fe29` (connection-safe journey fixture)
+
+Local `qualify.sh` on a clean tree: `RESULT: ALL STEPS PASSED for commit 9b384341c500849c5fd8edd17b26719b9561fe29 tree e7daf08cda0715732a5baef3fc2c06741f4cadc6`
+— 28 steps; 646/646 unit (62 files, incl. the new guard), 108/108 Worker, browser 123 passed + 2 skipped (default),
+124 + 1 (CSP), 121 + 4 (O-2 gate closed), 12 Worker journeys.
+GitHub run [48590685817](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48590685817): qualification **success**
+(same counts), approval check **success**; deployment pending (queued behind run 48580621988's deployment, which waits for
+the owner). Also: O-2 closed build, simulated-provider project with `--repeat-each=3`: 84 passed, 0 failed.
+
+## 0. Commit `5e812752d0f6080e3226ba8c866c33322a5f90e0` (test fix)
 
 Local `qualify.sh`: `RESULT: ALL STEPS PASSED for commit 5e812752d0f6080e3226ba8c866c33322a5f90e0 tree cf86d370fda4d12e79b2c9f4ff137e101a3b1c20`
 (28 steps; 644/644 unit, 108/108 Worker, browser 123 + 124 + 121 passed with 2 / 1 / 4 build-variant skips, 12 Worker
@@ -44,7 +53,8 @@ Skips are the existing build-variant gates; no test was skipped, deleted or weak
 | [48540799527](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48540799527) | `a9a0476` | **failure**: J78 and J105 failed in all three builds (defects 7 and 8 below) |
 | [48547098106](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48547098106) | `b918160` | **failure**: Worker typecheck (defect 10) |
 | [48549923758](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48549923758) | `421db81` | attempts 1–3: qualification **success**, approval check failed closed (environment missing, then without Required reviewers); attempt 4: qualification **failure**, one Worker test `Body is unusable` (defect 11); attempt 5 started 15:34 by the owner |
-| [48580621988](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48580621988) | `5e81275` | **cancelled by GitHub** (concurrency) when attempt 5 of 48549923758 started; not a test result |
+| [48580621988](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48580621988) | `5e81275` | attempt 1 cancelled by GitHub (concurrency); attempt 2: qualification **success**, approval check **success**, deployment **waiting for the owner** |
+| [48590685817](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48590685817) | `9b38434` | qualification **success**, approval check **success**, deployment pending behind 48580621988 |
 
 In each run the approval check and the deployment are skipped when qualification fails. No run deployed anything.
 
@@ -85,6 +95,15 @@ from `server/bff/handler.ts`, 5 of the 13 server diagnostics tests fail; restore
     read at once (`MINIFLARE_ASSERT_BODIES_CONSUMED=true` flagged both: 8 errors before, 0 after). Fixed in `5e81275`
     (test only; assertions, configuration and product code unchanged). Other Worker tests leave status-only bodies
     unread; none reads a body late, so none can fail this way, and they were left unchanged.
+12. Intermittent (GitHub 48549923758 attempt 5, O-2 build): J68's first request, `POST /simulated/scenario`, failed with
+    `socket hang up`. Playwright sends all `page.request` calls of a worker through one keep-alive agent without an idle
+    timeout (Node ignores the server's `Keep-Alive: timeout=5` hint when the agent has no timeout), so journeys reuse each
+    other's connections (verified: 0 new connections for three later contexts); the preview server closes idle ones after
+    5 s, and J68 reused the socket J64 left about 6 s earlier. Not reproduced locally (a timing race; the trace artifact
+    could not be downloaded from this environment). Fixed in `9b38434`: `e2e/fixtures.mjs` sends every `page.request`
+    with `Connection: close` (verified: each request on its own connection), the nine journey files using `page.request`
+    import it, and `scripts/e2e-fixtures.test.mjs` enforces that (negative control: it fails when a file reverts).
+    No assertion, journey, server or product file changed.
 
 ## 5. Not tested here
 

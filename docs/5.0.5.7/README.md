@@ -9,4 +9,4 @@
 | [DECISIONS-5.0.5.7.md](DECISIONS-5.0.5.7.md) | D-5057-01 … D-5057-05 |
 | [PREVIEW-AND-OWNER-TESTING-5.0.5.7.md](PREVIEW-AND-OWNER-TESTING-5.0.5.7.md) | Preview set-up, deployment, iPad and Canvas testing, what to send back |
 
-Latest locally qualified commit: `5e812752d0f6080e3226ba8c866c33322a5f90e0` (app code identical to `421db81`) on `development/5.0.5.7-developer-console`.
+Latest qualified commit (local and GitHub): `9b384341c500849c5fd8edd17b26719b9561fe29` (app code identical to `421db81`) on `development/5.0.5.7-developer-console`.
