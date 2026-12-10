@@ -4,6 +4,12 @@ Every number below comes from a run on the commit named; nothing is estimated or
 NORTHSTAR's local Canvas fixture (`server/fixtures/fixture-canvas.ts`) and never a real token. **Nothing here is evidence
 from the real `nnps.instructure.com` or from a physical iPad.**
 
+## 0. Latest: commit `5e812752d0f6080e3226ba8c866c33322a5f90e0` (test fix)
+
+Local `qualify.sh`: `RESULT: ALL STEPS PASSED for commit 5e812752d0f6080e3226ba8c866c33322a5f90e0 tree cf86d370fda4d12e79b2c9f4ff137e101a3b1c20`
+(28 steps; 644/644 unit, 108/108 Worker, browser 123 + 124 + 121 passed with 2 / 1 / 4 build-variant skips, 12 Worker
+journeys). The Worker suite alone also passed 108/108 three consecutive times.
+
 ## 1. Full local qualification — commit `421db81b1c3c515f4e7838dd190708f88ff80348`
 
 Command: `bash apps/web/scripts/qualify.sh` on a clean tree (Node 22, as CI). Finished 2026-12-10T13:06:15Z.
@@ -37,7 +43,8 @@ Skips are the existing build-variant gates; no test was skipped, deleted or weak
 |---|---|---|
 | [48540799527](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48540799527) | `a9a0476` | **failure**: J78 and J105 failed in all three builds (defects 7 and 8 below) |
 | [48547098106](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48547098106) | `b918160` | **failure**: Worker typecheck (defect 10) |
-| [48549923758](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48549923758) | `421db81` | see the tracker (filled in from the finished run) |
+| [48549923758](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48549923758) | `421db81` | attempts 1–3: qualification **success**, approval check failed closed (environment missing, then without Required reviewers); attempt 4: qualification **failure**, one Worker test `Body is unusable` (defect 11); attempt 5 started 15:34 by the owner |
+| [48580621988](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48580621988) | `5e81275` | **cancelled by GitHub** (concurrency) when attempt 5 of 48549923758 started; not a test result |
 
 In each run the approval check and the deployment are skipped when qualification fails. No run deployed anything.
 
@@ -73,6 +80,11 @@ from `server/bff/handler.ts`, 5 of the 13 server diagnostics tests fail; restore
 9. After the move, an error or route change just before a navigation or crash could be lost (J125, J126, J131) — per-page
    pending records, immediate error writes, explicit transaction commit.
 10. Worker `env.ts` redeclared two generated bindings as optional (Worker typecheck) — removed.
+11. Intermittent (GitHub attempt 4 only): the encryption-preflight test helper `statusWith` left the signed-out response's
+    body unread across two further requests and never read the login response's body. Miniflare requires bodies to be
+    read at once (`MINIFLARE_ASSERT_BODIES_CONSUMED=true` flagged both: 8 errors before, 0 after). Fixed in `5e81275`
+    (test only; assertions, configuration and product code unchanged). Other Worker tests leave status-only bodies
+    unread; none reads a body late, so none can fail this way, and they were left unchanged.
 
 ## 5. Not tested here
 

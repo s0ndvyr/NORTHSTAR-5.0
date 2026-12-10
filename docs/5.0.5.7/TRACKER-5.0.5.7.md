@@ -3,7 +3,8 @@
 One phase, one release identity (5.0.5.7). Branch `development/5.0.5.7-developer-console`, created from `e7cd837`
 (the documentation head of `claude/northstar-5-0-1-impl-re525z`, whose deployed code is 5.0.5.6, commit
 `28f840b1d20289cc63c977463322487bac0352ac`). Implementation commits: `a9a0476` (console, diagnostics, Canvas tracing, preview path), `b918160` (IndexedDB history and
-regression fixes), `421db81` (Worker typecheck). **Qualified commit: `421db81b1c3c515f4e7838dd190708f88ff80348`.**
+regression fixes), `421db81` (Worker typecheck). Test fix: `5e81275` (encryption-preflight test helper reads each body at once). **Latest locally qualified commit:
+`5e812752d0f6080e3226ba8c866c33322a5f90e0`** (all steps passed). Its GitHub run 48580621988 was cancelled by concurrency.
 
 Status words: *Implemented* · *Locally tested* · *GitHub qualified* · *Verified in preview* · *Verified against real Canvas* ·
 *Deployed (production)* · *Production-verified*. A status is claimed only with evidence (TEST-EVIDENCE-5.0.5.7.md).
