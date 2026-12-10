@@ -2,7 +2,7 @@ import { resolveAssignmentDestination, type AssignmentDestination } from "../dom
 import { useState, type FormEvent, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, ArrowUpRight, BookOpen, CloudOff, RefreshCw, ShieldCheck } from "lucide-react";
-import { useProvider } from "./useProviderStore";
+import { useDataSource, useProvider } from "./useProviderStore";
 import { safeExternalUrl } from "../domain/external-links";
 import { reconciliationLabel, type AssignmentProviderDetail, type CourseProviderDetail, type ProviderViewIndex } from "../domain/academic-projection";
 import { CONTENT_COVERAGE, COVERAGE_LABELS } from "../domain/content-coverage";
@@ -219,6 +219,19 @@ function DeviceDataPanel({ orphaned }: { orphaned: number }) {
   </section>;
 }
 
+/** 5.0.5.7: which records the workspaces show and why (domain/data-source.ts): the same decision as the topbar label. */
+function DataSourcePanel() {
+  const source = useDataSource();
+  if (!source) return null;
+  const { hidden, coverage } = source;
+  return <section className="panel" aria-label="Data shown in NORTHSTAR" data-source-kind={source.kind}>
+    <span className="eyebrow">DATA SHOWN IN NORTHSTAR</span><h3>{source.label}</h3>
+    <p className="editor-hint">{source.detail}</p>
+    {source.hidesLocalDemo && <p className="editor-hint">{hidden.hiddenDemoRecords > 0 ? hidden.hiddenDemoRecords + " demo record" + (hidden.hiddenDemoRecords === 1 ? " is" : "s are") + " hidden from every workspace while " + (source.providerName ?? "Canvas") + " records are shown. They are still stored in this browser (Settings › Workspace keeps or archives them); nothing was deleted." : "No demo records are mixed in."}{hidden.hiddenPersonalRecords > 0 ? " " + hidden.hiddenPersonalRecords + " of your own record" + (hidden.hiddenPersonalRecords === 1 ? " belongs" : "s belong") + " to a demo course and " + (hidden.hiddenPersonalRecords === 1 ? "is" : "are") + " hidden with it, also still stored." : ""}</p>}
+    {coverage.total > 0 && <p className="editor-hint" data-coverage={coverage.succeeded + "/" + coverage.total}>Scopes read: {coverage.succeeded} of {coverage.total}{coverage.restricted ? " · not shared by " + (source.providerName ?? "Canvas") + ": " + coverage.restricted : ""}{coverage.failed ? " · not read this time: " + coverage.failed : ""}{coverage.pending ? " · in progress: " + coverage.pending : ""}. Areas a course does not share never block the rest, and no demo record fills them in.</p>}
+  </section>;
+}
+
 export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
   const provider = useProvider();
   const { state, bridge } = provider;
@@ -263,6 +276,7 @@ export function CanvasConnectionPage({ index }: { index: ProviderViewIndex }) {
       <details><summary>All scopes ({checkpoints.length})</summary>{checkpoints.map(checkpoint => <p className="editor-hint" key={checkpoint.scopeKey}>{checkpoint.scopeKey} · {SYNC_LABELS[checkpoint.status]}{checkpoint.partial ? " · partial, resumable" : ""}{checkpoint.lastSuccessAt ? " · last success " + when(checkpoint.lastSuccessAt) : ""}{checkpoint.retryAt ? " · retry after " + when(checkpoint.retryAt) : ""}</p>)}</details>
       {pending.map(operation => <p className="editor-hint" key={operation.operationId}>Saved on this device · pending check: {operation.description}</p>)}
     </section>}
+    <DataSourcePanel/>
     <section className="panel" aria-label="Content coverage"><span className="eyebrow">WHAT NORTHSTAR SHOWS</span><h3>Content coverage</h3>{CONTENT_COVERAGE.map(row => <p className="editor-hint" key={row.contentType}><b>{row.contentType}</b> · {COVERAGE_LABELS[row.support]} — {row.note}</p>)}</section>
     <section className="panel canvas-boundary-panel"><span className="eyebrow">INTEGRATION SAFEGUARDS</span><h3>How the connection is protected</h3><ul><li>Canvas operations run through the server-side NORTHSTAR bridge; your browser never keeps a Canvas token{tokenMode ? " (a personal token you enter goes once to this server, which stores it encrypted, and the field is cleared)" : ""}.</li><li>Only read-only requests on an exact allowlist are possible; native quizzes, assignment submissions, discussions and document editing stay with Canvas.</li><li>Official records and your personal data are stored separately; a refresh never overwrites your notes or plans, and conflicts are kept for your review.</li><li>Real Canvas access stays closed until the written authorization required by NSX-027 is recorded.</li></ul></section>
     {!provider.storageProblem && (connection || Object.keys(state.overlays).length > 0 || Object.keys(state.records).length > 0) && <DeviceDataPanel orphaned={index.orphanedOverlays.length}/>}

@@ -29,9 +29,14 @@ describe("unified workspace projection (NS-CAI-001, NS-CAI-010)", () => {
     expect(index.connected).toBe(false);
   });
 
-  it("adds each provider record once, with a stable canonical ID, next to local records", async () => {
+  it("adds each provider record once, with a stable canonical ID; demo fixtures are left out of the provider view (5.0.5.7)", async () => {
     const { view, local, index } = await projected();
-    expect(view.courses.length).toBe(local.courses.length + 3);
+    // 5.0.5.7 data-source policy: before, every demo course sat beside the provider's (local.courses.length + 3).
+    expect(local.courses.every(course => course.source === "demo")).toBe(true);
+    expect(view.courses.length).toBe(3);
+    expect(view.courses.every(course => course.source === "canvas")).toBe(true);
+    expect(index.localFilter).toMatchObject({ hidesLocalDemo: true, hiddenPersonalRecords: 0 });
+    expect(index.localFilter.hiddenDemoRecords).toBeGreaterThan(local.courses.length);
     expect(new Set(view.assignments.map(item => item.id)).size).toBe(view.assignments.length);
     expect(view.assignments.filter(item => item.source === "canvas").length).toBe(12);
     const bio = view.courses.find(course => course.code === "BIO 220")!;

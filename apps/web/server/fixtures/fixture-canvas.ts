@@ -171,6 +171,7 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       if (kind === "modules") return page(data.modules[course] ?? [], url, stringIds);
       if (kind === "pages") {
         if (scenario === "malformed-pages") return json({ unexpected: "shape" });
+        if (scenario === "pages-disabled" && course === IDS.bio) return json({ message: "That page has been disabled for this course" }, 404);
         return page((data.pages[course] ?? []).map(({ body: _body, ...rest }) => rest), url, stringIds);
       }
       const files = data.files[course];

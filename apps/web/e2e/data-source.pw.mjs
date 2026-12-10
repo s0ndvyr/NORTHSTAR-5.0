@@ -1,0 +1,162 @@
+import { test, expect } from "./fixtures.mjs";
+
+// 5.0.5.7 Canvas data-source integrity (J135–J140), on the iPad Pro 11-inch viewport. The real build, the real BFF and the
+// SIMULATED upstream (no Canvas tenant). Every check identifies demo records by their stored provenance (source: "demo")
+// and checks the screens for them, so a label can never pass while demo records are still shown.
+const BFF = "/api/northstar/v1";
+const KEY = "northstar-5-academic-demo-v1";
+const ROUTES = ["/", "/courses", "/assignments", "/calendar", "/gradebook", "/resources", "/study", "/review"];
+
+test.use({ viewport: { width: 1180, height: 820 } });
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("northstar-e2e-clean") !== "1") { localStorage.clear(); sessionStorage.setItem("northstar-e2e-clean", "1"); }
+  });
+});
+test.afterEach(async ({ page }) => { await scenario(page, "baseline"); });
+
+async function scenario(page, name) {
+  const response = await page.request.post(BFF + "/simulated/scenario", { headers: { "x-northstar-bff": "1", "content-type": "application/json" }, data: { scenario: name } });
+  expect(response.ok()).toBe(true);
+}
+async function connect(page) {
+  await page.goto("/integrations/canvas");
+  await page.getByRole("button", { name: "Connect Simulated provider" }).click();
+  await expect(page.getByRole("heading", { name: /^Connected · canvas\.simulated\.northstar\.invalid/ })).toBeVisible();
+  await expect(page.locator(".sync-indicator")).toContainText("Synced", { timeout: 30_000 });
+}
+/** Demo course codes and record titles, read from the stored workspace by provenance. */
+async function demoFingerprints(page) {
+  return page.evaluate(key => {
+    const stored = JSON.parse(localStorage.getItem(key));
+    const demo = list => (list ?? []).filter(item => item.source === "demo");
+    return {
+      codes: demo(stored.courses).map(course => course.code),
+      titles: [...demo(stored.assignments), ...demo(stored.events), ...demo(stored.gradeItems), ...demo(stored.resources)].map(item => item.title),
+      prompts: demo(stored.studyCards).map(card => card.prompt),
+      count: [stored.courses, stored.assignments, stored.events, stored.gradeItems, stored.resources, stored.studyCards].reduce((sum, list) => sum + demo(list).length, 0),
+    };
+  }, KEY);
+}
+async function expectNoDemoOnScreens(page, demo) {
+  for (const route of ROUTES) {
+    await page.goto(route);
+    await expect(page.locator("#main-content")).toBeVisible();
+    await page.waitForTimeout(250);
+    const text = await page.locator("#main-content").innerText();
+    for (const code of demo.codes) expect(text, route + " shows demo course " + code).not.toContain(code);
+    for (const title of [...demo.titles, ...demo.prompts]) expect(text, route + " shows demo record " + title).not.toContain(title);
+  }
+}
+const badge = page => page.locator(".topbar .data-source-state");
+
+test("J135 a new installation is the labelled demo workspace; connecting replaces every demo record on every screen (G1–G5, G11, G12)", async ({ page }) => {
+  await page.goto("/");
+  await expect(badge(page)).toHaveText("LOCAL DEMO DATA");
+  await expect(badge(page)).toHaveAttribute("data-source-kind", "demo");
+  const demo = await demoFingerprints(page);
+  expect(demo.codes.length).toBeGreaterThan(0);
+  await page.goto("/courses");
+  await expect(page.locator("#main-content")).toContainText(demo.codes[0]);
+
+  await connect(page);
+  // Baseline: one simulated course does not share Files (Canvas 403), so the sync is partial and says so.
+  await expect(badge(page)).toHaveText("SIMULATED PROVIDER DATA · PARTIAL SYNC");
+  await expect(badge(page)).toHaveAttribute("data-source-kind", "provider-partial");
+  const panel = page.getByRole("region", { name: "Data shown in NORTHSTAR" });
+  await expect(panel).toContainText(demo.count + " demo records are hidden from every workspace");
+  await expect(panel).toContainText("not shared by Simulated provider: 1");
+  await expectNoDemoOnScreens(page, demo);
+  await page.goto("/courses");
+  for (const code of ["BIO 220", "HIST 105"]) await expect(page.locator("#main-content")).toContainText(code); // CHEM 101 is concluded in Canvas
+  await expect(page.locator("#main-content")).toContainText("Simulated provider courses are official and read-only; demo courses are not shown");
+  // Nothing was deleted: the demo records are still stored in this browser.
+  expect((await demoFingerprints(page)).count).toBe(demo.count);
+  // The dashboard's own source line agrees with the badge.
+  await page.goto("/");
+  await expect(page.locator(".dash-footnote")).toContainText("Simulated provider connected (not Canvas)");
+  await expect(page.locator(".dash-footnote")).not.toContainText("Local demo workspace");
+});
+
+test("J136 the student's own records stay visible and labelled Yours beside Canvas; a record on a demo course is hidden, not deleted (G6)", async ({ page }) => {
+  await page.goto("/");
+  await expect(badge(page)).toHaveText("LOCAL DEMO DATA");
+  await page.evaluate(key => {
+    const stored = JSON.parse(localStorage.getItem(key));
+    const now = new Date().toISOString();
+    const course = { ...stored.courses[0], id: "course-own-j136", code: "OWN 136", name: "My own seminar", source: "northstar", updatedAt: now };
+    const template = stored.assignments.find(item => item.courseId === stored.courses[0].id);
+    const mine = { ...template, id: "asg-own-j136", courseId: course.id, title: "My own planning task J136", source: "northstar", updatedAt: now };
+    const onDemo = { ...template, id: "asg-own-demo-j136", title: "Mine on a demo course J136", source: "northstar", updatedAt: now };
+    stored.courses.push(course); stored.assignments.push(mine, onDemo); stored.revision += 1;
+    localStorage.setItem(key, JSON.stringify(stored));
+  }, KEY);
+  await page.reload();
+  await connect(page);
+  await page.goto("/assignments");
+  const row = page.locator(".assignment-row", { hasText: "My own planning task J136" });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator(".origin-label")).not.toHaveText("CANVAS");
+  await expect(page.locator(".assignment-row", { hasText: "Lab Report 3: Enzyme Kinetics" }).locator(".origin-label")).toHaveText("CANVAS");
+  await expect(page.locator("#main-content")).not.toContainText("Mine on a demo course J136");
+  await page.goto("/courses");
+  await expect(page.locator("#main-content")).toContainText("OWN 136");
+  await page.goto("/integrations/canvas");
+  await expect(page.getByRole("region", { name: "Data shown in NORTHSTAR" })).toContainText("1 of your own record belongs to a demo course and is hidden with it, also still stored.");
+  const kept = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).assignments.filter(item => item.id.endsWith("-j136")).map(item => item.title).sort(), KEY);
+  expect(kept).toEqual(["Mine on a demo course J136", "My own planning task J136"]);
+});
+
+test("J137 Files 403 and Pages 404 in a course are reported as not shared, everything else still arrives, no demo record fills the gap (G7, G8)", async ({ page }) => {
+  await page.goto("/");
+  const demo = await demoFingerprints(page);
+  await scenario(page, "pages-disabled");
+  await connect(page);
+  await expect(badge(page)).toHaveText("SIMULATED PROVIDER DATA · PARTIAL SYNC");
+  const panel = page.getByRole("region", { name: "Data shown in NORTHSTAR" });
+  await expect(panel).toContainText("Not shared by Simulated provider: Files in 1 scope, Pages in 1 scope.");
+  await expect(panel).not.toContainText("not read this time");
+  await page.goto("/assignments");
+  await expect(page.locator(".assignment-row", { hasText: "Lab Report 3: Enzyme Kinetics" })).toHaveCount(1); // BIO 220, the course without Pages
+  await expectNoDemoOnScreens(page, demo);
+});
+
+test("J138 offline, the Canvas records are labelled cached and demo records stay hidden (G9)", async ({ page, context }) => {
+  await page.goto("/");
+  const demo = await demoFingerprints(page);
+  await connect(page);
+  await page.goto("/assignments");
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await context.setOffline(true);
+  await expect(badge(page)).toHaveText("CACHED SIMULATED PROVIDER DATA");
+  await expect(badge(page)).toHaveAttribute("title", /This device is offline\. Showing the Simulated provider records saved in this browser\. Last successful sync /);
+  await expect(page.locator(".assignment-row", { hasText: "Lab Report 3: Enzyme Kinetics" })).toHaveCount(1);
+  const text = await page.locator("#main-content").innerText();
+  for (const title of demo.titles) expect(text).not.toContain(title);
+  await context.setOffline(false);
+  await expect(badge(page)).toHaveText("SIMULATED PROVIDER DATA · PARTIAL SYNC");
+});
+
+test("J139 disconnecting with cached data kept shows cached Canvas data, never a silent switch back to demo (G10)", async ({ page }) => {
+  await page.goto("/");
+  const demo = await demoFingerprints(page);
+  await connect(page);
+  await page.getByRole("button", { name: "Disconnect and keep cached data" }).click();
+  await expect(page.getByText("NOT CONNECTED")).toBeVisible();
+  await expect(badge(page)).toHaveText("CACHED SIMULATED PROVIDER DATA");
+  await expect(badge(page)).toHaveAttribute("title", /Simulated provider is disconnected\./);
+  await expectNoDemoOnScreens(page, demo);
+  await page.goto("/courses");
+  await expect(page.locator("#main-content")).toContainText("BIO 220");
+});
+
+test("J140 the Developer Console reports the same source (System Monitor row and the copied report)", async ({ page }) => {
+  await page.goto("/");
+  await connect(page);
+  await page.goto("/settings/developer");
+  const row = page.getByTestId("dc-row-data-source");
+  await expect(row).toHaveAttribute("data-state", "degraded");
+  await expect(row).toContainText("SIMULATED PROVIDER DATA · PARTIAL SYNC");
+  await expect(row).toContainText("demo records hidden (kept)");
+});

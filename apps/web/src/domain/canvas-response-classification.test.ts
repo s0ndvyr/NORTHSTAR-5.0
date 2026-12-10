@@ -31,6 +31,16 @@ describe("Canvas response classification (5.0.5.7)", () => {
     expect(classifyCanvasResponse(503, h({ "content-type": "text/html", server: "cloudflare" }), "<html></html>").classification).toBe("proxy-security-block");
   });
 
+  it("5.0.5.7: a 404 for a course area Canvas turned off is recorded as such (Pages disabled), without the message text", () => {
+    const disabled = classifyCanvasResponse(404, h(canvasJson), JSON.stringify({ message: "That page has been disabled for this course" }));
+    expect(disabled.classification).toBe("not-found");
+    expect(disabled.evidence.canvasError).toBe("feature-disabled");
+    expect(JSON.stringify(disabled)).not.toContain("That page");
+    expect(classifyCanvasResponse(404, h(canvasJson), JSON.stringify({ errors: [{ message: "The specified resource does not exist." }] })).evidence.canvasError).toBe("other");
+    // A 403 that says "user not authorized" is still a permission refusal, not a disabled area.
+    expect(classifyCanvasResponse(403, h(canvasJson), JSON.stringify({ status: "unauthorized", errors: [{ message: "user not authorized to perform that action" }] })).classification).toBe("canvas-permission");
+  });
+
   it("never keeps the body: only bounded, sanitized evidence fields", () => {
     const secret = "7~" + "Zz9".repeat(20);
     const result = classifyCanvasResponse(403, h({ "content-type": "text/html" }), "<html><title>Blocked " + secret + "</title><body>" + secret + "</body></html>");

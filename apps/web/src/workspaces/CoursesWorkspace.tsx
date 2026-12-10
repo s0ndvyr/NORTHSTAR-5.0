@@ -8,7 +8,7 @@ import { courseDisplayName, courseLinkedRecords, courseState } from "../domain/c
 import { selectCourseProgress } from "../domain/workspace-intelligence";
 import { buildCalendarItems, KIND_LABELS } from "../domain/calendar-model";
 import { localTimeZone } from "../domain/timezone";
-import { useProjectionIndex, useProvider } from "../provider/useProviderStore";
+import { useDataSource, useProjectionIndex, useProvider } from "../provider/useProviderStore";
 import { CourseContentPanel } from "../provider/ProviderViews";
 import { Sheet, originLabel, type LocalWorkspace } from "./shared";
 
@@ -102,6 +102,7 @@ export function CoursesWorkspace({ view, workspace }: { view: AcademicSnapshot; 
   const [section, setSection] = useState<Section>("active");
   const [pending, setPending] = useState<{ course: AcademicCourse; target: CourseVisibility } | null>(null);
   const [message, setMessage] = useState("");
+  const source = useDataSource();
   const save = usePersonalCourseSave(workspace);
   const editing = typeof editor === "string" ? view.courses.find(course => course.id === editor) : undefined;
   const submit = (input: CourseInput) => {
@@ -133,7 +134,7 @@ export function CoursesWorkspace({ view, workspace }: { view: AcademicSnapshot; 
         </div>
       </article>;
     })}{!shown.length && <div className="empty-state">{current.empty}</div>}</div>
-    <div className="footnote">Demo courses are illustrative; personal courses are stored in this browser. Archived, hidden and concluded courses keep every assignment, grade, resource and study item.</div>
+    <div className="footnote">{source?.hidesLocalDemo ? (source.providerName ?? "Canvas") + " courses are official and read-only; demo courses are not shown; your own courses are stored in this browser." : "Demo courses are illustrative; personal courses are stored in this browser."} Archived, hidden and concluded courses keep every assignment, grade, resource and study item.</div>
     {pending && <VisibilityDialog course={pending.course} target={pending.target} view={view} onClose={() => setPending(null)} onConfirm={async () => {
       const { course, target } = pending; setPending(null);
       const result = await save(course, { visibility: target });

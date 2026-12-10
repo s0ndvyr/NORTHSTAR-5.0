@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { NavLink } from "react-router-dom";
 import { GripVertical, LayoutGrid, Library, MoreHorizontal, Plus, Redo2, Repeat2, Save, Settings2, SlidersHorizontal, Undo2 } from "lucide-react";
 import type { AcademicSnapshot } from "../../domain/academic";
-import { useProjectionIndex } from "../../provider/useProviderStore";
+import { useDataSource, useProjectionIndex } from "../../provider/useProviderStore";
 import { localTimeZone } from "../../domain/timezone";
 import { usePrefersReducedMotion, Sheet } from "../shared";
 import { canvasFreshness, type WidgetContext } from "../../domain/dashboard-data";
@@ -70,6 +70,7 @@ type SheetState = { kind: "add" } | { kind: "replace"; id: string } | { kind: "l
 
 export function DashboardStudio({ view, fullView }: { view: AcademicSnapshot; fullView: AcademicSnapshot }) {
   const index = useProjectionIndex();
+  const source = useDataSource();
   const now = useNow();
   const timeZone = useMemo(() => localTimeZone(), []);
   const studio = useDashboardStudio();
@@ -202,7 +203,7 @@ export function DashboardStudio({ view, fullView }: { view: AcademicSnapshot; fu
         : <EmptyLayout editing={editing} name={active.name} onAdd={() => { setEditing(true); setSheet({ kind: "add" }); }} onLayouts={() => setSheet({ kind: "layouts" })}/>}
     </div>
 
-    <p className="footnote dash-footnote">{index.connected ? (index.mode === "simulated" ? "Simulated provider connected (not Canvas)" : "Canvas connected · read-only") + " · last sync " + (index.lastSuccessfulSync ? new Date(index.lastSuccessfulSync).toLocaleString() : "not yet") + (index.openConflicts.length ? " · " + index.openConflicts.length + " item(s) to review" : "") : "Local demo workspace · no Canvas connection"} · Cards show live workspace data; layouts and personal changes save in this browser only.</p>
+    <p className="footnote dash-footnote">{index.connected ? (index.mode === "simulated" ? "Simulated provider connected (not Canvas)" : "Canvas connected · read-only") + " · last sync " + (index.lastSuccessfulSync ? new Date(index.lastSuccessfulSync).toLocaleString() : "not yet") + (index.openConflicts.length ? " · " + index.openConflicts.length + " item(s) to review" : "") : source ? source.label.charAt(0) + source.label.slice(1).toLowerCase() + (source.hidesLocalDemo ? "" : " · no Canvas connection") : "No Canvas connection"} · Cards show live workspace data; layouts and personal changes save in this browser only.</p>
 
     {sheet?.kind === "add" && <CardPicker target={{ kind: "add" }} layout={layout} columns={columns} onClose={finishPicker}
       onAdd={(type, size) => {

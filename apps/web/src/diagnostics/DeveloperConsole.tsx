@@ -9,7 +9,7 @@ import { buildDiagnosticReport, newReportId, type DeviceObservation, type Report
 import { deriveSystemHealth, HEALTH_LABELS, overallHealth, type BridgeObservation, type HealthRow, type ServerObservation, type ServiceWorkerObservation } from "../domain/system-health";
 import { CANVAS_CLASSIFICATION_LABELS, type CanvasClassification } from "../domain/canvas-response-classification";
 import type { SafeValue } from "../domain/diagnostic-sanitize";
-import { useProvider } from "../provider/useProviderStore";
+import { useDataSource, useProvider } from "../provider/useProviderStore";
 import { downloadText } from "../DataUpgradePanel";
 
 /**
@@ -141,6 +141,7 @@ export function DeveloperConsole() {
     return () => { window.clearInterval(tick); window.clearInterval(poll); };
   }, [settings.liveMonitoring, refreshServer]);
 
+  const dataSource = useDataSource();
   const probe = provider.bridge;
   const bridge = useMemo((): BridgeObservation | null => probe ? (probe.available
     ? { available: true, mode: probe.status.mode, state: probe.status.state, authMode: probe.status.authMode ?? "oauth", encryptionReady: probe.status.encryption?.ready ?? null, keyGeneration: probe.status.encryption?.keyGeneration ?? null, credentialState: probe.status.authMode === "personal-token" ? probe.status.credential?.state ?? "none" : null }
@@ -149,7 +150,8 @@ export function DeveloperConsole() {
     build: BUILD_INFO, production: import.meta.env.PROD, events: snapshot.state.events, errors: snapshot.state.errors, settings, startedAt: snapshot.startedAt, now,
     online: provider.online, serviceWorker, displayMode: typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches ? "standalone" : "browser",
     bridge, server, syncing: provider.syncing !== null,
-  }), [snapshot, settings, now, provider.online, provider.syncing, serviceWorker, bridge, server]);
+    dataSource: dataSource ? { kind: dataSource.kind, label: dataSource.label, detail: dataSource.detail, hiddenDemoRecords: dataSource.hidden.hiddenDemoRecords, hiddenPersonalRecords: dataSource.hidden.hiddenPersonalRecords, scopes: { total: dataSource.coverage.total, succeeded: dataSource.coverage.succeeded, restricted: dataSource.coverage.restricted, failed: dataSource.coverage.failed } } : null,
+  }), [snapshot, settings, now, provider.online, provider.syncing, serviceWorker, bridge, server, dataSource]);
   const overall = overallHealth(health);
 
   const makeReport = (scope: ReportScope) => buildDiagnosticReport({

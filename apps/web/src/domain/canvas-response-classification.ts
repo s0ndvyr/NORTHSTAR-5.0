@@ -46,7 +46,8 @@ export interface CanvasResponseEvidence {
   canvasHeaders: boolean;
   wwwAuthenticate: boolean;
   /** Fixed-vocabulary key of a Canvas JSON error message, or "other" / null. */
-  canvasError: "invalid-access-token" | "user-not-authorized" | "rate-limit-exceeded" | "other" | null;
+  /** "feature-disabled": Canvas said the course area is turned off for this course (5.0.5.7; e.g. Pages disabled → 404). */
+  canvasError: "invalid-access-token" | "user-not-authorized" | "rate-limit-exceeded" | "feature-disabled" | "other" | null;
   /** Sanitized HTML <title> of a non-success HTML page (at most 80 characters), or null. */
   pageTitle: string | null;
 }
@@ -91,6 +92,7 @@ function canvasErrorOf(body: string): CanvasResponseEvidence["canvasError"] {
   const text = messages.join(" ").toLowerCase();
   if (/rate limit exceeded/.test(text)) return "rate-limit-exceeded";
   if (/invalid access token|unauthenticated|user authorization required|expired|revoked/.test(text)) return "invalid-access-token";
+  if (/disabled for this course|has been disabled|tab is disabled/.test(text)) return "feature-disabled";
   if (/not authorized|unauthorized|insufficient|forbidden/.test(text)) return "user-not-authorized";
   return "other";
 }
@@ -157,7 +159,7 @@ export interface CanvasDiagnosis { trace: string; stages: CanvasTraceStage[] }
 const STAGES = new Set(["validate", "read"]);
 const FAMILIES = new Set(["json", "html", "text", "other", "none"]);
 const EDGES = new Set(["cloudflare", "cloudfront", "akamai", "incapsula", "other", "none"]);
-const ERRORS = new Set(["invalid-access-token", "user-not-authorized", "rate-limit-exceeded", "other"]);
+const ERRORS = new Set(["invalid-access-token", "user-not-authorized", "rate-limit-exceeded", "feature-disabled", "other"]);
 
 const safeShort = (value: unknown, max: number, pattern: RegExp): string | null => (typeof value === "string" && value.length <= max && pattern.test(value) ? value : null);
 

@@ -93,6 +93,15 @@ function openProviderDatabase(): Promise<IDBDatabase> {
   });
 }
 
+function errorName(error: unknown): string | null {
+  return typeof error === "object" && error !== null && "name" in error && typeof (error as { name: unknown }).name === "string" ? (error as { name: string }).name : null;
+}
+
+/** IndexedDB reports its own failures as DOMExceptions; anything else thrown inside a transaction is application logic. */
+export function isStorageException(error: unknown): boolean {
+  return error instanceof ProviderStorageError || (typeof DOMException !== "undefined" && error instanceof DOMException);
+}
+
 function isQuotaError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "name" in error && (error as { name: string }).name === "QuotaExceededError";
 }
@@ -102,19 +111,39 @@ export function createIndexedDbProviderPersistence(): ProviderPersistence {
   // Records cached at a known revision, so an unchanged revision needs only the small meta read.
   let cache: { revision: number; records: Record<string, ProviderRecord> } | null = null;
   // Another tab deleting or upgrading the database must not be blocked by this connection; the next call reopens it.
-  const db = () => (database ??= openProviderDatabase().then(handle => { handle.onversionchange = () => { handle.close(); database = null; cache = null; }; return handle; }));
+  // 5.0.5.7 (sync.storage diagnosis): a failed open is not cached (it used to fail every later call until a reload), and a
+  // connection the browser closed (iPadOS closes IndexedDB connections of a backgrounded web app: "onclose") is reopened.
+  const forget = () => { database = null; cache = null; };
+  const db = () => (database ??= openProviderDatabase().then(handle => {
+    handle.onversionchange = () => { handle.close(); forget(); };
+    handle.onclose = forget;
+    return handle;
+  }, error => { forget(); throw error; }));
 
-  async function transact(updater: ((state: ProviderState) => ProviderState) | null): Promise<ProviderState> {
+  async function transact(updater: ((state: ProviderState) => ProviderState) | null, reopened = false): Promise<ProviderState> {
     const handle = await db();
+    let transaction: IDBTransaction;
+    try {
+      transaction = handle.transaction([META_STORE, RECORD_STORE], updater ? "readwrite" : "readonly");
+    } catch (error) {
+      // The connection is closing or closed (InvalidStateError). Nothing ran yet, so one retry on a new connection is safe.
+      forget();
+      if (!reopened && errorName(error) === "InvalidStateError") return transact(updater, true);
+      throw new ProviderStorageError("unavailable", "The provider store connection was closed");
+    }
     return new Promise<ProviderState>((resolve, reject) => {
-      const transaction = handle.transaction([META_STORE, RECORD_STORE], updater ? "readwrite" : "readonly");
       const metaStore = transaction.objectStore(META_STORE);
       const recordStore = transaction.objectStore(RECORD_STORE);
       let result: ProviderState | null = null;
       let failure: unknown = null;
       transaction.oncomplete = () => (result ? resolve(result) : reject(failure ?? new ProviderStorageError("corrupt", "no state")));
       transaction.onerror = () => { failure = transaction.error; };
-      transaction.onabort = () => reject(failure instanceof ProviderStorageError ? failure : isQuotaError(transaction.error ?? failure) ? new ProviderStorageError("quota", "Device storage is full") : new ProviderStorageError("unavailable", "The provider store write was aborted"));
+      // An exception from the updater (application logic, not storage) is passed on unchanged: before 5.0.5.7 it was
+      // reported as "The provider store write was aborted", i.e. as a storage failure.
+      transaction.onabort = () => reject(failure instanceof ProviderStorageError ? failure
+        : failure !== null && !isStorageException(failure) ? failure
+        : isQuotaError(transaction.error ?? failure) ? new ProviderStorageError("quota", "Device storage is full")
+        : new ProviderStorageError("unavailable", "The provider store write was aborted"));
       const metaRequest = metaStore.get(META_KEY);
       metaRequest.onsuccess = () => {
         const raw = metaRequest.result as unknown;

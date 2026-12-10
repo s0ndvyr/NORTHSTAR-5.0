@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { DataSource } from "../domain/data-source";
 import { createBffClient, type BridgeProbe, type ServerDiagnosticsResult, type ServerOwner, type TokenConnectResult } from "../domain/provider-transport";
-import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
+import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, isStorageException, type ProviderPersistence } from "../domain/provider-persistence";
 import {
   AUTO_REFRESH_CHECK_MS, applyOverlayOperation, autoRefreshDue, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
@@ -204,7 +205,14 @@ export function useProviderStore(): ProviderController {
       if (outcome.run.status !== "succeeded" && outcome.run.status !== "queued") void probeRef.current?.();
     } catch (error) {
       /* storage errors are surfaced through storageMessage */
-      recordDiagnosticEvent({ severity: "error", subsystem: "storage", code: "sync.storage", outcome: "failure", recoveryKey: "sync", message: "Synchronization stopped: the provider store could not be read or written", context: { errorName: error instanceof Error ? error.name : "unknown" } });
+      // 5.0.5.7: only a storage failure is called one; an application exception is reported as such (never its message).
+      const name = error instanceof Error ? error.name : "unknown";
+      if (isStorageException(error)) {
+        const reason = error instanceof ProviderStorageError ? error.reason : "browser";
+        recordDiagnosticEvent({ severity: "error", subsystem: "storage", code: "sync.storage", outcome: "failure", recoveryKey: "sync", message: "Synchronization stopped: the provider store could not be read or written (" + reason + ")", context: { errorName: name, reason } });
+      } else {
+        recordDiagnosticEvent({ severity: "error", subsystem: "canvas-sync", code: "sync.exception", outcome: "failure", recoveryKey: "sync", message: "Synchronization stopped by an unexpected application error (" + name + ")", context: { errorName: name } });
+      }
     } finally {
       running.current = false;
       setSyncing(null);
@@ -439,4 +447,10 @@ export const ProjectionIndexContext = createContext<ProviderViewIndex>(EMPTY_IND
 
 export function useProjectionIndex(): ProviderViewIndex {
   return useContext(ProjectionIndexContext);
+}
+
+/** 5.0.5.7: the source of the records on screen, resolved once by the app shell (domain/data-source.ts). */
+export const DataSourceContext = createContext<DataSource | null>(null);
+export function useDataSource(): DataSource | null {
+  return useContext(DataSourceContext);
 }

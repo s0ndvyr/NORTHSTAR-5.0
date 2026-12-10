@@ -3,6 +3,7 @@ import { CONTENT_COVERAGE, coverageForItemType, type CoverageRow } from "./conte
 import { isTimeZone } from "./academic-extensions";
 import { dateKeyOf } from "./timezone";
 import type { ProviderLifecycle, RecordOf } from "./provider-model";
+import { hidesLocalDemo, localRecordsForProviderView, providerFallbackTerm, type LocalFilterSummary } from "./data-source";
 import {
   latestSuccessfulSync, recordFreshness, recordsOfType, scopeRefreshFailed,
   type ConflictRecord, type Freshness, type OverlayReconciliation, type PersonalOverlay, type ProviderState, type SyncCheckpoint,
@@ -67,6 +68,8 @@ export interface ProviderViewIndex {
   pendingReconciliation: number;
   /** Overlays whose provider record no longer exists in the store (preserved personal data). */
   orphanedOverlays: PersonalOverlay[];
+  /** 5.0.5.7 data-source policy: whether demo fixtures were left out of this view, and how many records were (never deleted). */
+  localFilter: LocalFilterSummary & { hidesLocalDemo: boolean };
 }
 
 export interface WorkspaceProjection { view: AcademicSnapshot; index: ProviderViewIndex }
@@ -109,14 +112,19 @@ export function reconciliationLabel(state: OverlayReconciliation): string {
   }
 }
 
-export function projectWorkspace(local: AcademicSnapshot, provider: ProviderState, now: number = Date.now()): WorkspaceProjection {
+export function projectWorkspace(stored: AcademicSnapshot, provider: ProviderState, now: number = Date.now()): WorkspaceProjection {
   const connected = provider.connection?.state === "connected";
+  // 5.0.5.7: one policy (data-source.ts) decides whether demo fixtures may sit beside provider records. They never do.
+  const hideDemo = hidesLocalDemo(provider);
+  const filtered = hideDemo ? localRecordsForProviderView(stored) : { snapshot: stored, hidden: { hiddenDemoRecords: 0, hiddenPersonalRecords: 0 } };
+  const local = filtered.snapshot;
   const index: ProviderViewIndex = {
     connected, mode: provider.connection?.mode ?? null, lastSuccessfulSync: latestSuccessfulSync(provider),
     entities: new Map(), assignments: new Map(), courses: new Map(),
     openConflicts: provider.conflicts.filter(conflict => conflict.state !== "resolved"),
     pendingReconciliation: Object.values(provider.overlays).filter(overlay => overlay.reconciliation === "pending-reconciliation").length,
     orphanedOverlays: Object.values(provider.overlays).filter(overlay => !provider.records[overlay.entityId]),
+    localFilter: { hidesLocalDemo: hideDemo, ...filtered.hidden },
   };
   const visible = (lifecycle: ProviderLifecycle) => lifecycle !== "tombstoned";
   const info = (entityType: ProviderEntityInfo["entityType"], record: { id: string; lifecycle: ProviderLifecycle; observedAt: string; externalRef: { sourceUrl: string | null } }, viewId = record.id) => {
@@ -267,7 +275,10 @@ export function projectWorkspace(local: AcademicSnapshot, provider: ProviderStat
 
   // The workspace term follows the connected institution when one of its terms is current.
   const currentTerm = [...terms.values()].find(term => term.lifecycle !== "tombstoned" && term.fields.startAt && term.fields.endAt && Date.parse(term.fields.startAt) <= now && now <= Date.parse(term.fields.endAt));
-  const term: AcademicTerm = connected && currentTerm ? { id: "provider-term-" + currentTerm.externalRef.externalId, name: currentTerm.fields.name, startsAt: currentTerm.fields.startAt!, endsAt: currentTerm.fields.endAt! } : local.term;
+  const providerTerm: AcademicTerm | null = currentTerm ? { id: "provider-term-" + currentTerm.externalRef.externalId, name: currentTerm.fields.name, startsAt: currentTerm.fields.startAt!, endsAt: currentTerm.fields.endAt! } : null;
+  // The demo term is demo data too: with provider records it gives way to the provider's term (never to invented dates).
+  const term: AcademicTerm = connected && providerTerm ? providerTerm
+    : hideDemo && local.term.source === "demo" ? providerTerm ?? providerFallbackTerm(provider, now) : local.term;
 
   const view: AcademicSnapshot = {
     ...local,

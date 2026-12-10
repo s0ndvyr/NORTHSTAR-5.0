@@ -35,7 +35,8 @@ test("J78 the dashboard shows live workspace data with its source, three modes, 
   await expect(card(page, "Upcoming Schedule").locator(".dash-src").first()).toHaveText("Demo");
   await expect(page.locator(".stat", { hasText: "SUBMITTED / GRADED" })).toBeVisible();
   await expect(page.locator(".dash-fresh")).toHaveText("Canvas not connected");
-  await expect(page.getByText(/Local demo workspace · no Canvas connection/)).toBeVisible();
+  // 5.0.5.7: the footnote names the source the data-source policy resolved (was a fixed "Local demo workspace" text).
+  await expect(page.getByText(/Local demo data · no Canvas connection/)).toBeVisible();
   // Nothing is stored until the student changes something; the status says so.
   expect(await stored(page)).toBeNull();
   await customize(page);
