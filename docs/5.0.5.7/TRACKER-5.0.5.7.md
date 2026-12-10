@@ -4,9 +4,9 @@ One phase, one release identity (5.0.5.7). Branch `development/5.0.5.7-developer
 (the documentation head of `claude/northstar-5-0-1-impl-re525z`, whose deployed code is 5.0.5.6, commit
 `28f840b1d20289cc63c977463322487bac0352ac`). Implementation commits: `a9a0476` (console, diagnostics, Canvas tracing, preview path), `b918160` (IndexedDB history and
 regression fixes), `421db81` (Worker typecheck). Test fixes: `5e81275` (encryption-preflight helper reads each body at once), `9b38434` (journeys never reuse a pooled
-connection). Data-source integrity: `c89fc3a` and `35bbb77`. **Latest qualified commit: `35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f`**:
-all local steps passed, and GitHub run 48634985171 qualification succeeded. Preview: `9b38434`, deployed by the owner. Run 48634985171 waits for
-the owner's approval to deploy `35bbb77`. Production: 5.0.5.6.
+connection). Data-source integrity: `c89fc3a` and `35bbb77`, deployed to the preview by the owner (Cloudflare `ef0bfed2`). Final stabilization: `bf28683`.
+**Latest qualified commit: `bf2868370899115e3a8040a71f89e88252bc3d7e`**: all local steps passed, and GitHub run 48663417774
+qualification succeeded. That run waits for the owner's approval to deploy `bf28683` to the preview. Production: 5.0.5.6.
 
 Status words: *Implemented* · *Locally tested* · *GitHub qualified* · *Verified in preview* · *Verified against real Canvas* ·
 *Deployed (production)* · *Production-verified*. A status is claimed only with evidence (TEST-EVIDENCE-5.0.5.7.md).
@@ -26,6 +26,7 @@ Status words: *Implemented* · *Locally tested* · *GitHub qualified* · *Verifi
 | Worker owner-only `/owner/diagnostics` | yes | yes (Worker tests) | yes (run 48549923758) | not yet | — | no |
 | Data-source policy and label (D-5057-06): demo hidden by provenance, partial/cached/empty labels | yes | yes (9 unit + J135–J140, negative controls) | yes (run 48634985171) | waits for owner approval | **not yet: owner check** | no |
 | Provider store: closed connection reopened, failed open not cached, sync.storage only for storage failures | yes | yes (5 unit, negative control) | yes (run 48634985171) | waits for owner approval | — | no |
+| Sync retry of dropped connections, backoff after a failed run, restricted Files/Pages areas, health accuracy (D-5057-07) | yes | yes (13 unit + J141, negative controls) | yes (run 48663417774) | waits for owner approval | **not yet: owner check** | no |
 | Preview Worker path (D-5057-02) | yes | config + dry run + tests | yes (run 48549923758) | **waits for owner set-up and approval** | — | n/a |
 
 Diagnostics history storage: its own IndexedDB database `northstar-5-diagnostics` (D-5057-05); settings in localStorage.
@@ -34,6 +35,8 @@ Diagnostics history storage: its own IndexedDB database `northstar-5-diagnostics
 
 | Where | Commit | Result |
 |---|---|---|
+| Local `qualify.sh` | `bf28683` | **ALL STEPS PASSED** (28 steps): 674 unit, 108 Worker, 130+131+128 browser journeys, 12 Worker journeys |
+| GitHub run [48663417774](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48663417774) | `bf28683` | Qualification **success**; approval check **success**; preview deploy **waiting for the owner** |
 | Local `qualify.sh` | `35bbb77` | **ALL STEPS PASSED** (28 steps): 661 unit, 108 Worker, 129+130+127 browser journeys over three builds, 12 Worker journeys |
 | GitHub run [48634985171](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48634985171) | `35bbb77` | Qualification **success**; approval check **success**; preview deploy **waiting for the owner** |
 | GitHub run 48630078132 | `c89fc3a` | failure: bundle budget 884.29/880 KiB (fixed in `35bbb77`, D-5057-01c) |
@@ -45,7 +48,7 @@ Diagnostics history storage: its own IndexedDB database `northstar-5-diagnostics
 
 | Item | State | Who |
 |---|---|---|
-| Approve the preview deployment of run 48634985171 (`35bbb77`) | waiting | owner |
+| Approve the preview deployment of run 48663417774 (`bf28683`) | waiting | owner |
 | Check the data-source label, the "Data shown in NORTHSTAR" panel and the copied report on the preview | not started | owner |
 | Real Canvas test through the preview, diagnostic report sent back | not started | owner |
 | Physical iPad check of the console | not started | owner |

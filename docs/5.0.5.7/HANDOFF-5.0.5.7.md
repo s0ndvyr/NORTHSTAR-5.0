@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Version | 5.0.5.7 (one phase, one release identity) |
-| Qualified commit | `35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f` (data-source integrity; earlier `421db81`, `9b38434`) |
+| Qualified commit | `bf2868370899115e3a8040a71f89e88252bc3d7e` (final stabilization; earlier `35bbb77`, `9b38434`, `421db81`) |
 | Branch | `development/5.0.5.7-developer-console` (from `e7cd837`; never merged to `main`, never force-pushed) |
 | Repository | https://github.com/s0ndvyr/NORTHSTAR-5.0 |
 | Build identity | every screen shows `5.0.5.7` and the commit; the ledger fingerprint is in `apps/web/release/app-versions.json` |
@@ -102,6 +102,12 @@ Worker, database and keys; not deployed yet). The token is entered only in the p
 See DATA-SOURCE-INTEGRITY-5.0.5.7.md. Demo fixtures are now hidden by stored provenance whenever Canvas records exist,
 and nothing is deleted. The label is derived from the records actually shown. Course areas Canvas does not share are reported as
 "not shared". The provider store recovers from a closed IndexedDB connection. Qualified locally and in GitHub run 48634985171.
+
+## H3. Final stabilization (owner report NSR-20261210-hxh224)
+
+See STABILIZATION-5.0.5.7.md. Dropped connections are retried. A sync that read nothing is retried in minutes, not after 30.
+Files/Pages areas the school does not share are "restricted": not failures, re-checked daily, an accepted external
+limitation. Health rows no longer stay degraded after recovery. Qualified locally and in GitHub run 48663417774.
 
 ## I. Outstanding
 

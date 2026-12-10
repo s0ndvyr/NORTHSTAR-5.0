@@ -4,7 +4,20 @@ Every number below comes from a run on the commit named; nothing is estimated or
 NORTHSTAR's local Canvas fixture (`server/fixtures/fixture-canvas.ts`) and never a real token. **Nothing here is evidence
 from the real `nnps.instructure.com` or from a physical iPad.**
 
-## 0b. Latest: commit `35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f` (data-source integrity, D-5057-06 and D-5057-01c)
+## 0c. Latest: commit `bf2868370899115e3a8040a71f89e88252bc3d7e` (final stabilization, D-5057-07)
+
+Local `qualify.sh` on a clean tree: `RESULT: ALL STEPS PASSED for commit bf2868370899115e3a8040a71f89e88252bc3d7e tree
+bcb87430c220118700029b276e0c4ead2f233531`. That is 28 steps: 674/674 unit tests (adds `sync-reliability.test.ts` 7, schedule backoff 1,
+health 5), 108/108 Worker tests, browser 130 + 2 skipped (default), 131 + 1 (CSP), 128 + 4 (O-2 gate closed), and 12 Worker
+journeys. J141 is the new journey in each build. JS raw 883.73/890, JS gzip 258.41/262 KiB.
+GitHub run [48663417774](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48663417774): qualification **success**,
+approval check **success**, preview deployment **waiting for the owner**.
+Negative controls on the previous code:
+- all 7 sync tests and the backoff test fail;
+- 4 of the 5 health tests fail;
+- J141 fails on the previous build.
+
+## 0b. Commit `35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f` (data-source integrity, D-5057-06 and D-5057-01c)
 
 Implementation in `c89fc3a`, budget fit in `35bbb77`. Local `qualify.sh` on a clean tree: `RESULT: ALL STEPS PASSED for
 commit 35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f tree 277c2c36e374857b816d4654623287ffc8e70872`. That is 28 steps: 661/661
