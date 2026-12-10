@@ -135,4 +135,88 @@ describe("diagnostics hub", () => {
     expect(hub.snapshot().settings.verbosity).toBe("basic");
     expect(hub.snapshot().state.events).toHaveLength(5);
   });
+
+  type Loaded = Awaited<ReturnType<typeof import("./diagnostic-storage").loadDiagnosticState>>;
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  function fakeStore(saveResult: "saved" | "quota" = "saved") {
+    let resolveLoad: (value: Loaded) => void = () => {};
+    const saved: Array<{ state: DiagnosticState; merged: string[] }> = [];
+    const pendingWrites: Array<{ key: string; messages: string[] }> = [];
+    const store = {
+      load: () => new Promise<Loaded>(resolve => { resolveLoad = resolve; }),
+      save: async (state: DiagnosticState, merged: string[] = []) => { saved.push({ state, merged }); return saveResult; },
+      savePending: async (key: string, events: DiagnosticState["events"]) => { pendingWrites.push({ key, messages: events.map(event => event.message) }); return saveResult; },
+      clear: async () => true,
+    };
+    return { store, saved, pendingWrites, load: (value: Loaded) => resolveLoad(value) };
+  }
+
+  it("loads the stored history asynchronously: never overwrites it before it has loaded, then merges this page's events after it", async () => {
+    const fake = fakeStore();
+    const timers: Array<() => void> = [];
+    const hub = createDiagnosticHub({ persist: true, now: () => at(5), store: fake.store, schedule: callback => { timers.push(callback); return timers.length; } });
+    expect(hub.snapshot().persistence).toBe("loading");
+    hub.record({ severity: "info", subsystem: "app", code: "page", message: "recorded while loading" });
+    timers.shift()!();
+    await tick();
+    // Before the history has loaded, only this page's own pending record is written; the history is never touched.
+    expect(fake.saved).toHaveLength(0);
+    expect(fake.pendingWrites.map(write => write.messages)).toEqual([["recorded while loading"]]);
+    expect(fake.pendingWrites[0].key).toMatch(/^page-[a-z0-9]+$/);
+    const stored = record(emptyDiagnosticState(), { severity: "info", subsystem: "app", code: "old", message: "from an earlier visit" }, 1).state;
+    fake.load({ state: stored, pending: [{ key: fake.pendingWrites[0].key, events: [] }], problem: null });
+    await tick(); await tick();
+    expect(hub.snapshot().state.events.map(event => event.message)).toEqual(["from an earlier visit", "recorded while loading"]);
+    expect(fake.saved).toHaveLength(1);
+    expect(fake.saved[0].state.events).toHaveLength(2);
+    // The history write removes this page's pending record in the same transaction.
+    expect(fake.saved[0].merged).toEqual([fake.pendingWrites[0].key]);
+    expect(hub.snapshot().persistence).toBe("saved");
+  });
+
+  it("an error is written at once (no delay), so a navigation or crash right after it cannot lose it (J125/J126/J131)", async () => {
+    const fake = fakeStore();
+    const timers: Array<() => void> = [];
+    const hub = createDiagnosticHub({ persist: true, now: () => at(5), store: fake.store, schedule: callback => { timers.push(callback); return timers.length; } });
+    hub.record({ severity: "error", subsystem: "network", code: "api.failed", message: "could not reach the server" });
+    await tick();
+    expect(fake.pendingWrites.map(write => write.messages)).toEqual([["could not reach the server"]]);
+    fake.load({ state: emptyDiagnosticState(), pending: [], problem: null });
+    await tick(); await tick();
+    const before = fake.saved.length;
+    hub.record({ severity: "critical", subsystem: "app", code: "render", message: "a screen failed" });
+    await tick();
+    expect(fake.saved.length).toBe(before + 1);
+    expect(fake.saved.at(-1)!.state.events.map(event => event.message)).toContain("a screen failed");
+  });
+
+  it("merges events other pages left pending, once each, in time order, and removes their records", async () => {
+    const fake = fakeStore();
+    const hub = createDiagnosticHub({ persist: true, now: () => at(9), store: fake.store, schedule: () => 1 });
+    const earlier = record(emptyDiagnosticState(), { severity: "error", subsystem: "network", code: "api.failed", message: "lost before navigation" }, 2).event!;
+    const stored = recordDiagnostic(emptyDiagnosticState(), earlier, settings(), at(2)).state;
+    const later = record(emptyDiagnosticState(), { severity: "warning", subsystem: "app", code: "slow", message: "slow start" }, 3).event!;
+    // "earlier" is already in the stored history and also still pending (another tab merged it first): kept once.
+    fake.load({ state: stored, pending: [{ key: "page-othertab01", events: [later, earlier] }], problem: null });
+    await tick(); await tick();
+    const messages = hub.snapshot().state.events.map(event => event.message);
+    expect(messages).toEqual(["lost before navigation", "slow start"]);
+    expect(hub.snapshot().state.errors).toHaveLength(1);
+    expect(hub.snapshot().state.errors[0].count).toBe(1);
+    expect(fake.saved.at(-1)!.merged).toContain("page-othertab01");
+  });
+
+  it("clearing before the stored history loaded discards it and other pages' pending events; a refused store keeps the history in memory and says so", async () => {
+    const fake = fakeStore("quota");
+    const hub = createDiagnosticHub({ persist: true, now: () => at(5), store: fake.store, schedule: callback => { callback(); return 1; } });
+    hub.clear();
+    const old = record(emptyDiagnosticState(), { severity: "info", subsystem: "app", code: "old", message: "old" }, 1);
+    fake.load({ state: old.state, pending: [{ key: "page-othertab02", events: [old.event!] }], problem: null });
+    await tick(); await tick();
+    expect(hub.snapshot().state.events).toHaveLength(0);
+    hub.record({ severity: "warning", subsystem: "app", code: "x", message: "kept in memory" });
+    await tick(); await tick();
+    expect(hub.snapshot().state.events).toHaveLength(1);
+    expect(hub.snapshot().persistence).toBe("memory-only: storage full");
+  });
 });

@@ -192,7 +192,7 @@ export function DeveloperConsole() {
         <Icon size={15}/><span>{label}</span>{id === "errors" && activeErrors > 0 && <em aria-label={activeErrors + " active"}>{activeErrors}</em>}</button>)}
     </nav>
     {!settings.liveMonitoring && <p className="dc-note" role="note">Live monitoring is off: this view changes only when you press Refresh.</p>}
-    {snapshot.persistence !== "saved" && snapshot.persistence !== "pending" && <p className="dc-note" role="status">Diagnostics storage: {snapshot.persistence}. Recording continues for this page.</p>}
+    {snapshot.persistence !== "saved" && snapshot.persistence !== "pending" && snapshot.persistence !== "loading" && <p className="dc-note" role="status">Diagnostics storage: {snapshot.persistence}. Recording continues for this page.</p>}
     <section className="dc-body" aria-label={CONSOLE_SECTIONS.find(item => item.id === section)!.label}>
       {section === "monitor" && <Monitor rows={health} counts={overall.counts} startedAt={snapshot.startedAt} onInspect={id => go(id === "canvas-connection" || id === "canvas-auth" || id === "encryption" || id === "worker" || id === "database" || id === "network" || id === "deployment" ? "connections" : id === "errors" ? "errors" : "events")}/>}
       {section === "events" && <EventsView events={snapshot.state.events} selected={selected} setSelected={setSelected} trace={traceFilter} setTrace={setTraceFilter} onCopySelected={() => void copy({ kind: "events", ids: [...selected] })}/>}
@@ -500,6 +500,6 @@ function ExportView({ report, reportRef, selectedCount, onCopy, onDownload }: {
 export function DiagnosticsShortcut() {
   const snapshot = useSyncExternalStore(subscribe, read, read);
   const active = snapshot.state.errors.filter(group => errorViewOf(group) === "active").length;
-  return <NavLink className={"dash-fresh dc-shortcut" + (active ? " has-errors" : "")} to="/settings/developer?from=dashboard" data-testid="dashboard-diagnostics" aria-label={"Developer Console" + (active ? ", " + active + " active error" + (active > 1 ? "s" : "") : "")}>
+  return <NavLink className={"dc-shortcut" + (active ? " has-errors" : "")} to="/settings/developer?from=dashboard" data-testid="dashboard-diagnostics" aria-label={"Developer Console" + (active ? ", " + active + " active error" + (active > 1 ? "s" : "") : "")}>
     <Gauge size={13} aria-hidden="true"/>Diagnostics{active > 0 && <em>{active}</em>}</NavLink>;
 }

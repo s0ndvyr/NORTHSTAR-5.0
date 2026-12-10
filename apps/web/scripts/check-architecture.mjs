@@ -44,7 +44,7 @@ const PERSISTENCE_OWNERS = new Map([
   ["src/domain/provider-persistence.ts", /indexedDB/], // 5.0.1 provider store (inventory section 11)
   ["src/domain/dashboard-storage.ts", /localStorage/], // 5.0.4 Dashboard Studio store (inventory section 14)
   ["src/domain/workspace-kind.ts", /localStorage/], // 5.0.5 archived workspaces (inventory section 15)
-  ["src/domain/diagnostic-storage.ts", /localStorage/], // 5.0.5.7 Developer Console history and settings (inventory section 16)
+  ["src/domain/diagnostic-storage.ts", /localStorage|indexedDB/], // 5.0.5.7 Developer Console: history in its own IndexedDB, settings in localStorage (inventory section 16)
   ["src/App.tsx", /localStorage/], // theme preference only (northstar-theme)
 ]);
 const PERSISTENCE_API = /\b(localStorage|sessionStorage|indexedDB|caches\.(open|keys|match|delete)|document\.cookie)\b/;

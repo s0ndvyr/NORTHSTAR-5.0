@@ -17,6 +17,23 @@ async function grantClipboard(context) {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4173" });
 }
 
+/** Reads the Developer Console's own IndexedDB record (the only place its history is stored since D-5057-05). */
+async function storedHistory(page) {
+  return page.evaluate(() => new Promise(resolve => {
+    const open = indexedDB.open("northstar-5-diagnostics");
+    open.onerror = () => resolve(null);
+    open.onupgradeneeded = () => { open.transaction.abort(); resolve(null); };
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains("history")) { db.close(); resolve(null); return; }
+      const get = db.transaction("history", "readonly").objectStore("history").get("state");
+      get.onsuccess = () => { db.close(); resolve(get.result === undefined ? null : typeof get.result === "string" ? get.result : JSON.stringify(get.result)); };
+      get.onerror = () => { db.close(); resolve(null); };
+    };
+  }));
+}
+const apiRequestCount = raw => (raw ? JSON.parse(raw).events ?? [] : []).filter(event => event.code === "api.request").length;
+
 test("J123 both entry points open the same console, and its back link returns to where you came from", async ({ page }) => {
   await page.goto("/");
   const shortcut = page.getByTestId("dashboard-diagnostics");
@@ -110,9 +127,13 @@ test("J126 COPY FULL DIAGNOSTIC REPORT: copied to the clipboard, structured, san
   expect(json.events.some(event => event.code === "app.uncaught-error")).toBe(true);
   expect(copied).not.toContain(FAKE_SECRET_CORE);
   // Redaction happened before storage, not only on export.
-  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  await expect.poll(async () => (await storedHistory(page)) ?? "").toContain("app.uncaught-error");
+  const stored = await storedHistory(page);
   expect(stored).not.toContain(FAKE_SECRET_CORE);
-  expect(stored).toContain("northstar-5-diagnostics-v1");
+  // The history lives in its own IndexedDB database, never in localStorage (D-5057-05).
+  const local = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  expect(local).not.toContain(FAKE_SECRET_CORE);
+  expect(local).not.toContain("app.uncaught-error");
 });
 
 test("J127 the clipboard is refused: the report is shown, selected and ready for manual copy", async ({ page }) => {
@@ -141,10 +162,12 @@ test("J128 Developer Settings persist across a reload and really change what is 
   await expect(page.getByTestId("dc-set-networkDiagnostics")).not.toBeChecked();
 
   // Network diagnostics off: an ordinary successful request is no longer recorded…
-  const before = await page.evaluate(() => (JSON.parse(localStorage.getItem("northstar-5-diagnostics-v1") ?? "{}").events ?? []).filter(event => event.code === "api.request").length);
+  await page.waitForTimeout(1000);
+  const before = apiRequestCount(await storedHistory(page));
+  expect(before).toBeGreaterThan(0); // requests recorded earlier, while network diagnostics were on: the count is real
   await page.goto("/integrations/canvas");
-  await page.waitForTimeout(500);
-  const after = await page.evaluate(() => (JSON.parse(localStorage.getItem("northstar-5-diagnostics-v1") ?? "{}").events ?? []).filter(event => event.code === "api.request").length);
+  await page.waitForTimeout(1500);
+  const after = apiRequestCount(await storedHistory(page));
   expect(after).toBe(before);
   // …but a failure still is (turning diagnostics down never hides errors).
   await page.route("**/api/northstar/v1/connection", route => route.abort("connectionrefused"));
@@ -209,7 +232,8 @@ test("J131 a screen that crashes is contained and recorded as critical; route te
   });
   await page.locator('a[href="/calendar"]').first().click();
   await expect(page.getByRole("alert").filter({ hasText: /could not be shown|went wrong/i }).first()).toBeVisible();
-  // Recorded without any data; the Error Center link opens a fresh page.
+  // Recorded without any data; the Error Center link opens a fresh page (the page-hide flush keeps the debug-level
+  // route event that followed the crash; found by J131 after the move to IndexedDB).
   await page.goto("/settings/developer?section=errors");
   await expect(page.getByTestId("dc-errors")).toContainText("A screen failed to render");
   await expect(page.getByTestId("dc-errors")).toContainText("simulated render failure");

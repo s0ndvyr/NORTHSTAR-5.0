@@ -42,8 +42,13 @@ bounded. Commit SHAs and UUIDs (lowercase hex) survive so the report stays usefu
 
 ## 4. Storage, retention, settings
 
-- Client events and error groups: `localStorage["northstar-5-diagnostics-v1"]`; settings:
-  `localStorage["northstar-5-developer-settings-v1"]` (owner module `src/domain/diagnostic-storage.ts`).
+- Client events and error groups: their own IndexedDB database `northstar-5-diagnostics` (store `history`, record
+  `state`), so diagnostics never compete with academic data for the small localStorage quota (D-5057-05). Nothing is
+  written to the history until it has loaded: until then each page writes only its own events to its own record in a
+  `pending` store, and the next page to load merges them (once each, by event id) and deletes them in the same
+  transaction. Errors and critical events are written at once, others after about 750 ms, so an error just before a
+  navigation or crash is not lost. A full or blocked database keeps the history in memory and the console says so. Settings: `localStorage["northstar-5-developer-settings-v1"]`, written only when a setting changes (owner
+  module `src/domain/diagnostic-storage.ts`).
 - Bounded by `maxEvents` (250/500/1000, default 500), `retentionDays` (1/7/30, default 7) and 100 error groups.
 - Settings: verbosity basic (warning+), standard (info+), detailed (debug+); toggles for Canvas, network, sync and
   performance diagnostics; live monitoring; export preferences. Error and critical events and the `security`

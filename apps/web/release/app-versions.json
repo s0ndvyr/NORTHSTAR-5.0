@@ -104,7 +104,7 @@
     },
     {
       "version": "5.0.5.7",
-      "fingerprint": "sha256:e79bd5278ecd5771699ff1fb88af33a1babec5f4832ccd405e6d21e3c7d56217",
+      "fingerprint": "sha256:5f8fd300312db3bf84f804f2c9f407c26e86467ea8a8fa91220daa7a14e2d452",
       "frozen": false,
       "recorded": "2026-12-10",
       "note": "5.0.5.7 Developer Console, full-system diagnostics, Canvas User-Agent and 403 classification, preview Worker path"

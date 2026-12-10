@@ -97,7 +97,7 @@
 .dc-export-option{display:grid;gap:8px;align-content:start;min-height:120px;text-align:left;border-radius:14px;color:rgb(var(--ns-role-text-primary));font:inherit}
 button.dc-export-option{cursor:pointer;transition:transform .3s var(--dc-spring)}button.dc-export-option:active{transform:scale(.985)}
 .dash-status-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.dc-shortcut{min-height:32px}.dc-shortcut svg{color:rgb(var(--ns-role-accent))}
+.dc-shortcut{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 11px;border:1px solid var(--dash-border,var(--dc-border));border-radius:99px;font-size:11px;color:rgb(var(--ns-role-text-secondary));text-decoration:none}.dc-shortcut svg{color:rgb(var(--ns-role-accent))}
 .dc-shortcut.has-errors{border-color:rgb(var(--ns-role-state-danger) / .5)}
 .render-failure{max-width:720px}.render-failure h1{font:600 30px/1.15 var(--display);margin:12px 0;color:rgb(var(--ns-role-text-primary))}.render-failure h1 em{font-style:normal;color:rgb(var(--ns-role-accent))}
 .render-failure p{font-size:13px;line-height:1.6;color:rgb(var(--ns-role-text-secondary))}
