@@ -156,7 +156,25 @@ test("J140 the Developer Console reports the same source (System Monitor row and
   await connect(page);
   await page.goto("/settings/developer");
   const row = page.getByTestId("dc-row-data-source");
-  await expect(row).toHaveAttribute("data-state", "degraded");
+  // 5.0.5.7 final stabilization: the only gap is an area the course does not share, an external limit, not a fault.
+  await expect(row).toHaveAttribute("data-state", "healthy");
   await expect(row).toContainText("SIMULATED PROVIDER DATA · PARTIAL SYNC");
   await expect(row).toContainText("demo records hidden (kept)");
+});
+
+test("J141 a dropped connection during synchronization is retried: the sync completes and no health row stays degraded (iPad)", async ({ page }) => {
+  await page.goto("/");
+  // The first provider read fails like Safari waking a backgrounded page ("Load failed"); later reads go through.
+  let dropped = 0;
+  await page.route("**" + BFF + "/provider/read**", route => { if (dropped === 0) { dropped += 1; return route.abort("failed"); } return route.continue(); });
+  await connect(page);
+  expect(dropped).toBe(1);
+  await page.goto("/settings/developer");
+  for (const id of ["sync", "data-source", "network", "background"]) await expect(page.getByTestId("dc-row-" + id), id).toHaveAttribute("data-state", "healthy");
+  await expect(page.getByTestId("dc-row-sync")).toContainText("succeeded");
+  await expect(page.getByTestId("dc-row-sync")).toContainText("not shared by Canvas");
+  await expect(page.getByTestId("dc-row-network")).toContainText("earlier failure(s) recovered");
+  // (Canvas authentication stays not-verified here: the simulated provider records no Canvas request trace; unit-tested.)
+  // The demo workspace stays hidden behind the real records, and the gap is still reported honestly.
+  await expect(badge(page)).toHaveAttribute("data-source-kind", "provider-partial");
 });

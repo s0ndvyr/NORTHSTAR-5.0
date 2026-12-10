@@ -73,7 +73,9 @@ export interface HealthInputs {
   server: ServerObservation;
   syncing: boolean;
   /** 5.0.5.7: the source of the records on screen (domain/data-source.ts), as the app shell resolved it. */
-  dataSource?: { kind: string; label: string; detail: string; hiddenDemoRecords: number } | null;
+  dataSource?: { kind: string; label: string; detail: string; hiddenDemoRecords: number; failedScopes?: number } | null;
+  /** 5.0.5.7: when the NORTHSTAR server last answered this page; connection failures before it have recovered. */
+  lastServerAnswerAt?: string | null;
 }
 
 const obj = (value: SafeValue | undefined): Record<string, SafeValue> | null => (value && typeof value === "object" && !Array.isArray(value) ? value : null);
@@ -188,7 +190,9 @@ export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
   const canvasMode = canvas ? str(canvas.mode) : input.bridge?.mode ?? null;
   const canvasOff = (canvas && canvas.available === false) || canvasMode === "off" || (input.bridge && !input.bridge.available && !snapshot);
   const lastAuth = latest(events, event => event.code === "canvas.connect");
-  const lastCanvasRequest = latest(events, event => event.code === "canvas.request");
+  // 5.0.5.7: Canvas's own refusal of one course area (403 permission) or a missing area (404) comes after it accepted the
+  // credential, so it says nothing about authentication (it made this row degraded after every sync). Anything else counts.
+  const lastCanvasRequest = latest(events, event => event.code === "canvas.request" && event.context.classification !== "canvas-permission" && event.context.classification !== "not-found");
   const lastSync = latest(events, event => event.code === "sync.finish" && event.outcome !== "skipped");
   rows.push({
     id: "canvas-connection", label: "Canvas connection", source: canvas ? "server snapshot" : input.bridge ? "Canvas status route" : "—",
@@ -227,16 +231,20 @@ export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
   });
 
   // Synchronization.
+  // 5.0.5.7: a failed attempt after a successful one keeps the earlier copy (it is still shown): degraded, not unavailable.
+  const lastGoodSync = latest(events, event => event.code === "sync.finish" && (event.outcome === "success" || event.outcome === "partial"));
   rows.push({
     id: "sync", label: "Last synchronization", source: lastSync ? "recorded events" : "—",
-    state: canvasOff ? "disabled" : !lastSync ? "not-verified" : lastSync.outcome === "success" ? "healthy" : lastSync.outcome === "partial" ? "degraded" : "unavailable",
-    detail: canvasOff ? "Canvas is off" : !lastSync ? "No synchronization finished while diagnostics were recording" : lastSync.message + " · " + age(lastSync.at, now),
+    state: canvasOff ? "disabled" : !lastSync ? "not-verified" : lastSync.outcome === "success" ? "healthy" : lastSync.outcome === "partial" || lastGoodSync ? "degraded" : "unavailable",
+    detail: canvasOff ? "Canvas is off" : !lastSync ? "No synchronization finished while diagnostics were recording" : lastSync.message + " · " + age(lastSync.at, now)
+      + (lastSync.outcome !== "success" && lastSync.outcome !== "partial" && lastGoodSync ? " · the copy from " + age(lastGoodSync.at, now) + " is kept and shown; it is retried automatically" : ""),
     observedAt: lastSync?.at ?? null,
   });
   const ds = input.dataSource ?? null;
   rows.push({
     id: "data-source", label: "Data shown", source: ds ? "app state" : "—",
-    state: !ds ? "not-verified" : ds.kind === "provider" || ds.kind === "demo" || ds.kind === "personal" ? "healthy" : ds.kind === "provider-empty" ? "not-verified" : "degraded",
+    // Areas Canvas does not share are an external limit, not a fault: only scopes that failed to read degrade this row.
+    state: !ds ? "not-verified" : ds.kind === "provider" || ds.kind === "demo" || ds.kind === "personal" || (ds.kind === "provider-partial" && ds.failedScopes === 0) ? "healthy" : ds.kind === "provider-empty" ? "not-verified" : "degraded",
     detail: !ds ? "Not observed" : ds.label + " · " + ds.detail + (ds.hiddenDemoRecords ? " · " + ds.hiddenDemoRecords + " demo records hidden (kept)" : ""),
     observedAt: ds ? now.toISOString() : null,
   });
@@ -249,11 +257,16 @@ export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
 
   // Network.
   const recentWindow = now.getTime() - 10 * 60 * 1000;
-  const recentNetworkFailures = events.filter(event => event.subsystem === "network" && event.outcome === "failure" && Date.parse(event.at) >= recentWindow).length;
+  const recent = events.filter(event => event.subsystem === "network" && event.outcome === "failure" && Date.parse(event.at) >= recentWindow);
+  // 5.0.5.7: a failure the server has answered since is recovered; it no longer degrades the row for ten minutes.
+  const answered = input.lastServerAnswerAt ?? "";
+  const recentNetworkFailures = recent.filter(event => event.at > answered).length;
+  const recovered = recent.length - recentNetworkFailures;
   rows.push({
     id: "network", label: "Network", source: "browser",
     state: input.online === null ? "not-verified" : !input.online ? "unavailable" : recentNetworkFailures > 0 ? "degraded" : "healthy",
-    detail: input.online === null ? "The browser did not report its connection" : !input.online ? "The device reports it is offline" : recentNetworkFailures > 0 ? "Online; " + recentNetworkFailures + " request(s) failed to connect or timed out in the last 10 minutes" : "Online; no failed connections in the last 10 minutes",
+    detail: (input.online === null ? "The browser did not report its connection" : !input.online ? "The device reports it is offline" : recentNetworkFailures > 0 ? "Online; " + recentNetworkFailures + " request(s) failed to connect or timed out in the last 10 minutes and the server has not answered since" : "Online; no unrecovered connection failure in the last 10 minutes")
+      + (recovered ? " · " + recovered + " earlier failure(s) recovered" : ""),
     observedAt: at,
   });
 

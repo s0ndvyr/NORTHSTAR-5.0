@@ -80,4 +80,53 @@ describe("System Monitor: nothing is assumed", () => {
     expect(row(deriveSystemHealth(inputs({ build: { ...build, dirty: true } })), "build").state).toBe("degraded");
     expect(row(deriveSystemHealth(inputs({ build: { ...build, commit: "unknown" } })), "build").state).toBe("not-verified");
   });
+
+  // 5.0.5.7 final stabilization (owner report NSR-20261210-hxh224): recovered or external conditions are not faults.
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  it("(13) a connection failure the server has answered since is recovered: the network row is healthy again", () => {
+    const failure: DiagnosticInput = { at: ago(120_000), severity: "error", subsystem: "network", code: "network.request-failed", outcome: "failure", message: "GET /provider/read could not reach the NORTHSTAR server", recoveryKey: "api:/provider/read" };
+    const unanswered = row(deriveSystemHealth(inputs({ lastServerAnswerAt: ago(300_000) }, [failure])), "network");
+    expect(unanswered.state).toBe("degraded");
+    const answered = row(deriveSystemHealth(inputs({ lastServerAnswerAt: ago(60_000) }, [failure])), "network");
+    expect(answered.state).toBe("healthy");
+    expect(answered.detail).toContain("1 earlier failure(s) recovered");
+  });
+
+  it("(13) Canvas refusing one course area (403) or not offering it (404) does not degrade authentication; a credential refusal does", () => {
+    const ok: DiagnosticInput = { at: ago(200_000), severity: "info", subsystem: "canvas-sync", code: "canvas.request", outcome: "success", message: "Canvas read GET profile → 200", context: { classification: "ok" } };
+    const files: DiagnosticInput = { at: ago(150_000), severity: "warning", subsystem: "canvas-sync", code: "canvas.request", outcome: "failure", message: "Canvas read GET files → 403", context: { classification: "canvas-permission" } };
+    const pages: DiagnosticInput = { at: ago(100_000), severity: "warning", subsystem: "canvas-sync", code: "canvas.request", outcome: "failure", message: "Canvas read GET pages → 404", context: { classification: "not-found" } };
+    expect(row(deriveSystemHealth(inputs({}, [ok, files, pages])), "canvas-auth").state).toBe("healthy");
+    const rejected: DiagnosticInput = { at: ago(50_000), severity: "error", subsystem: "canvas-sync", code: "canvas.request", outcome: "failure", message: "Canvas read GET courses → 401", context: { classification: "credential-rejected" } };
+    expect(row(deriveSystemHealth(inputs({}, [ok, files, pages, rejected])), "canvas-auth").state).toBe("degraded");
+  });
+
+  it("(5)(13) a failed attempt after a successful sync keeps the earlier copy: degraded, not unavailable; a later success is healthy", () => {
+    const good: DiagnosticInput = { at: ago(1_800_000), severity: "info", subsystem: "canvas-sync", code: "sync.finish", outcome: "success", message: "Canvas synchronization succeeded" };
+    const lost: DiagnosticInput = { at: ago(120_000), severity: "info", subsystem: "canvas-sync", code: "sync.finish", outcome: "failure", message: "Canvas synchronization waiting-for-network: 0/1 resources" };
+    const after = row(deriveSystemHealth(inputs({}, [good, lost])), "sync");
+    expect(after.state).toBe("degraded");
+    expect(after.detail).toContain("is kept and shown; it is retried automatically");
+    expect(row(deriveSystemHealth(inputs({}, [lost])), "sync").state).toBe("unavailable");
+    const again: DiagnosticInput = { at: ago(30_000), severity: "info", subsystem: "canvas-sync", code: "sync.finish", outcome: "success", message: "Canvas synchronization succeeded" };
+    const rows = deriveSystemHealth(inputs({}, [good, lost, again]));
+    expect(row(rows, "sync").state).toBe("healthy");
+    expect(row(rows, "background").state).toBe("healthy");
+  });
+
+  it("(13) a historical storage error recovers when a later synchronization succeeds", () => {
+    const storage: DiagnosticInput = { at: ago(3_600_000), severity: "error", subsystem: "storage", code: "sync.storage", outcome: "failure", message: "Synchronization stopped: the provider store could not be read or written", recoveryKey: "sync" };
+    expect(row(deriveSystemHealth(inputs({}, [storage])), "errors").state).toBe("degraded");
+    const success: DiagnosticInput = { at: ago(60_000), severity: "info", subsystem: "canvas-sync", code: "sync.finish", outcome: "success", message: "Canvas synchronization succeeded", recoveryKey: "sync" };
+    const rows = deriveSystemHealth(inputs({}, [storage, success]));
+    expect(row(rows, "errors").state).toBe("healthy");
+    expect(row(rows, "errors").detail).toContain("1 recovered");
+  });
+
+  it("(13) areas Canvas does not share are an external limit: the data-source row is healthy unless a scope failed to read", () => {
+    const partial = { kind: "provider-partial", label: "CANVAS DATA · PARTIAL SYNC", detail: "Not shared by Canvas: Files in 3 scopes.", hiddenDemoRecords: 33 };
+    expect(row(deriveSystemHealth(inputs({ dataSource: { ...partial, failedScopes: 0 } })), "data-source").state).toBe("healthy");
+    expect(row(deriveSystemHealth(inputs({ dataSource: { ...partial, failedScopes: 2 } })), "data-source").state).toBe("degraded");
+    expect(row(deriveSystemHealth(inputs({ dataSource: { ...partial, kind: "provider-cached", failedScopes: 0 } })), "data-source").state).toBe("degraded");
+  });
 });

@@ -193,8 +193,8 @@ export function useProviderStore(): ProviderController {
         severity: run.status === "failed" ? "error" : run.status === "partial" ? "warning" : "info", subsystem: "canvas-sync", code: "sync.finish",
         outcome: run.status === "succeeded" ? "success" : run.status === "partial" ? "partial" : run.status === "queued" ? "skipped" : "failure",
         durationMs: Date.now() - started, recoveryKey: "sync",
-        message: run.status === "queued" ? "Synchronization waited: another NORTHSTAR tab is synchronizing" : "Canvas synchronization " + run.status + ": " + run.scopesSucceeded + "/" + run.scopesTotal + " resources, " + run.pagesRead + " pages, " + run.recordsAccepted + " records",
-        context: { trigger, status: run.status, scopesTotal: run.scopesTotal, scopesSucceeded: run.scopesSucceeded, scopesFailed: run.scopesFailed, pagesRead: run.pagesRead, recordsAccepted: run.recordsAccepted, recordsRejected: run.recordsRejected, rateLimitRemaining: run.rateLimitRemaining, errorClass: run.errorClass, runCorrelation: run.correlationId || null },
+        message: run.status === "queued" ? "Synchronization waited: another NORTHSTAR tab is synchronizing" : "Canvas synchronization " + run.status + ": " + run.scopesSucceeded + "/" + run.scopesTotal + " resources" + (run.scopesRestricted ? " (" + run.scopesRestricted + " not shared by Canvas)" : "") + ", " + run.pagesRead + " pages, " + run.recordsAccepted + " records",
+        context: { trigger, status: run.status, scopesTotal: run.scopesTotal, scopesSucceeded: run.scopesSucceeded, scopesFailed: run.scopesFailed, scopesRestricted: run.scopesRestricted ?? 0, pagesRead: run.pagesRead, recordsAccepted: run.recordsAccepted, recordsRejected: run.recordsRejected, rateLimitRemaining: run.rateLimitRemaining, errorClass: run.errorClass, runCorrelation: run.correlationId || null },
       });
       void estimateProviderStorage().then(setStorage);
       // Another tab holds the lease: try once more when it expires instead of silently doing nothing.

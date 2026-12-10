@@ -89,7 +89,8 @@ describe("5.0.5.7 data-source policy: provider records replace demo fixtures in 
 
   it("G7–G8: a course area Canvas does not share (Files 403, Pages 404) is reported, adds no demo record, and blocks nothing else", async () => {
     const { state, run } = await synced("pages-disabled");
-    expect(run.status).toBe("partial");
+    // 5.0.5.7: areas Canvas refuses are not failures of the run; the coverage still reports them.
+    expect(run).toMatchObject({ status: "succeeded", scopesFailed: 0, scopesRestricted: 2 });
     const coverage = scopeCoverage(state);
     expect(coverage.restrictedBy).toEqual([{ resource: "files", count: 1 }, { resource: "pages", count: 1 }]);
     expect(coverage.failed).toBe(0);

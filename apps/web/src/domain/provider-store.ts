@@ -56,6 +56,8 @@ export interface SyncRun {
   scopesTotal: number;
   scopesSucceeded: number;
   scopesFailed: number;
+  /** 5.0.5.7: areas of listed courses Canvas refuses or does not offer (not failures; absent in older stored runs). */
+  scopesRestricted?: number;
   pagesRead: number;
   recordsAccepted: number;
   recordsRejected: number;
@@ -702,19 +704,27 @@ export const AUTO_REFRESH_CHECK_MS = 60_000;
 /**
  * Scheduled sync (5.0.5.3 G-6): an automatic refresh is due when the connection is connected, automatic refresh is on
  * (settings.autoRefreshMinutes > 0; default 30), the device is online, the page is visible, and the last finished run
- * (successful or not) ended at least autoRefreshMinutes ago, or no run has finished yet. A failed run counts as an
- * attempt, so an outage is retried at the configured interval (failed scopes also retry with backoff inside a run), and
- * never in a tight loop. Checked when the app opens, when it becomes visible again, and every AUTO_REFRESH_CHECK_MS
- * while it stays visible.
+ * ended at least autoRefreshMinutes ago, or no run has finished yet. Checked when the app opens, when it becomes visible
+ * again, and every AUTO_REFRESH_CHECK_MS while it stays visible.
+ *
+ * 5.0.5.7: a run that did not read the data (it could not connect, failed, or was cancelled when the page was hidden) is
+ * retried sooner, with backoff: 1, 2, 4, 8 … minutes after it, by the number of such runs in a row, never later than the
+ * configured interval and never in a tight loop. Before, it counted as a full attempt, so one dropped connection left the
+ * data unrefreshed for 30 minutes.
  */
 export function autoRefreshDue(state: ProviderState, now: number, device: { online: boolean; visible: boolean }): boolean {
   if (!device.online || !device.visible) return false;
   if (state.connection?.state !== "connected" || state.settings.autoRefreshMinutes === 0) return false;
-  const last = [...state.runs].reverse().find(run => run.finishedAt)?.finishedAt;
+  const finished = state.runs.filter(run => run.finishedAt && run.status !== "queued");
+  const last = finished[finished.length - 1];
   if (!last) return true;
-  const finished = Date.parse(last);
+  let unsuccessful = 0;
+  for (let index = finished.length - 1; index >= 0 && finished[index].status !== "succeeded" && finished[index].status !== "partial"; index -= 1) unsuccessful += 1;
+  const interval = state.settings.autoRefreshMinutes * 60_000;
+  const wait = unsuccessful ? Math.min(interval, 60_000 * 2 ** Math.min(unsuccessful - 1, 10)) : interval;
+  const at = Date.parse(last.finishedAt!);
   // A finish time in the future (device clock moved backwards) is treated as "just now", never as overdue.
-  return Number.isFinite(finished) ? now - Math.min(finished, now) >= state.settings.autoRefreshMinutes * 60_000 : true;
+  return Number.isFinite(at) ? now - Math.min(at, now) >= wait : true;
 }
 
 export function latestSuccessfulSync(state: ProviderState): string | null {

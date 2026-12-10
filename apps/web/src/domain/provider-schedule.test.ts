@@ -39,9 +39,25 @@ describe("automatic refresh schedule (autoRefreshDue)", () => {
     expect(autoRefreshDue(state([run(null)]), NOW, device)).toBe(true);
   });
 
-  it("uses the most recent finished run, and a failed run counts as an attempt (no tight retry loop)", () => {
-    expect(autoRefreshDue(state([run(90 * MIN), run(5 * MIN, "failed")]), NOW, device)).toBe(false);
+  it("uses the most recent finished run; a run still in progress is not finished", () => {
     expect(autoRefreshDue(state([run(5 * MIN), run(null)]), NOW, device)).toBe(false);
+  });
+
+  it("5.0.5.7: a run that did not read the data is retried with backoff 1, 2, 4 … minutes, never in a tight loop", () => {
+    for (const status of ["failed", "waiting-for-network", "cancelled", "retry-scheduled"] as const) {
+      expect(autoRefreshDue(state([run(90 * MIN), run(MIN - 1, status)]), NOW, device)).toBe(false);
+      expect(autoRefreshDue(state([run(90 * MIN), run(MIN, status)]), NOW, device)).toBe(true);
+    }
+    // Two in a row: 2 minutes; three: 4 minutes.
+    expect(autoRefreshDue(state([run(90 * MIN), run(10 * MIN, "failed"), run(2 * MIN - 1, "waiting-for-network")]), NOW, device)).toBe(false);
+    expect(autoRefreshDue(state([run(90 * MIN), run(10 * MIN, "failed"), run(2 * MIN, "waiting-for-network")]), NOW, device)).toBe(true);
+    expect(autoRefreshDue(state([run(90 * MIN), run(20 * MIN, "failed"), run(10 * MIN, "failed"), run(4 * MIN - 1, "failed")]), NOW, device)).toBe(false);
+    // Never later than the configured interval, however many failures.
+    const many = Array.from({ length: 12 }, (_, index) => run((60 - index) * MIN, "failed"));
+    expect(autoRefreshDue(state([...many, run(30 * MIN, "failed")]), NOW, device)).toBe(true);
+    expect(autoRefreshDue(state([...many, run(30 * MIN - 1, "failed")]), NOW, device)).toBe(false);
+    // A successful or partial run resets the backoff to the configured interval.
+    expect(autoRefreshDue(state([run(10 * MIN, "failed"), run(5 * MIN, "partial")]), NOW, device)).toBe(false);
   });
 
   it("never runs when off, not connected, offline or hidden", () => {

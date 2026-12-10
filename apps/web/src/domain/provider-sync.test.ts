@@ -9,8 +9,10 @@ describe("read-only provider synchronization over the real BFF and the simulated
   it("initial sync maps every retrieved resource into canonical records and succeeds", async () => {
     const { env, persistence } = await connectedEnvironment();
     const { run, state } = await runProviderSync(env, "initial");
-    expect(run.status).toBe("partial"); // HIST 105 files answer 403: isolated, not fatal
-    expect(run.scopesFailed).toBe(1);
+    // HIST 105 files answer 403: isolated and not fatal; 5.0.5.7: a restricted area, not a failure of the run.
+    expect(run.status).toBe("succeeded");
+    expect(run.scopesFailed).toBe(0);
+    expect(run.scopesRestricted).toBe(1);
     expect(state.checkpoints["files/course:" + IDS.hist].status).toBe("permission-denied");
     expect(state.checkpoints["assignments/course:" + IDS.hist].status).toBe("succeeded");
     expect(recordsOfType(state, "course").map(course => course.fields.courseCode).sort()).toEqual(["BIO 220", "CHEM 101", "HIST 105"]);
@@ -135,7 +137,7 @@ describe("read-only provider synchronization over the real BFF and the simulated
     const { env, harness } = await connectedEnvironment();
     harness.scenario("expire-token");
     const { run } = await runProviderSync(env, "initial");
-    expect(run.status).toBe("partial");
+    expect(run.status).toBe("succeeded"); // only the restricted HIST files area is not read
     expect(run.errorClass).toBeNull();
   });
 
@@ -203,7 +205,7 @@ describe("read-only provider synchronization over the real BFF and the simulated
     }));
     harness.scenario("baseline");
     const { run, state } = await runProviderSync(env, "manual");
-    expect(run.status).toBe("partial"); // only HIST files are permission-denied
+    expect(run.status).toBe("succeeded"); // only HIST files are permission-denied (restricted, 5.0.5.7)
     expect(state.runs.find(item => item.id === "run-dead")).toMatchObject({ status: "cancelled" });
     expect(state.runs.filter(item => item.status === "running")).toHaveLength(0);
     expect(state.checkpoints["assignments/course:" + IDS.hist].status).toBe("succeeded");
@@ -220,7 +222,7 @@ describe("read-only provider synchronization over the real BFF and the simulated
     expect(released.syncLease).toBeNull();
     let maxLeaseSeen = 0;
     const renewal = await runProviderSync({ ...env, onProgress: (_run, state) => { if (state.syncLease) maxLeaseSeen = Math.max(maxLeaseSeen, Date.parse(state.syncLease.expiresAt)); } }, "manual");
-    expect(renewal.run.status).toBe("partial");
+    expect(renewal.run.status).toBe("succeeded");
     expect(maxLeaseSeen).toBe(now().getTime() + LEASE_MS);
   });
 
@@ -229,7 +231,7 @@ describe("read-only provider synchronization over the real BFF and the simulated
     await env.update(state => ({ ...state, revision: state.revision + 1, syncLease: { holder: "tab-gone", expiresAt: new Date(now().getTime() + LEASE_MS).toISOString() }, runs: [...state.runs, { ...(state.runs[0] ?? { id: "x", trigger: "manual", startedAt: now().toISOString(), finishedAt: null, status: "running", scopesTotal: 0, scopesSucceeded: 0, scopesFailed: 0, pagesRead: 0, recordsAccepted: 0, recordsRejected: 0, requestCost: 0, rateLimitRemaining: null, correlationId: "c", errorClass: null }), id: "run-gone", status: "running", finishedAt: null }] }));
     expect((await runProviderSync({ ...env, isHolderAlive: async () => true }, "manual")).run.status).toBe("queued");
     const takeover = await runProviderSync({ ...env, isHolderAlive: async holder => holder !== "tab-gone" }, "manual");
-    expect(takeover.run.status).toBe("partial");
+    expect(takeover.run.status).toBe("succeeded");
     expect(takeover.state.runs.find(item => item.id === "run-gone")?.status).toBe("cancelled");
   });
 });

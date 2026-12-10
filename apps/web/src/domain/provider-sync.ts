@@ -14,8 +14,11 @@ import { CANVAS_TRANSFORM_VERSION, type ProviderRecord } from "./provider-model"
  *   interrupted read resumes where it stopped. A collection is committed only when its last page validated.
  * - Failures are isolated per scope: a 403 on one course's files does not stop that course's assignments.
  * - 401 stops the run (waiting-for-auth); a lost network stops it (waiting-for-network); neither retries in a loop.
- * - Transient failures (5xx, timeout, 429) retry with bounded exponential backoff and jitter, honouring Retry-After;
- *   permission, validation and invalid-request failures never retry automatically.
+ * - Transient failures (5xx, timeout, 429, and, while the device reports it is online, a request that could not connect)
+ *   retry with bounded exponential backoff and jitter, honouring Retry-After; permission, validation and invalid-request
+ *   failures never retry automatically.
+ * - 5.0.5.7: an area of a listed course that Canvas refuses (403) or does not offer (404, e.g. Pages turned off) is
+ *   "restricted": not a failure of the run, and re-asked at most once a day by automatic runs (every manual refresh asks again).
  * - A successful HTTP response is not success: success is "every page validated and the scope committed".
  */
 
@@ -91,6 +94,18 @@ export function backoffDelay(policy: RetryPolicy, attempt: number, random: numbe
 
 const TRANSIENT: ProviderErrorClass[] = ["server-error", "timeout", "rate-limited"];
 
+/** Automatic runs re-ask a restricted area at most this often; a manual refresh always asks again. */
+export const RESTRICTED_RECHECK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * True when Canvas answered for an area of a course and refused it (403) or does not offer it (404). The caller decides
+ * whether the course is still listed; a missing course is handled by the courses scope, never here.
+ */
+export function isRestrictedCheckpoint(checkpoint: Pick<SyncCheckpoint, "status" | "errorClass" | "params">): boolean {
+  return checkpoint.status === "permission-denied" || checkpoint.errorClass === "forbidden"
+    || (checkpoint.errorClass === "not-found" && checkpoint.params.course !== undefined);
+}
+
 /** Maps a failed transport result to the scope's next state (contract 14.4). */
 export function classifyFailure(result: Extract<TransportResult, { ok: false }>): SyncState {
   switch (result.errorClass) {
@@ -112,7 +127,7 @@ function freshCheckpoint(request: ProviderReadRequest): SyncCheckpoint {
   };
 }
 
-interface RunCounters { pages: number; accepted: number; rejected: number; cost: number; remaining: number | null; succeeded: number; failed: number; total: number }
+interface RunCounters { pages: number; accepted: number; rejected: number; cost: number; remaining: number | null; succeeded: number; failed: number; restricted: number; total: number }
 
 function contextOf(state: ProviderState): CanvasMappingContext {
   if (!state.connection) throw new StopRun("unconfigured", "gate-closed");
@@ -137,7 +152,7 @@ export async function runProviderSync(env: SyncEnvironment, trigger: SyncTrigger
     id: newLocalId("run"), trigger, startedAt: started, finishedAt: null, status: "running", scopesTotal: 0, scopesSucceeded: 0, scopesFailed: 0,
     pagesRead: 0, recordsAccepted: 0, recordsRejected: 0, requestCost: 0, rateLimitRemaining: null, correlationId: newLocalId("cor"), errorClass: null,
   };
-  const counters: RunCounters = { pages: 0, accepted: 0, rejected: 0, cost: 0, remaining: null, succeeded: 0, failed: 0, total: 0 };
+  const counters: RunCounters = { pages: 0, accepted: 0, rejected: 0, cost: 0, remaining: null, succeeded: 0, failed: 0, restricted: 0, total: 0 };
 
   let state = await env.update(current => current);
   if (!state.connection || state.connection.state !== "connected") return finishWithoutRun(env, run, state.connection ? "waiting-for-auth" : "unconfigured", state);
@@ -166,7 +181,7 @@ export async function runProviderSync(env: SyncEnvironment, trigger: SyncTrigger
     if ((changes.length || conflicts.length) && env.onChanges) env.onChanges(changes, conflicts, state);
   };
   const progress = async () => {
-    Object.assign(run, { pagesRead: counters.pages, recordsAccepted: counters.accepted, recordsRejected: counters.rejected, requestCost: counters.cost, rateLimitRemaining: counters.remaining, scopesSucceeded: counters.succeeded, scopesFailed: counters.failed, scopesTotal: counters.total });
+    Object.assign(run, { pagesRead: counters.pages, recordsAccepted: counters.accepted, recordsRejected: counters.rejected, requestCost: counters.cost, rateLimitRemaining: counters.remaining, scopesSucceeded: counters.succeeded, scopesFailed: counters.failed, scopesRestricted: counters.restricted, scopesTotal: counters.total });
     state = await env.update(current => ({ ...current, revision: current.revision + 1, runs: current.runs.map(item => item.id === run.id ? { ...run } : item), syncLease: { holder: env.holder, expiresAt: new Date(env.now().getTime() + LEASE_MS).toISOString() } }));
     env.onProgress?.({ ...run }, state);
   };
@@ -176,8 +191,20 @@ export async function runProviderSync(env: SyncEnvironment, trigger: SyncTrigger
     const granted = state.connection?.grantedResources ?? [];
     if (!granted.includes(request.resource)) return { status: "permission-denied" as SyncState, followUps: [] as string[] };
     counters.total += 1;
+    const course = request.params.course !== undefined;
+    const restrictable = course || request.resource === "profile";
+    const previous = state.checkpoints[scopeKeyOf(request)];
+    // A restricted area asked again within a day is not requested by an automatic run: Canvas's answer will not change.
+    if (course && trigger !== "manual" && previous && isRestrictedCheckpoint(previous) && previous.lastAttemptAt
+      && env.now().getTime() - Date.parse(previous.lastAttemptAt) < RESTRICTED_RECHECK_MS) {
+      counters.restricted += 1;
+      await progress();
+      return { status: previous.status, followUps: [] as string[] };
+    }
     const outcome = await readScope(env, policy, request, counters, options, publish, current => { state = current; });
-    if (outcome.status === "succeeded") counters.succeeded += 1; else counters.failed += 1;
+    if (outcome.status === "succeeded") counters.succeeded += 1;
+    else if (restrictable && isRestrictedCheckpoint(state.checkpoints[scopeKeyOf(request)] ?? { status: outcome.status, errorClass: null, params: {} })) counters.restricted += 1;
+    else counters.failed += 1;
     await progress();
     return outcome;
   };
@@ -352,7 +379,10 @@ async function requestWithRetry(env: SyncEnvironment, policy: RetryPolicy, reque
     } catch {
       result = { ok: false, status: null, errorClass: "network", retryAfterMs: null, message: "request failed" };
     }
-    if (result.ok || !TRANSIENT.includes(result.errorClass)) return result;
+    // 5.0.5.7: a request that could not connect while the device still reports it is online (iPadOS waking a page,
+    // a brief radio drop) is retried like a timeout. Offline, or after the last attempt, it stops the run as before.
+    const transient = TRANSIENT.includes(result.ok ? "server-error" : result.errorClass) || (!result.ok && result.errorClass === "network" && env.isOnline() && !env.signal?.aborted);
+    if (result.ok || !transient) return result;
     attempt += 1;
     if (attempt >= policy.maxAttempts) return result;
     const delay = backoffDelay(policy, attempt - 1, env.random(), result.retryAfterMs);
@@ -364,7 +394,7 @@ async function requestWithRetry(env: SyncEnvironment, policy: RetryPolicy, reque
 /** Reads one page body on demand (content coverage: pages are displayed from cache once read). */
 export async function readPageBody(env: SyncEnvironment, courseExternalId: string, slug: string): Promise<{ status: SyncState; state: ProviderState }> {
   const policy = env.retry ?? DEFAULT_RETRY_POLICY;
-  const counters: RunCounters = { pages: 0, accepted: 0, rejected: 0, cost: 0, remaining: null, succeeded: 0, failed: 0, total: 0 };
+  const counters: RunCounters = { pages: 0, accepted: 0, rejected: 0, cost: 0, remaining: null, succeeded: 0, failed: 0, restricted: 0, total: 0 };
   let state = await env.update(current => current);
   if (!state.connection || state.connection.state !== "connected" || !state.connection.grantedResources.includes("page-body")) return { status: "permission-denied", state };
   try {

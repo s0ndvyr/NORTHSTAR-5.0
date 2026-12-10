@@ -10,6 +10,7 @@ import { deriveSystemHealth, HEALTH_LABELS, overallHealth, type BridgeObservatio
 import { CANVAS_CLASSIFICATION_LABELS, type CanvasClassification } from "../domain/canvas-response-classification";
 import type { SafeValue } from "../domain/diagnostic-sanitize";
 import { useDataSource, useProvider } from "../provider/useProviderStore";
+import { lastServerAnswer } from "../domain/provider-transport";
 import { downloadText } from "../DataUpgradePanel";
 
 /**
@@ -150,7 +151,8 @@ export function DeveloperConsole() {
     build: BUILD_INFO, production: import.meta.env.PROD, events: snapshot.state.events, errors: snapshot.state.errors, settings, startedAt: snapshot.startedAt, now,
     online: provider.online, serviceWorker, displayMode: typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches ? "standalone" : "browser",
     bridge, server, syncing: provider.syncing !== null,
-    dataSource: dataSource ? { kind: dataSource.kind, label: dataSource.label, detail: dataSource.detail, hiddenDemoRecords: dataSource.hidden.hiddenDemoRecords } : null,
+    dataSource: dataSource ? { kind: dataSource.kind, label: dataSource.label, detail: dataSource.detail, hiddenDemoRecords: dataSource.hidden.hiddenDemoRecords, failedScopes: dataSource.coverage.failed } : null,
+    lastServerAnswerAt: lastServerAnswer(),
   }), [snapshot, settings, now, provider.online, provider.syncing, serviceWorker, bridge, server, dataSource]);
   const overall = overallHealth(health);
 

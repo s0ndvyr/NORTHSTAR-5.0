@@ -27,6 +27,9 @@ function endpointOf(path: string): string {
 const subsystemOf = (path: string) => (path.startsWith("/provider/read") ? "canvas-sync" as const : path.startsWith("/credential") ? "canvas-auth" as const : path.startsWith("/health") || path.startsWith("/owner/") ? "worker" as const : "api" as const);
 
 /** The correlation id of the last request (the transport's own; tests and the console use it). */
+/** 5.0.5.7: when the NORTHSTAR server last answered this page (any status): a connection failure before it has recovered. */
+let lastServerAnswerAt: string | null = null;
+export const lastServerAnswer = (): string | null => lastServerAnswerAt;
 let lastTrace: string | null = null;
 export const lastRequestTrace = (): string | null => lastTrace;
 
@@ -52,6 +55,7 @@ async function call(fetcher: FetchLike, path: string, init: RequestInit = {}, si
       headers: { [BFF_HEADER]: "1", accept: "application/json", "x-northstar-trace": trace, ...(init.headers ?? {}) },
     });
     const status = response.status;
+    lastServerAnswerAt = new Date().toISOString();
     const severity: DiagnosticSeverity = status >= 500 ? "error" : status === 429 || status === 403 ? "warning" : status >= 400 ? "info" : "debug";
     const durationMs = elapsed();
     recordDiagnosticEvent({
