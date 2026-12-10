@@ -121,10 +121,22 @@ this fix, all four defect cases fail.
 Negative control: with the filter switched off, 6 of the 9 unit tests fail. The other 3 cover cases that do not use it:
 no Canvas, a fully read provider, and the provenance helper.
 
+Negative controls in the browser: with the filter switched off, J135–J140 all fail (for example "/ shows demo course
+ENG 204"). On the provider-store code before this fix, all 5 store tests fail.
+
+Results on `35bbb77`: 661/661 unit tests (9 data-source, 5 provider-store, 1 new classification test included), and
+J135–J140 pass in all three browser builds of `qualify.sh` (default, CSP, O-2 gate closed).
+
 New fixture scenario `pages-disabled`: Canvas answers one course's pages list with 404 "That page has been disabled for
 this course", as the owner's school does.
 
-## 7. What still needs the owner
+## 7. Bundle budget
+
+The fix measured 884.29 KiB of raw JavaScript against the 880 KiB budget. Removing the unreachable `/ai` and `/settings`
+branches of the unknown-route placeholder, deriving resource words instead of keeping a table, and shortening the new
+text brought it to 882.23 KiB. The owner approved D-5057-01c (raw JavaScript 890 KiB; every other limit unchanged).
+
+## 8. What still needs the owner
 
 The real-Canvas check of the label, the hidden-demo count and the per-resource coverage on the preview, after a separately
 approved preview deployment. Nothing here was verified against the real Canvas yet.

@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Version | 5.0.5.7 (one phase, one release identity) |
-| Qualified commit | `421db81b1c3c515f4e7838dd190708f88ff80348` |
+| Qualified commit | `35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f` (data-source integrity; earlier `421db81`, `9b38434`) |
 | Branch | `development/5.0.5.7-developer-console` (from `e7cd837`; never merged to `main`, never force-pushed) |
 | Repository | https://github.com/s0ndvyr/NORTHSTAR-5.0 |
 | Build identity | every screen shows `5.0.5.7` and the commit; the ledger fingerprint is in `apps/web/release/app-versions.json` |
@@ -96,6 +96,12 @@ approval check failed closed because the `northstar-preview` environment does no
 
 PREVIEW-AND-OWNER-TESTING-5.0.5.7.md. Address once deployed: https://northstar-preview.s0ndvyr.workers.dev (separate
 Worker, database and keys; not deployed yet). The token is entered only in the preview's own Canvas page.
+
+## H2. Data-source integrity (after the first preview)
+
+See DATA-SOURCE-INTEGRITY-5.0.5.7.md. Demo fixtures are now hidden by stored provenance whenever Canvas records exist,
+and nothing is deleted. The label is derived from the records actually shown. Course areas Canvas does not share are reported as
+"not shared". The provider store recovers from a closed IndexedDB connection. Qualified locally and in GitHub run 48634985171.
 
 ## I. Outstanding
 

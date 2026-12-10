@@ -4,7 +4,19 @@ Every number below comes from a run on the commit named; nothing is estimated or
 NORTHSTAR's local Canvas fixture (`server/fixtures/fixture-canvas.ts`) and never a real token. **Nothing here is evidence
 from the real `nnps.instructure.com` or from a physical iPad.**
 
-## 0a. Latest: commit `9b384341c500849c5fd8edd17b26719b9561fe29` (connection-safe journey fixture)
+## 0b. Latest: commit `35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f` (data-source integrity, D-5057-06 and D-5057-01c)
+
+Implementation in `c89fc3a`, budget fit in `35bbb77`. Local `qualify.sh` on a clean tree: `RESULT: ALL STEPS PASSED for
+commit 35bbb77b8084c0a35dab6ae7423bc3c6c2b0d58f tree 277c2c36e374857b816d4654623287ffc8e70872`. That is 28 steps: 661/661
+unit tests, 108/108 Worker tests, and browser 129 passed + 2 skipped (default), 130 + 1 (CSP), 127 + 4 (O-2 gate closed),
+plus 12 Worker journeys. Bundle: JS raw 882.23/890, JS gzip 257.93/262, CSS raw 134.16/135, CSS gzip 23.95/30, total gzip
+281.88/300 KiB. The 6 extra journeys in each build are J135–J140.
+GitHub run [48634985171](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48634985171): qualification **success**,
+approval check **success**, preview deployment **waiting for the owner**.
+`c89fc3a` alone failed the bundle budget (884.29/880) locally and in GitHub run 48630078132. Nothing was deployed.
+Negative controls: filter off → 6/9 data-source unit tests and J135–J140 fail; old provider-store code → 5/5 store tests fail.
+
+## 0a. Commit `9b384341c500849c5fd8edd17b26719b9561fe29` (connection-safe journey fixture)
 
 Local `qualify.sh` on a clean tree: `RESULT: ALL STEPS PASSED for commit 9b384341c500849c5fd8edd17b26719b9561fe29 tree e7daf08cda0715732a5baef3fc2c06741f4cadc6`
 — 28 steps; 646/646 unit (62 files, incl. the new guard), 108/108 Worker, browser 123 passed + 2 skipped (default),
