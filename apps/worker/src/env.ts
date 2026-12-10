@@ -22,10 +22,9 @@ export interface WorkerEnv extends Env {
    * it. Added only at an authorized deployment (LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md). Missing: AI unavailable.
    */
   AI?: unknown;
-  /** 5.0.5.7: "production", "preview" or "local" (vars); identifies the environment in diagnostics only. */
-  NORTHSTAR_ENVIRONMENT?: string;
-  /** 5.0.5.7: Cloudflare version metadata binding (deployment identity), when configured. */
-  CF_VERSION_METADATA?: { id?: string; tag?: string; timestamp?: string };
+  // 5.0.5.7: NORTHSTAR_ENVIRONMENT ("production" / "preview", vars) and CF_VERSION_METADATA (deployment identity) are
+  // declared in wrangler.jsonc, so they come from the generated Env; the diagnostics code still treats both as possibly
+  // absent and reports "unspecified" / no deployment identity instead of failing.
 }
 
 export const WORKER_NAME = "northstar-505";
