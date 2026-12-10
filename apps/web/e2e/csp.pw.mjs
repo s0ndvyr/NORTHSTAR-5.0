@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 
 // NSX-025: runs only against a build made with NORTHSTAR_CSP=enforce (the policy is opt-in and build-only).
 // Any securitypolicyviolation event or CSP console error on any route or action fails the test.

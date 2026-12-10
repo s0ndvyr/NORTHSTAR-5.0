@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 
 // NORTHSTAR 5.0.5.4 personal-token journeys (J111–J116, owner decision D-5054-01). They run the real build and the real
 // BFF in personal-token mode over the SIMULATED tenant (vite preview on port 4174, NORTHSTAR_CANVAS_AUTH=personal-token).

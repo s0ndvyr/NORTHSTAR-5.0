@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { readFileSync } from "node:fs";
 
 // 5.0.5 local integration journeys (J99–J103): the built application served by the northstar-505 Worker in the LOCAL

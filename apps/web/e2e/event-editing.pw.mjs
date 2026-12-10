@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 
 // Phase 5.0.4 universal calendar event editing, journeys J87–J89. Every displayed event has an editing path:
 // demo and personal events are edited directly; Canvas events (here from the SIMULATED provider, never a real Canvas

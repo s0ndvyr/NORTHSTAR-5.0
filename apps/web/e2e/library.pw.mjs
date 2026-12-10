@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 
 // Phase 5.0.3 journeys J75–J77 against the SIMULATED provider (never Canvas): the resource library keeps the module
 // hierarchy and order, relationships carry their basis and accept personal corrections, study items keep their source,

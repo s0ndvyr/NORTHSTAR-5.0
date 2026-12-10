@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { readFile } from "node:fs/promises";
 
 // Phase 5.0.1 mandatory recovery acceptance tests (owner closure assignment, 2026-11-30). Each test runs in its own

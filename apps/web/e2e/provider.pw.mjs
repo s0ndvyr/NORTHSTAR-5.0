@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { findSmallTargets, measureContrast, sampleGradientContrast } from "./contrast-shared.mjs";
 
 // Phase 5.0.1 provider journeys (J47–J55). They run the real build, the real BFF (server/bff/handler.ts) and the
