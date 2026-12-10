@@ -2,6 +2,10 @@ import { parseAiAnswer, parseAiStatus, type AiAnswer, type AiRequestBody, type A
 import { BFF_BASE_PATH, BFF_HEADER, credentialErrorMessage, parseBffError, parseConnectionStatus, parseReadResponse, parseRevocation, type BffConnectionStatus, type CredentialErrorClass, type DisconnectResult } from "./bff-contract";
 import type { ProviderReadRequest } from "./canvas-resources";
 import type { ProviderTransport, TransportResult } from "./provider-sync";
+import { CANVAS_CLASSIFICATION_LABELS, parseCanvasDiagnosis, type CanvasDiagnosis } from "./canvas-response-classification";
+import { newTraceId, type DiagnosticSeverity } from "./diagnostics";
+import { recordDiagnosticEvent } from "./diagnostic-hub";
+import { REPORT_LIMITS, sanitizeValue, type SafeValue } from "./diagnostic-sanitize";
 
 /**
  * The ONLY module of the web app that performs network requests (NS-SEC-001 guard, scripts/check-architecture.mjs).
@@ -12,19 +16,78 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+/** The endpoint as diagnostics name it: the path without its query, plus the Canvas resource of a read. Never a value. */
+function endpointOf(path: string): string {
+  const [route, query = ""] = path.split("?");
+  const resource = new URLSearchParams(query).get("resource");
+  return route + (resource && /^[a-z-]{2,30}$/.test(resource) ? " (" + resource + ")" : "");
+}
+
+/** Which subsystem a NORTHSTAR server route belongs to, for the event model. */
+const subsystemOf = (path: string) => (path.startsWith("/provider/read") ? "canvas-sync" as const : path.startsWith("/credential") ? "canvas-auth" as const : path.startsWith("/health") || path.startsWith("/owner/") ? "worker" as const : "api" as const);
+
+/** The correlation id of the last request (the transport's own; tests and the console use it). */
+let lastTrace: string | null = null;
+export const lastRequestTrace = (): string | null => lastTrace;
+
+/**
+ * Every request of the app goes through here (NS-SEC-002). 5.0.5.7: each carries a new correlation id
+ * (x-northstar-trace) and is recorded as a diagnostic event with its endpoint, method, status, timing and outcome — never
+ * its body, headers, cookies or query values.
+ */
 async function call(fetcher: FetchLike, path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
+  const trace = newTraceId();
+  lastTrace = trace;
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const elapsed = () => Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
+  const method = (init.method ?? "GET").toUpperCase();
+  const endpoint = endpointOf(path);
   try {
-    return await fetcher(BFF_BASE_PATH + path, {
+    const response = await fetcher(BFF_BASE_PATH + path, {
       ...init, credentials: "same-origin", cache: "no-store", redirect: "error", signal: controller.signal,
-      headers: { [BFF_HEADER]: "1", accept: "application/json", ...(init.headers ?? {}) },
+      headers: { [BFF_HEADER]: "1", accept: "application/json", "x-northstar-trace": trace, ...(init.headers ?? {}) },
     });
+    const status = response.status;
+    const severity: DiagnosticSeverity = status >= 500 ? "error" : status === 429 || status === 403 ? "warning" : status >= 400 ? "info" : "debug";
+    const durationMs = elapsed();
+    recordDiagnosticEvent({
+      severity: durationMs > 5000 && severity === "debug" ? "warning" : severity, subsystem: subsystemOf(path), code: "api.request", trace,
+      message: method + " " + endpoint + " → " + status + (durationMs > 5000 ? " (slow)" : ""), outcome: response.ok ? "success" : "failure", durationMs,
+      context: { method, endpoint, status, contentType: (response.headers.get("content-type") ?? "").split(";")[0].slice(0, 40) || null, serverTrace: response.headers.get("x-northstar-trace") },
+      recoveryKey: "api:" + endpoint,
+    });
+    return response;
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === "AbortError" && !signal?.aborted;
+    if (!signal?.aborted) recordDiagnosticEvent({
+      severity: "error", subsystem: "network", code: timedOut ? "network.timeout" : "network.request-failed", trace, outcome: "failure", durationMs: elapsed(),
+      message: method + " " + endpoint + (timedOut ? " timed out after " + REQUEST_TIMEOUT_MS / 1000 + " s" : " could not reach the NORTHSTAR server"),
+      context: { method, endpoint, online: typeof navigator !== "undefined" ? navigator.onLine : null, errorName: error instanceof Error ? error.name : "unknown" },
+      recoveryKey: "api:" + endpoint,
+    });
+    throw error;
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Records a Canvas trace returned by the server (5.0.5.7) as one diagnostic event per stage. */
+function recordCanvasDiagnosis(diagnosis: CanvasDiagnosis | null, subsystem: "canvas-auth" | "canvas-sync"): void {
+  if (!diagnosis) return;
+  for (const stage of diagnosis.stages) {
+    const ok = stage.classification === "ok";
+    recordDiagnosticEvent({
+      severity: ok ? "info" : stage.classification === "canvas-permission" || stage.classification === "not-found" ? "warning" : "error",
+      subsystem, code: "canvas.request", trace: diagnosis.trace, outcome: ok ? "success" : "failure", durationMs: stage.durationMs,
+      message: "Canvas " + stage.stage + " GET " + stage.resource + " → " + (stage.status ?? "no answer") + ": " + CANVAS_CLASSIFICATION_LABELS[stage.classification],
+      context: { stage: stage.stage, resource: stage.resource, method: stage.method, status: stage.status, classification: stage.classification, userAgentSent: stage.userAgentSent, ...(stage.evidence ?? {}) },
+      recoveryKey: "canvas:" + stage.resource,
+    });
   }
 }
 
@@ -60,10 +123,18 @@ export interface ServerOwner { configured: boolean; authenticated: boolean }
  * failure carries only an error class, a message for the owner and, when limited, when to retry.
  */
 export type TokenConnectResult =
-  | { ok: true; status: BffConnectionStatus }
-  | { ok: false; errorClass: CredentialErrorClass; message: string; retryAfterMs: number | null };
+  | { ok: true; status: BffConnectionStatus; diagnosis?: CanvasDiagnosis | null }
+  | { ok: false; errorClass: CredentialErrorClass; message: string; retryAfterMs: number | null; diagnosis?: CanvasDiagnosis | null };
 
-const CREDENTIAL_ERRORS: CredentialErrorClass[] = ["institution-invalid", "institution-not-allowed", "token-format", "token-rejected", "token-forbidden", "canvas-unavailable", "reauthentication-required", "rate-limited", "gate-closed", "invalid-request", "schema", "owner-auth-required", "network"];
+/**
+ * 5.0.5.7: the owner-only server snapshot for the Developer Console, as received (every value sanitized again here), or why
+ * it is unavailable. It is a report of observations; the app never takes academic data from it.
+ */
+export type ServerDiagnosticsResult =
+  | { ok: true; snapshot: Record<string, SafeValue>; trace: string | null; durationMs: number }
+  | { ok: false; reason: "no-server" | "owner-sign-in" | "offline" | "invalid-response" | "not-supported"; status: number | null };
+
+const CREDENTIAL_ERRORS: CredentialErrorClass[] = ["institution-invalid", "institution-not-allowed", "token-format", "token-rejected", "token-forbidden", "canvas-unavailable", "reauthentication-required", "rate-limited", "gate-closed", "invalid-request", "schema", "owner-auth-required", "network", "encryption-unavailable", "canvas-blocked"];
 
 /**
  * The NORTHSTAR server (the northstar-505 Worker) as this app reached it, from GET /health (5.0.5.2). "connected" only
@@ -98,6 +169,7 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
         return { ok: false, status: null, errorClass: timedOut ? "timeout" : "network", retryAfterMs: null, message: timedOut ? "The request timed out" : "The NORTHSTAR bridge could not be reached" };
       }
       const body = await json(response);
+      if (!response.ok) recordCanvasDiagnosis(parseCanvasDiagnosis((body as { diagnosis?: unknown } | undefined)?.diagnosis), "canvas-sync");
       if (response.ok) {
         const parsed = parseReadResponse(body);
         if (!parsed || parsed.resource !== request.resource) return { ok: false, status: response.status, errorClass: body === undefined ? "bridge-unavailable" : "schema", retryAfterMs: null, message: "The bridge returned an unexpected response" };
@@ -142,17 +214,28 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
       let response: Response;
       try {
         response = await call(fetcher, "/credential", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ institution, token }) });
-      } catch { return { ok: false, errorClass: "network", message: credentialErrorMessage("network", institutionHost), retryAfterMs: null }; }
+      } catch {
+        recordDiagnosticEvent({ severity: "error", subsystem: "canvas-auth", code: "canvas.connect", outcome: "failure", message: "The token could not be sent: the NORTHSTAR server was not reachable", trace: lastTrace });
+        return { ok: false, errorClass: "network", message: credentialErrorMessage("network", institutionHost), retryAfterMs: null };
+      }
       const body = await json(response);
+      const diagnosis = parseCanvasDiagnosis((body as { diagnosis?: unknown } | undefined)?.diagnosis);
+      recordCanvasDiagnosis(diagnosis, "canvas-auth");
       if (response.ok) {
         const status = parseConnectionStatus(body);
-        return status ? { ok: true, status } : { ok: false, errorClass: "schema", message: credentialErrorMessage("schema", institutionHost), retryAfterMs: null };
+        recordDiagnosticEvent({ severity: status ? "info" : "error", subsystem: "canvas-auth", code: "canvas.connect", outcome: status ? "success" : "failure", trace: diagnosis?.trace ?? lastTrace,
+          message: status ? "Canvas accepted the personal token; it was saved encrypted on the server" : "The server answered the token save with an unreadable status", recoveryKey: "canvas:connect",
+          context: { httpStatus: response.status, credentialState: status?.credential?.state ?? null, credentialProfile: status?.credential?.profile ?? null } });
+        return status ? { ok: true, status, diagnosis } : { ok: false, errorClass: "schema", message: credentialErrorMessage("schema", institutionHost), retryAfterMs: null, diagnosis };
       }
       const error = errorOf(body) as { class?: unknown; retryAfterMs?: unknown };
       const errorClass = CREDENTIAL_ERRORS.includes(error.class as CredentialErrorClass) ? error.class as CredentialErrorClass
         : response.status === 503 ? "canvas-unavailable" : "invalid-request";
       const retryAfterMs = typeof error.retryAfterMs === "number" && Number.isFinite(error.retryAfterMs) ? error.retryAfterMs : null;
-      return { ok: false, errorClass, message: credentialErrorMessage(errorClass, institutionHost), retryAfterMs };
+      recordDiagnosticEvent({ severity: errorClass === "reauthentication-required" || errorClass === "token-format" || errorClass === "institution-invalid" ? "warning" : "error", subsystem: "canvas-auth", code: "canvas.connect", outcome: "failure",
+        trace: diagnosis?.trace ?? lastTrace, message: "Token not saved: " + errorClass, recoveryKey: "canvas:connect",
+        context: { httpStatus: response.status, errorClass, stages: diagnosis?.stages.length ?? 0, classifications: diagnosis ? [...new Set(diagnosis.stages.map(stage => stage.classification))].join(", ") : null } });
+      return { ok: false, errorClass, message: credentialErrorMessage(errorClass, institutionHost), retryAfterMs, diagnosis };
     },
     /** Revokes the provider authorization server-side and reports what Canvas confirmed. NORTHSTAR-owned data is untouched. */
     async disconnect(): Promise<DisconnectResult> {
@@ -177,6 +260,19 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
         const message = errorOf(await json(response)).message;
         return { ok: false, message: typeof message === "string" ? message.slice(0, 200) : "Sign-in did not succeed (status " + response.status + ")." };
       } catch { return { ok: false, message: "The NORTHSTAR server could not be reached." }; }
+    },
+    /** 5.0.5.7: the owner-only server snapshot (GET /owner/diagnostics). Reads only. */
+    async serverDiagnostics(): Promise<ServerDiagnosticsResult> {
+      const started = Date.now();
+      let response: Response;
+      try { response = await call(fetcher, "/owner/diagnostics"); } catch { return { ok: false, reason: "offline", status: null }; }
+      const body = await json(response);
+      if (body === undefined) return { ok: false, reason: "no-server", status: response.status };
+      if (response.status === 401) return { ok: false, reason: "owner-sign-in", status: 401 };
+      if (response.status === 404) return { ok: false, reason: "not-supported", status: 404 };
+      const snapshot = response.ok ? sanitizeValue(body, 0, REPORT_LIMITS) : null;
+      if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) || typeof snapshot.worker !== "string") return { ok: false, reason: "invalid-response", status: response.status };
+      return { ok: true, snapshot, trace: response.headers.get("x-northstar-trace"), durationMs: Date.now() - started };
     },
     async ownerLogout(): Promise<boolean> {
       try { return (await call(fetcher, "/owner/logout", { method: "POST" })).ok; } catch { return false; }

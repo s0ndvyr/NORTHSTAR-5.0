@@ -72,7 +72,13 @@ describe("adversarial: personal-token mode", () => {
     expect(await refused.text()).not.toContain("MARKER");
     answerWith(() => null);
     await connect();
+    // 5.0.5.7: a 403 without Canvas's own error is not called "not permitted" (no evidence Canvas judged it): 502.
     answerWith(url => url.pathname.endsWith("/courses") ? new Response("MARKER-forbidden-body", { status: 403 }) : null);
+    const refusedBeforeCanvas = await harness.browserFetch(read("courses"), { headers: app });
+    expect(refusedBeforeCanvas.status).toBe(502);
+    expect(await refusedBeforeCanvas.text()).not.toContain("MARKER");
+    // Canvas's own permission refusal is still 403, and its message is not reflected either.
+    answerWith(url => url.pathname.endsWith("/courses") ? new Response(JSON.stringify({ status: "unauthorized", errors: [{ message: "user not authorized to perform that action MARKER" }] }), { status: 403, headers: { "content-type": "application/json" } }) : null);
     const forbidden = await harness.browserFetch(read("courses"), { headers: app });
     expect(forbidden.status).toBe(403);
     expect(await forbidden.text()).not.toContain("MARKER");

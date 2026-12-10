@@ -44,6 +44,7 @@ const PERSISTENCE_OWNERS = new Map([
   ["src/domain/provider-persistence.ts", /indexedDB/], // 5.0.1 provider store (inventory section 11)
   ["src/domain/dashboard-storage.ts", /localStorage/], // 5.0.4 Dashboard Studio store (inventory section 14)
   ["src/domain/workspace-kind.ts", /localStorage/], // 5.0.5 archived workspaces (inventory section 15)
+  ["src/domain/diagnostic-storage.ts", /localStorage/], // 5.0.5.7 Developer Console history and settings (inventory section 16)
   ["src/App.tsx", /localStorage/], // theme preference only (northstar-theme)
 ]);
 const PERSISTENCE_API = /\b(localStorage|sessionStorage|indexedDB|caches\.(open|keys|match|delete)|document\.cookie)\b/;
@@ -68,7 +69,7 @@ for (const name of persistentNames) if (!inventory.includes("`" + name + "`")) f
 
 // NS-DATA-006: every function in a persistence-owner domain module that touches storage is listed in the inventory's
 // call-site lifecycle table, so the documented lifecycle cannot silently drift from the code.
-for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment-artifact-storage.ts", "src/domain/artifact-audit.ts", "src/domain/provider-persistence.ts", "src/domain/dashboard-storage.ts"]) {
+for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment-artifact-storage.ts", "src/domain/artifact-audit.ts", "src/domain/provider-persistence.ts", "src/domain/dashboard-storage.ts", "src/domain/diagnostic-storage.ts"]) {
   const text = code(join(APP, owner));
   const starts = [...text.matchAll(/(?:export\s+)?(?:async\s+)?function\s+(\w+)/g)].map(match => ({ index: match.index, name: match[1] }));
   for (const call of text.matchAll(/localStorage\.(?:getItem|setItem|removeItem)|indexedDB\.(?:open|deleteDatabase)|\.objectStore\((?:STORE_NAME|META_STORE|RECORD_STORE)\)\.(?:put|get|delete|openCursor)|objectStore\((?:STORE_NAME|META_STORE|RECORD_STORE)\)/g)) {

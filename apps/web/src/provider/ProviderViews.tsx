@@ -350,6 +350,7 @@ function PersonalTokenPanel({ status, name, simulated }: { status: BffConnection
       <div className="editor-actions"><button className="primary-action" type="submit" disabled={busy || !token || !institution || encryptionBlocked}>{busy ? "Checking…" : connected ? "Replace token" : "Check and save token"}</button></div>
     </form> : <button className="quiet-action" onClick={() => { setReplacing(true); setMessage(null); }}>Replace token</button>}
     {message && <p className={message[0] ? "editor-hint" : "form-error"} role={message[0] ? "status" : "alert"} data-testid="token-message">{message[1]}</p>}
+    {message && !message[0] && <p className="editor-hint" data-testid="token-inspector-link">See each step of this check (status, what answered, timing): <NavLink to="/settings/developer?section=connections&from=canvas">Developer Console › Connection Inspector</NavLink>. It never shows the token.</p>}
     <details className="token-help"><summary>Creating a token, and how it is protected</summary><ul className="editor-hint">
       <li>{simulated ? "Simulated provider: use the synthetic development token from the documentation." : "In " + name + ": Account › Settings › Approved Integrations › New Access Token. Paste it only here, never in a chat, email, GitHub or a file."}</li>
       <li>It is sent once to this server, checked with {name}, and stored encrypted (AES-256-GCM) with a key only the server holds; only {host || "the configured address"} receives it. Never shown again, logged or given to AI.</li>

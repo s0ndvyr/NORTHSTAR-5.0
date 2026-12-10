@@ -5,10 +5,14 @@
 // JavaScript gzip 200 -> 250, CSS raw 100 -> 125, combined JavaScript + CSS gzip 230 -> 300. CSS gzip is not part of
 // the approved change and stays 30. Budgets measure the SUM of all emitted assets of a kind, so code-splitting alone
 // does not reduce the measured total.
+//
+// 2026-12-10, owner-approved amendment for 5.0.5.7 (Developer Console; docs/5.0.5.7/DECISIONS-5.0.5.7.md D-5057-01):
+// JavaScript raw 800 -> 880 and CSS raw 125 -> 135; then (D-5057-01b, same day) JavaScript gzip 250 -> 262 after the
+// measured console exceeded it. CSS gzip 30 and combined gzip 300 are unchanged.
 export const BUNDLE_BUDGETS = Object.freeze({
-  javascriptRawKiB: 800,
-  javascriptGzipKiB: 250,
-  cssRawKiB: 125,
+  javascriptRawKiB: 880,
+  javascriptGzipKiB: 262,
+  cssRawKiB: 135,
   cssGzipKiB: 30,
   totalGzipKiB: 300,
 });

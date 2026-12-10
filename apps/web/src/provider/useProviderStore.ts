@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createBffClient, type BridgeProbe, type ServerOwner, type TokenConnectResult } from "../domain/provider-transport";
+import { createBffClient, type BridgeProbe, type ServerDiagnosticsResult, type ServerOwner, type TokenConnectResult } from "../domain/provider-transport";
 import { createDefaultProviderPersistence, deleteProviderDatabase, estimateProviderStorage, readRawProviderData, requestPersistentProviderStorage, ProviderStorageError, type ProviderPersistence } from "../domain/provider-persistence";
 import {
   AUTO_REFRESH_CHECK_MS, applyOverlayOperation, autoRefreshDue, emptyProviderState, forgetProviderRecords, markConnection, newLocalId, recordFreshness, removePersonalOverlays, removeProviderSourcedData, resolveConflict, validateOverlayPatch,
   type ConflictChoice, type OverlayEntityType, type ProviderConnection, type ProviderSettings, type ProviderState, type SyncRun, type SyncTrigger,
 } from "../domain/provider-store";
 import { readPageBody, releaseSyncLease, runProviderSync, type SyncEnvironment } from "../domain/provider-sync";
+import { recordDiagnosticEvent } from "../domain/diagnostic-hub";
 import { createAcademicEventConsumer } from "../domain/academic-events";
 import { PROVIDER_EVENT_CHANNEL, createProviderEvent, parseProviderEvent, type ProviderChangeEvent, type ProviderEventType } from "../domain/provider-events";
 import type { BffConnectionStatus, DisconnectResult } from "../domain/bff-contract";
@@ -61,6 +62,10 @@ export interface ProviderController {
   applyRestore(preview: Extract<RestorePreview, { ok: true }>): Promise<boolean>;
   verifyIntegrity(): IntegrityReport;
   readUnreadableData(): Promise<string | null>;
+  /** 5.0.5.7 Developer Console: the owner-only server snapshot (reads only). */
+  serverDiagnostics(): Promise<ServerDiagnosticsResult>;
+  /** 5.0.5.7 Developer Console: asks the server for its Canvas status again (no Canvas request). */
+  recheck(): Promise<void>;
 }
 
 const holder = newLocalId("tab");
@@ -109,6 +114,7 @@ export function useProviderStore(): ProviderController {
   const [signInNotice, setSignInNotice] = useState<string | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   const [syncing, setSyncing] = useState<SyncRun | null>(null);
+  const lastProbeSignature = useRef<string | null>(null);
   const [storageMessage, setStorageMessage] = useState("");
   const [storage, setStorage] = useState<ProviderController["storage"]>(null);
   const [storageProblem, setStorageProblemState] = useState<"unreadable" | null>(null);
@@ -178,7 +184,17 @@ export function useProviderStore(): ProviderController {
     try {
       // Ask the browser to protect this data under storage pressure once a connection is in use (best effort).
       if (trigger === "initial") void requestPersistentProviderStorage();
+      recordDiagnosticEvent({ severity: "info", subsystem: "canvas-sync", code: "sync.start", outcome: "unknown", message: "Canvas synchronization started (" + trigger + ")", context: { trigger } });
+      const started = Date.now();
       const outcome = await runProviderSync(environment(), trigger);
+      const run = outcome.run;
+      recordDiagnosticEvent({
+        severity: run.status === "failed" ? "error" : run.status === "partial" ? "warning" : "info", subsystem: "canvas-sync", code: "sync.finish",
+        outcome: run.status === "succeeded" ? "success" : run.status === "partial" ? "partial" : run.status === "queued" ? "skipped" : "failure",
+        durationMs: Date.now() - started, recoveryKey: "sync",
+        message: run.status === "queued" ? "Synchronization waited: another NORTHSTAR tab is synchronizing" : "Canvas synchronization " + run.status + ": " + run.scopesSucceeded + "/" + run.scopesTotal + " resources, " + run.pagesRead + " pages, " + run.recordsAccepted + " records",
+        context: { trigger, status: run.status, scopesTotal: run.scopesTotal, scopesSucceeded: run.scopesSucceeded, scopesFailed: run.scopesFailed, pagesRead: run.pagesRead, recordsAccepted: run.recordsAccepted, recordsRejected: run.recordsRejected, rateLimitRemaining: run.rateLimitRemaining, errorClass: run.errorClass, runCorrelation: run.correlationId || null },
+      });
       void estimateProviderStorage().then(setStorage);
       // Another tab holds the lease: try once more when it expires instead of silently doing nothing.
       if (outcome.run.status === "queued" && outcome.state.syncLease) retryAt = Date.parse(outcome.state.syncLease.expiresAt) + 1000;
@@ -186,7 +202,10 @@ export function useProviderStore(): ProviderController {
       // A run that did not fully succeed may mean the server changed the connection (5.0.5.4: Canvas refused the personal
       // token and the server erased it): read the server's status again so the Canvas page explains it.
       if (outcome.run.status !== "succeeded" && outcome.run.status !== "queued") void probeRef.current?.();
-    } catch { /* storage errors are surfaced through storageMessage */ } finally {
+    } catch (error) {
+      /* storage errors are surfaced through storageMessage */
+      recordDiagnosticEvent({ severity: "error", subsystem: "storage", code: "sync.storage", outcome: "failure", recoveryKey: "sync", message: "Synchronization stopped: the provider store could not be read or written", context: { errorName: error instanceof Error ? error.name : "unknown" } });
+    } finally {
       running.current = false;
       setSyncing(null);
     }
@@ -225,6 +244,18 @@ export function useProviderStore(): ProviderController {
     setServerOwner(previous => (JSON.stringify(previous) === JSON.stringify(owner) ? previous : owner));
     // Re-render only when the bridge answer changed (route transitions should not be disturbed by an unchanged probe).
     setBridge(previous => (JSON.stringify(previous) === JSON.stringify(result) ? previous : result));
+    // 5.0.5.7: a change in what the server reports is a diagnostic event (state and flags only).
+    const signature = JSON.stringify(result.available ? [result.status.mode, result.status.state, result.status.authMode ?? null, result.status.credential?.state ?? null, result.status.encryption?.ready ?? null, result.status.gate.open] : [result.reason]);
+    if (signature !== lastProbeSignature.current) {
+      lastProbeSignature.current = signature;
+      const encryption = result.available ? result.status.encryption : undefined;
+      recordDiagnosticEvent(result.available
+        ? { severity: "info", subsystem: "worker", code: "bridge.status", outcome: "success", recoveryKey: "bridge", message: "Server reports Canvas " + result.status.mode + " · " + result.status.state + (result.status.authMode === "personal-token" ? " · personal token " + (result.status.credential?.state ?? "not saved") : ""),
+            context: { mode: result.status.mode, state: result.status.state, authMode: result.status.authMode ?? "oauth", credentialState: result.status.credential?.state ?? null, credentialProfile: result.status.credential?.profile ?? null, gateOpen: result.status.gate.open, tenantHost: result.status.tenantScope, grantedResources: result.status.grantedResources.length } }
+        : { severity: result.reason === "offline" ? "warning" : "info", subsystem: "worker", code: "bridge.status", outcome: result.reason === "offline" ? "failure" : "unknown", recoveryKey: "bridge", message: "Canvas status unavailable: " + result.reason, context: { reason: result.reason } });
+      if (encryption) recordDiagnosticEvent({ severity: encryption.ready ? "info" : "error", subsystem: "encryption", code: "encryption.status", outcome: encryption.ready ? "success" : "failure", recoveryKey: "encryption",
+        message: encryption.ready ? "Server encryption self-test passed (key generation " + (encryption.keyGeneration ?? "?") + ")" : "Server encryption is not ready: a token cannot be saved", context: { ready: encryption.ready, keyGeneration: encryption.keyGeneration, previousKey: encryption.previousKey } });
+    }
     if (result.available) {
       const now = new Date().toISOString();
       const current = await persistence.load().catch(() => null);
@@ -381,6 +412,8 @@ export function useProviderStore(): ProviderController {
 
   return {
     ready, state, bridge, serverOwner, ownerLogin, ownerLogout, signInNotice, online, syncing, storageMessage, durable: persistence.durable, storage, storageProblem,
+    serverDiagnostics: () => client.serverDiagnostics(),
+    recheck: async () => { await probe(); },
     removePersonalCanvasData, startNewProviderStore, inspectRaw: inspectRawProviderData,
     exportPersonal: () => JSON.stringify(createProviderPersonalExport(state, new Date().toISOString()), null, 2),
     previewRestore: raw => previewProviderPersonalRestore(state, raw),

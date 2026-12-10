@@ -3,24 +3,33 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { BUILD_INFO, serviceWorkerBuildId, shortCommit } from "./domain/build-info";
+import { installInstrumentation, recordServiceWorkerRegistration } from "./diagnostics/instrumentation";
+import { DiagnosticErrorBoundary, NavigationRecorder } from "./diagnostics/DiagnosticErrorBoundary";
 import "./tokens.css";
 import "./styles.css";
 import "./workspaces.css";
 import "./workspaces-503.css";
 import "./dashboard-504.css";
+import "./developer-console.css";
+
+// 5.0.5.7 Developer Console: start-up, error, connectivity and service-worker observations (sanitized, device-local).
+installInstrumentation();
 
 // Preview identity in the browser tab (Safari tab bar on iPad): never mistaken for production.
 document.title = `NORTHSTAR ${BUILD_INFO.version} · Preview ${shortCommit(BUILD_INFO)}`;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,
+  <React.StrictMode><BrowserRouter><NavigationRecorder /><DiagnosticErrorBoundary area="app" fallback={() => <div className="render-failure app-failure" role="alert"><h1>NORTHSTAR could not start this page.</h1><p>The problem was recorded without any of your data. Your saved data is unchanged.</p><button type="button" className="primary-action" onClick={() => window.location.reload()}>Reload NORTHSTAR</button> <a className="quiet-action" href="/settings/developer?section=errors">Open the Error Center</a></div>}><App /></DiagnosticErrorBoundary></BrowserRouter></React.StrictMode>,
 );
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     // A new URL per build makes each deployment a new worker (see public/sw.js).
-    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js?v=${encodeURIComponent(serviceWorkerBuildId(BUILD_INFO))}`).catch(() => {
-      // Offline support is progressive enhancement; the online app remains available.
-    });
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js?v=${encodeURIComponent(serviceWorkerBuildId(BUILD_INFO))}`)
+      .then(registration => recordServiceWorkerRegistration({ ok: true, scope: new URL(registration.scope).pathname, waiting: Boolean(registration.waiting) }))
+      .catch((error: unknown) => {
+        // Offline support is progressive enhancement; the online app remains available.
+        recordServiceWorkerRegistration({ ok: false, reason: error instanceof Error ? error.name : "unknown" });
+      });
   });
 }

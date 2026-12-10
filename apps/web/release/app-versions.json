@@ -101,6 +101,13 @@
       "recorded": "2026-12-09",
       "note": "Personal-token validation no longer requires the Canvas profile (owner's 403 on 5.0.5.5)",
       "frozenOn": "2026-12-09"
+    },
+    {
+      "version": "5.0.5.7",
+      "fingerprint": "sha256:e79bd5278ecd5771699ff1fb88af33a1babec5f4832ccd405e6d21e3c7d56217",
+      "frozen": false,
+      "recorded": "2026-12-10",
+      "note": "5.0.5.7 Developer Console, full-system diagnostics, Canvas User-Agent and 403 classification, preview Worker path"
     }
   ]
 }

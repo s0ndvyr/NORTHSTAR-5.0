@@ -1,0 +1,246 @@
+name: NORTHSTAR preview — Qualify and deploy (northstar-preview only)
+
+# NORTHSTAR 5.0.5.7 (owner decision D-5057-02): deploys a development branch to the SEPARATE preview Worker
+# northstar-preview (https://northstar-preview.s0ndvyr.workers.dev) with its OWN D1 database northstar-preview and its OWN
+# encryption key and server secret. It never deploys, reads or changes northstar-505, its database or its secrets:
+# scripts/preview-config.mjs refuses the production name, database and address, and the run compares the account's
+# Workers before and after to show that only northstar-preview changed.
+#
+#   1. Qualification: the full qualification workflow on exactly this commit. If it fails, nothing below runs.
+#   2. Deploy: waits for the owner's approval in the GitHub environment "northstar-preview" (Required reviewers); finds or
+#      creates the preview database; writes the preview configuration; applies the migrations to the PREVIEW database
+#      only (it holds no production data); creates the preview's own secrets if missing; deploys; runs the live checks.
+#
+# Starts on a push to a development branch (app, server or workflow changes) or manually. Credentials come only from the
+# northstar-preview environment's secrets (CLOUDFLARE_API_TOKEN, optional CLOUDFLARE_ACCOUNT_ID,
+# NORTHSTAR_OWNER_PASSPHRASE). None is printed. The Canvas token is never in GitHub: the owner enters it in the preview's
+# Canvas page. Production deployment stays in northstar-505-deploy.yml and is not changed by this workflow.
+
+on:
+  push:
+    branches:
+      - development/5.0.5.7-developer-console
+    paths:
+      - "apps/web/**"
+      - "apps/worker/**"
+      - ".github/workflows/northstar-preview-deploy.yml"
+      - ".github/workflows/northstar-web-qualification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualification:
+    name: Qualification
+    uses: ./.github/workflows/northstar-web-qualification.yml
+
+  approval-gate:
+    name: Check that preview deployments need the owner's approval
+    needs: qualification
+    if: startsWith(github.ref, 'refs/heads/development/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      # Fails closed: without an environment "northstar-preview" that has Required reviewers, nothing is deployed.
+      - name: Read the protection rules of the GitHub environment northstar-preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code="$(curl -sS -o "$RUNNER_TEMP/environment.json" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/environments/northstar-preview")"
+          node - "$code" "$RUNNER_TEMP/environment.json" <<'NODE'
+          const [code, file] = process.argv.slice(2);
+          let body = null; try { body = JSON.parse(require("node:fs").readFileSync(file, "utf8")); } catch {}
+          const rules = Array.isArray(body?.protection_rules) ? body.protection_rules : [];
+          const reviewers = rules.find(rule => rule.type === "required_reviewers" && Array.isArray(rule.reviewers) && rule.reviewers.length > 0);
+          let ok = false, line;
+          if (code === "404") line = "The GitHub environment **northstar-preview** does not exist yet.";
+          else if (code !== "200") line = "The environment's rules could not be read (HTTP " + code + ").";
+          else if (!reviewers) line = "The GitHub environment **northstar-preview** exists but has no **Required reviewers** rule.";
+          else { ok = true; line = "Environment northstar-preview requires approval by: " + reviewers.reviewers.map(r => r.reviewer?.login ?? r.reviewer?.name ?? r.type).join(", ") + "."; }
+          const summary = ok ? "### ✅ Preview approval rule in place\n\n" + line + " The deploy job waits for that approval."
+            : "### ⏸️ OWNER ACTION REQUIRED: preview approval rule\n\n" + line + "\n\nNothing was deployed. In GitHub: Settings → Environments → New environment **northstar-preview** → tick **Required reviewers**, add yourself, Save protection rules; add the secrets CLOUDFLARE_API_TOKEN and NORTHSTAR_OWNER_PASSPHRASE. Then re-run this workflow. (docs/5.0.5.7/PREVIEW-AND-OWNER-TESTING-5.0.5.7.md)";
+          require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+          if (!ok) { console.log("::error title=Owner action required::" + line + " Create the environment northstar-preview with Required reviewers, then re-run."); process.exitCode = 1; }
+          else console.log(line);
+          NODE
+
+  deploy:
+    name: Deploy to northstar-preview
+    needs: [qualification, approval-gate]
+    if: startsWith(github.ref, 'refs/heads/development/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: northstar-preview
+      url: https://northstar-preview.s0ndvyr.workers.dev
+    concurrency:
+      group: northstar-preview-deployment
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      NORTHSTAR_URL: https://northstar-preview.s0ndvyr.workers.dev
+      NORTHSTAR_DEPLOY_TARGET: northstar-preview
+      WRANGLER_SEND_METRICS: "false"
+      CI: "1"
+    steps:
+      - name: Check out exactly the qualified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build identity (the checked-out commit is the qualified commit)
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "qualified and deploying: $GITHUB_SHA; checked out: $actual"
+          [ "$actual" = "$GITHUB_SHA" ] || { echo "::error title=Build identity mismatch::Checked out $actual, but this run qualified $GITHUB_SHA. Nothing was deployed."; exit 1; }
+      - name: Check that the deployment credentials are configured (values are never shown)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error title=Owner action required::The GitHub environment northstar-preview has no CLOUDFLARE_API_TOKEN secret. Add it, then re-run this workflow."
+            exit 1
+          fi
+          echo "CLOUDFLARE_API_TOKEN is configured."
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare
+        run: |
+          npm install --global npm@11.6.2
+          echo "REPORT=$RUNNER_TEMP/northstar-preview" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/northstar-preview"
+          echo "APP_VERSION=$(node -p "require('./apps/web/package.json').version")" >> "$GITHUB_ENV"
+      - name: Build the app (production build, as qualified)
+        working-directory: apps/web
+        env:
+          NORTHSTAR_EXPECT_COMMIT: ${{ github.sha }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run check:bundle
+      - name: Install the Worker's dependencies
+        working-directory: apps/worker
+        run: npm ci --no-audit --no-fund
+      - name: Record the account's Workers before deploying (names and times only)
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/cf-workers-snapshot.mjs "$REPORT/workers-before.json"
+      - name: Find or create the preview database northstar-preview (never northstar-505)
+        id: database
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          find_id() { npx wrangler d1 list --json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>{const list=JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1));const db=list.find(d=>d.name==="northstar-preview");process.stdout.write(db?db.uuid:"")})'; }
+          id="$(find_id)"
+          if [ -z "$id" ]; then
+            npx wrangler d1 create northstar-preview >/dev/null
+            id="$(find_id)"
+            echo "PREVIEW_DB_ACTION=created" >> "$GITHUB_ENV"
+          else
+            echo "PREVIEW_DB_ACTION=kept" >> "$GITHUB_ENV"
+          fi
+          [[ "$id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "::error title=Preview database not found::The database northstar-preview could not be found or created. Nothing was deployed."; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Preview database northstar-preview: ${PREVIEW_DB_ACTION:-ready}."
+      - name: Write and check the preview configuration (refuses the production Worker, database and address)
+        id: guard
+        working-directory: apps/worker
+        run: node scripts/preview-config.mjs "${{ steps.database.outputs.id }}"
+      - name: Apply the migrations to the preview database only
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIG: ${{ steps.guard.outputs.config }}
+        run: |
+          [ "$CONFIG" = "wrangler.preview.generated.jsonc" ] || { echo "::error::unexpected configuration file"; exit 1; }
+          npx wrangler d1 migrations apply DB --remote -c "$CONFIG" 2>&1 | tee "$REPORT/d1-apply.log"
+          npx wrangler d1 migrations list DB --remote -c "$CONFIG" 2>&1 | tee -a "$REPORT/d1-apply.log"
+          grep -q "No migrations to apply" "$REPORT/d1-apply.log" || { echo "::error title=Preview database migration incomplete::Migrations remain unapplied. Nothing was deployed."; exit 1; }
+      - name: Deploy the Worker and the app to northstar-preview
+        id: deploy
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIG: ${{ steps.guard.outputs.config }}
+        run: npx wrangler deploy -c "$CONFIG" --message "NORTHSTAR ${APP_VERSION} preview from ${GITHUB_SHA::12} (GitHub Actions run ${GITHUB_RUN_ID})"
+      # The preview's own secrets: created on the PREVIEW Worker if missing, never displayed, never copied from production.
+      - name: Preview secrets (server secret and, with the personal token, its encryption key; created once; never displayed)
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIG: ${{ steps.guard.outputs.config }}
+          KEY_NAME: ${{ steps.guard.outputs.credential_key }}
+        run: |
+          names="$(npx wrangler secret list -c "$CONFIG" --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))')"
+          wanted="NORTHSTAR_BFF_SECRET"
+          if [ -n "$KEY_NAME" ]; then
+            [[ "$KEY_NAME" =~ ^NORTHSTAR_CREDENTIAL_KEY_G[1-9][0-9]?$ ]] || { echo "::error title=Deployment refused::Unexpected credential key name."; exit 1; }
+            wanted="$wanted $KEY_NAME"
+          fi
+          for name in $wanted; do
+            if [[ " $names " == *" $name "* ]]; then echo "$name is already set on northstar-preview; kept."; continue; fi
+            value="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+            echo "::add-mask::$value"
+            printf '%s' "$value" | npx wrangler secret put "$name" -c "$CONFIG"
+            unset value
+            echo "$name created on northstar-preview (random, not displayed)."
+          done
+      - name: Owner sign-in (only when the environment secret NORTHSTAR_OWNER_PASSPHRASE is present)
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NORTHSTAR_OWNER_PASSPHRASE: ${{ secrets.NORTHSTAR_OWNER_PASSPHRASE }}
+          CONFIG: ${{ steps.guard.outputs.config }}
+        run: |
+          if [ -z "${NORTHSTAR_OWNER_PASSPHRASE:-}" ]; then
+            echo "No NORTHSTAR_OWNER_PASSPHRASE secret in northstar-preview: the preview's current owner sign-in setting is kept."
+            exit 0
+          fi
+          hash="$(printf '%s' "$NORTHSTAR_OWNER_PASSPHRASE" | node scripts/hash-passphrase.mjs)"
+          echo "::add-mask::$hash"
+          [[ "$hash" == pbkdf2-sha256\$* ]] || { echo "::error title=Owner passphrase not set::The passphrase could not be hashed."; exit 1; }
+          printf '%s' "$hash" | npx wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH -c "$CONFIG"
+          unset hash
+          echo "NORTHSTAR_OWNER_PASSPHRASE_HASH set on northstar-preview (hash only)."
+      - name: Live checks of the preview
+        id: live
+        working-directory: apps/worker
+        run: node scripts/live-check.mjs "$NORTHSTAR_URL" "$APP_VERSION" --json "$REPORT/live.json" --wait 180 --worker northstar-preview
+      - name: Confirm that no other Worker changed (northstar-505 included)
+        if: always() && steps.deploy.outcome != 'skipped'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/cf-workers-snapshot.mjs "$REPORT/workers-after.json"
+          node scripts/cf-workers-snapshot.mjs --compare "$REPORT/workers-before.json" "$REPORT/workers-after.json" | tee "$REPORT/workers-compare.txt"
+      - name: Preview report
+        if: always()
+        run: |
+          {
+            echo "### NORTHSTAR preview ${APP_VERSION:-?} — ${{ job.status }}"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Target: northstar-preview (https://northstar-preview.s0ndvyr.workers.dev) with its own database; production northstar-505 not touched"
+            echo "- Preview database: ${PREVIEW_DB_ACTION:-not reached}"
+            echo
+            if [ -f "$REPORT/live.json" ]; then node -e 'const r=require(process.argv[1]);for(const c of r.results??r)console.log("- "+(c.ok?"✅":"❌")+" "+c.id+" "+c.name)' "$REPORT/live.json" || true; else echo "- Live checks not reached"; fi
+            echo
+            [ -f "$REPORT/workers-compare.txt" ] && { echo '```'; cat "$REPORT/workers-compare.txt"; echo '```'; }
+          } >> "$GITHUB_STEP_SUMMARY"

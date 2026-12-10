@@ -3,8 +3,11 @@ import webPackage from "../../web/package.json";
 import { clientTag, listAudit, pendingAuditWrites, pruneAudit, recordAudit } from "./audit";
 import { aiRoute } from "./ai-routes";
 import { bffFor, publicOriginOf } from "./bff";
+import { OWNER_ACCOUNT_ID } from "./d1-credential-store";
 import { pruneBffSessions } from "./d1-session-store";
-import { WORKER_NAME, type WorkerEnv } from "./env";
+import { workerNameOf, type WorkerEnv } from "./env";
+import { isTraceId } from "../../web/src/domain/diagnostics";
+import type { SafeLogEvent } from "../../web/server/bff/config";
 import { failure, json, readCookie, trustedAppRequest, withSecurityHeaders } from "./http";
 import { createOwnerSession, CREDENTIAL_REAUTH_SECONDS, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, verifyPassphrase } from "./owner-auth";
 import { apiRule, countOf, credentialRule, hit, loginRules, pruneRateLimits, release, retryAfter, take } from "./rate-limit";
@@ -17,6 +20,7 @@ import { apiRule, countOf, credentialRule, hit, loginRules, pruneRateLimits, rel
  *   - POST /api/northstar/v1/owner/login     owner passphrase login (rate-limited)
  *   - POST /api/northstar/v1/owner/logout
  *   - GET  /api/northstar/v1/owner/audit     recent audit events (owner only)
+ *   - GET  /api/northstar/v1/owner/diagnostics  5.0.5.7 Developer Console server snapshot (owner only; reads only)
  *   - /api/northstar/v1/ai/*                 AI routes (owner only; ai-routes.ts), unavailable until every §8 gate is met
  *   - the Canvas BFF routes (owner only), unchanged and read-only. POST /credential (5.0.5.4 personal token) also needs a
  *     sign-in within the last 15 minutes and is limited to 10 per hour.
@@ -37,7 +41,11 @@ export default {
       response = failure("server-error", 500, "The server could not complete the request");
     }
     ctx.waitUntil(pendingAuditWrites());
-    return withSecurityHeaders(response, https);
+    const secured = withSecurityHeaders(response, https);
+    // 5.0.5.7: echo a valid correlation id so the browser can join its events with the server's (the BFF sets its own).
+    const trace = request.headers.get("x-northstar-trace");
+    if (isTraceId(trace) && !secured.headers.has("x-northstar-trace")) { try { secured.headers.set("x-northstar-trace", trace); } catch { /* immutable */ } }
+    return secured;
   },
 } satisfies ExportedHandler<WorkerEnv>;
 
@@ -48,7 +56,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   const now = Date.now();
   const publicOrigin = publicOriginOf(env, request);
 
-  if (url.pathname === BFF_BASE_PATH + "/health" && method === "GET") return json({ worker: WORKER_NAME, version: APP_VERSION, ok: true });
+  if (url.pathname === BFF_BASE_PATH + "/health" && method === "GET") return json({ worker: workerNameOf(env), version: APP_VERSION, ok: true });
 
   if (url.pathname.startsWith(OWNER + "/")) return ownerRoute(request, env, url.pathname.slice(OWNER.length), method, now, publicOrigin);
 
@@ -73,9 +81,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
     return aiRoute(request, env, url.pathname.slice(AI.length), method, owner.tokenHash, now);
   }
 
-  const setup = await bffFor(env, request, event => {
-    if (event.route !== "read" || event.errorClass) recordAudit(env.DB, { event: "canvas-" + event.route, outcome: event.errorClass ?? String(event.status), detail: event.resource ?? null });
-  });
+  const setup = await bffFor(env, request, event => auditBffEvent(env.DB, event));
   if (setup.kind !== "ready") {
     if (navigation) return new Response(null, { status: 302, headers: { location: "/integrations/canvas?canvas=unavailable", "cache-control": "no-store" } });
     return failure("bridge-unavailable", 503, setup.reason);
@@ -103,7 +109,7 @@ async function ownerRoute(request: Request, env: WorkerEnv, path: string, method
 
   if (path === "/session" && method === "GET") {
     const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
-    return json({ worker: WORKER_NAME, version: APP_VERSION, configured: stored !== null, authenticated: owner !== null, expiresAt: owner ? new Date(owner.expiresAt).toISOString() : null });
+    return json({ worker: workerNameOf(env), version: APP_VERSION, configured: stored !== null, authenticated: owner !== null, expiresAt: owner ? new Date(owner.expiresAt).toISOString() : null });
   }
 
   if (path === "/login" && method === "POST") {
@@ -165,5 +171,65 @@ async function ownerRoute(request: Request, env: WorkerEnv, path: string, method
     return json({ events: await listAudit(env.DB, 100) });
   }
 
+  if (path === "/diagnostics" && method === "GET") {
+    const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
+    if (!owner) return failure("owner-auth-required", 401, "Sign in to this NORTHSTAR server first");
+    return json(await serverDiagnostics(env, request, owner.createdAt, owner.expiresAt, now));
+  }
+
   return failure("invalid-request", 404, "Not found");
+}
+
+/**
+ * 5.0.5.7: what the BFF reports goes to the audit log. Canvas request trace stages are recorded with safe metadata only
+ * (classification, status, content type, edge vendor, Cloudflare ray id, whether Canvas's own headers were present, which
+ * User-Agent was sent). Successful page reads are not recorded (volume); validation stages always are.
+ */
+export function auditBffEvent(db: D1Database, event: SafeLogEvent): void {
+  if (event.route === "canvas-request") {
+    if (event.stage !== "validate" && !event.errorClass) return;
+    const detail = ["trace:" + (event.trace ?? "-"), "stage:" + (event.stage ?? "-"), "resource:" + (event.resource ?? "-"), "status:" + event.status,
+      "ct:" + (event.contentType ?? "-"), "edge:" + (event.edge ?? "-"), "ray:" + (event.ray ?? "-"), "canvas:" + (event.canvasHeaders ? "yes" : "no"),
+      "ua:" + (event.userAgentSent ?? "-"), "ms:" + (event.durationMs ?? 0)].join(" ");
+    recordAudit(db, { event: "canvas-request", outcome: event.classification ?? "unknown", detail });
+    return;
+  }
+  if (event.route !== "read" || event.errorClass) recordAudit(db, { event: "canvas-" + event.route, outcome: event.errorClass ?? String(event.status), detail: [event.resource, event.trace ? "trace:" + event.trace : null].filter(Boolean).join(" ") || null });
+}
+
+interface MigrationRow { name: string; applied_at: string }
+
+/** 5.0.5.7 Developer Console server snapshot (owner only). Reads only; never a secret, token, ciphertext or key. */
+async function serverDiagnostics(env: WorkerEnv, request: Request, sessionCreatedAt: number, sessionExpiresAt: number, now: number) {
+  const started = Date.now();
+  let database: { reachable: boolean; roundTripMs: number | null; migrations: MigrationRow[] | null; error: string | null };
+  try {
+    await env.DB.prepare("SELECT 1 AS ok").first();
+    const roundTripMs = Date.now() - started;
+    let migrations: MigrationRow[] | null = null;
+    try { migrations = (await env.DB.prepare("SELECT name, applied_at FROM d1_migrations ORDER BY id").all<MigrationRow>()).results.map(row => ({ name: String(row.name).slice(0, 80), applied_at: String(row.applied_at).slice(0, 40) })); }
+    catch { migrations = null; }
+    database = { reachable: true, roundTripMs, migrations, error: null };
+  } catch {
+    database = { reachable: false, roundTripMs: null, migrations: null, error: "The database did not answer" };
+  }
+  const setup = await bffFor(env, request, event => auditBffEvent(env.DB, event));
+  let canvas: Record<string, unknown>;
+  if (setup.kind === "ready") {
+    try { canvas = { available: true, ...(await setup.handler.serverDiagnostics(OWNER_ACCOUNT_ID)) }; }
+    catch { canvas = { available: false, reason: "The Canvas state could not be read" }; }
+  } else canvas = { available: false, reason: setup.reason, mode: (env.NORTHSTAR_BFF_MODE ?? "off") || "off" };
+  let events: unknown[] = [];
+  try { events = database.reachable ? await listAudit(env.DB, 100) : []; } catch { events = []; }
+  const metadata = env.CF_VERSION_METADATA;
+  const safe = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[^A-Za-z0-9 .:_-]/g, "").slice(0, max) || null : null);
+  return {
+    worker: workerNameOf(env), version: APP_VERSION, environment: safe(env.NORTHSTAR_ENVIRONMENT, 20) ?? "unspecified",
+    deployment: metadata ? { versionId: safe(metadata.id, 64), tag: safe(metadata.tag, 64), timestamp: safe(metadata.timestamp, 40) } : null,
+    observedAt: new Date(now).toISOString(),
+    signIn: { authenticated: true, createdAt: new Date(sessionCreatedAt).toISOString(), expiresAt: new Date(sessionExpiresAt).toISOString(), reauthenticatedRecently: now - sessionCreatedAt <= CREDENTIAL_REAUTH_SECONDS * 1000 },
+    ownerSignIn: { configured: parsePassphraseHash(env.NORTHSTAR_OWNER_PASSPHRASE_HASH) !== null },
+    signingKey: { configured: Boolean(env.NORTHSTAR_BFF_SECRET) },
+    database, canvas, events,
+  };
 }

@@ -21,7 +21,11 @@ export type BffMode = "canvas" | "simulated";
  */
 export type CanvasAuthMode = "oauth" | "personal-token";
 
-export interface SafeLogEvent { at: string; route: string; resource?: string; status: number; errorClass?: string; durationMs?: number; cost?: number | null }
+export interface SafeLogEvent {
+  at: string; route: string; resource?: string; status: number; errorClass?: string; durationMs?: number; cost?: number | null;
+  /** 5.0.5.7 Canvas request trace (canvas-response-classification.ts): safe metadata only, never a header value that authenticates. */
+  trace?: string; stage?: string; classification?: string; contentType?: string; edge?: string; ray?: string | null; canvasHeaders?: boolean; userAgentSent?: string;
+}
 
 export interface BffConfig {
   mode: BffMode;

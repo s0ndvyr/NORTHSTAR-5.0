@@ -2,7 +2,7 @@
 // Live checks of a DEPLOYED northstar-505 Worker (Stage A): A-1 health, A-2 app shell, assets and security headers,
 // A-3 single-page deep links, A-4 the API's access rules, A-5 owner sign-in, A-6 the D1 binding.
 //
-//   node scripts/live-check.mjs [base URL] [expected version] [--json results.json] [--wait 120]
+//   node scripts/live-check.mjs [base URL] [expected version] [--json results.json] [--wait 120] [--worker northstar-preview]
 //
 // It only reads, except for one signed-out POST /credential with empty values (refused before routing) and one POST /owner/login with a deliberately wrong passphrase when sign-in is configured
 // (it counts once against the sign-in limit of 5 failures per 15 minutes and is recorded in the audit log as a
@@ -15,6 +15,9 @@ const args = process.argv.slice(2);
 const option = name => { const at = args.indexOf(name); if (at === -1) return undefined; const value = args[at + 1]; args.splice(at, 2); return value; };
 const jsonFile = option("--json");
 const waitSeconds = Number(option("--wait") ?? "0");
+// 5.0.5.7: the preview Worker reports its own name (src/env.ts workerNameOf); only the two known names are accepted.
+const workerName = option("--worker") ?? "northstar-505";
+if (!["northstar-505", "northstar-preview"].includes(workerName)) throw new Error("unknown deployment target " + workerName);
 const base = (args[0] ?? "https://northstar-505.s0ndvyr.workers.dev").replace(/\/$/, "");
 const expected = args[1];
 const API = base + "/api/northstar/v1";
@@ -33,10 +36,10 @@ const deadline = Date.now() + waitSeconds * 1000;
 for (;;) {
   attempt++;
   try { health = await get(API + "/health"); h = await jsonOf(health); } catch (error) { health = null; h = { error: String(error) }; }
-  if ((health?.status === 200 && h?.worker === "northstar-505" && (!expected || h?.version === expected)) || Date.now() >= deadline) break;
+  if ((health?.status === 200 && h?.worker === workerName && (!expected || h?.version === expected)) || Date.now() >= deadline) break;
   await new Promise(resolve => setTimeout(resolve, 5000));
 }
-check("A-1", "health: the Worker answers with its name" + (expected ? " and version " + expected : ""), health?.status === 200 && h?.worker === "northstar-505" && h?.ok === true && (!expected || h?.version === expected), JSON.stringify(h) + (attempt > 1 ? ` (after ${attempt} attempts)` : ""));
+check("A-1", "health: the Worker answers with its name" + (expected ? " and version " + expected : ""), health?.status === 200 && h?.worker === workerName && h?.ok === true && (!expected || h?.version === expected), JSON.stringify(h) + (attempt > 1 ? ` (after ${attempt} attempts)` : ""));
 
 const root = await get(base + "/");
 const H = Object.fromEntries(root.headers);

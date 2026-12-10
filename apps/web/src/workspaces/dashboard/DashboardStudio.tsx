@@ -18,6 +18,7 @@ import { DisplaySheet, WidgetSettingsSheet } from "./CustomizePanel";
 import { CardPicker, cardName } from "./CardPicker";
 import { LayoutLibrary } from "./LayoutLibrary";
 import { MenuButton, type MenuEntry } from "./MenuButton";
+import { DiagnosticsShortcut } from "../../diagnostics/DeveloperConsole";
 
 /**
  * Dashboard Studio (Phase 5.0.4; layout management 5.0.4.2). The dashboard is a library of saved layouts (three modes,
@@ -144,7 +145,7 @@ export function DashboardStudio({ view, fullView }: { view: AcademicSnapshot; fu
       <div className="dash-hello">
         <span className="eyebrow">{date.toUpperCase()}</span>
         <h1>{prefs.greeting ? greetingFor(now, timeZone) + "!" : "Dashboard"}</h1>
-        <p><NavLink className={"dash-fresh fresh-" + freshness} to="/integrations/canvas"><i aria-hidden="true"/>{freshnessText}</NavLink></p>
+        <p className="dash-status-row"><NavLink className={"dash-fresh fresh-" + freshness} to="/integrations/canvas"><i aria-hidden="true"/>{freshnessText}</NavLink><DiagnosticsShortcut/></p>
       </div>
       <div className="dash-controls">
         <div className="dash-modes" role="group" aria-label="Dashboard mode">

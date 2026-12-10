@@ -31,12 +31,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  // 5.0.5.7: read-only deployment identity (version id, tag, time) for the owner's Developer Console.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "vars": {
     // "off" (default): Canvas routes answer unavailable. "simulated": the fixture provider, accepted only on a
     // 127.0.0.1/localhost origin. "canvas": the real tenant; the NSX-027 gate stays closed without the record below.
     // Stage D (5.0.5.4), authorized by the owner on 2026-12-08: the read-only Canvas connection with the owner's personal
     // token at the school's Canvas host. NSX-027 evidence: a written letter from the school office dated 2026-12-08, held
     // by the owner (docs/5.0.5.4/STAGE-D-5.0.5.4.md). Resources empty = all 12 read-only resources, as the owner chose.
+    "NORTHSTAR_ENVIRONMENT": "production",
     "NORTHSTAR_BFF_MODE": "canvas",
     "NORTHSTAR_PUBLIC_ORIGIN": "https://northstar-505.s0ndvyr.workers.dev",
     "NORTHSTAR_CANVAS_ORIGIN": "https://nnps.instructure.com",

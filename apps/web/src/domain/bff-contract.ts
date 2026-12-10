@@ -61,7 +61,9 @@ export interface BffEncryptionStatus {
 export type CredentialErrorClass =
   | "institution-invalid" | "institution-not-allowed" | "token-format" | "token-rejected" | "token-forbidden"
   | "canvas-unavailable" | "reauthentication-required" | "rate-limited" | "gate-closed" | "invalid-request" | "schema"
-  | "owner-auth-required" | "network" | "encryption-unavailable";
+  | "owner-auth-required" | "network" | "encryption-unavailable"
+  /** 5.0.5.7: refused before Canvas checked the token (block page, network security service, unclassifiable 403). */
+  | "canvas-blocked";
 
 export function credentialErrorMessage(errorClass: string, institutionHost: string | null): string {
   const messages: Record<string, string> = {
@@ -71,6 +73,7 @@ export function credentialErrorMessage(errorClass: string, institutionHost: stri
     "token-rejected": "Canvas did not accept this token. It may be mistyped, expired or deleted.",
     "token-forbidden": "Canvas recognized this token, but it may not read your profile, courses or enrollments, so NORTHSTAR cannot use it. Nothing was saved. Check the token in Canvas (Account › Settings › Approved Integrations).",
     "canvas-unavailable": "Canvas could not be reached to check the token. Nothing was saved.",
+    "canvas-blocked": "The school's Canvas server, or a security service in front of it, refused NORTHSTAR's request before Canvas checked the token. This does not show a problem with your token, so do not create another one. Nothing was saved. Open Developer Console › Connection Inspector to see what answered.",
     "reauthentication-required": "For your security, sign in to NORTHSTAR again before saving a token.",
     "rate-limited": "Too many attempts, or Canvas is limiting requests right now. Nothing was saved. Wait a few minutes.",
     "gate-closed": "Canvas access is not enabled on this server yet.",

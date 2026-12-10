@@ -131,6 +131,12 @@ export function createFixtureCanvas(options: { now?: () => Date; perPage?: numbe
       return json({ error: "unsupported_grant_type" }, 400);
     }
     if (!url.pathname.startsWith("/api/v1/")) return json({ errors: [{ message: "not found" }] }, 404);
+    // 5.0.5.7: a security service in front of the simulated school (the behaviour found by the 4.x vs 5.0.5.6
+    // investigation): "edge-block" refuses every API request with a Cloudflare-style HTML page before Canvas runs;
+    // "edge-requires-browser-ua" refuses only requests without a browser User-Agent.
+    if (scenario === "edge-block" || (scenario === "edge-requires-browser-ua" && !(request.headers.get("user-agent") ?? "").startsWith("Mozilla/"))) {
+      return new Response("<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>", { status: 403, headers: { "content-type": "text/html; charset=UTF-8", server: "cloudflare", "cf-ray": "8f1e2d3c4b5a6978-IAD" } });
+    }
     if (request.method !== "GET") return json({ errors: [{ message: "simulated tenant is read-only" }] }, 405);
     const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
     const personal = personalTokens.has(presented);

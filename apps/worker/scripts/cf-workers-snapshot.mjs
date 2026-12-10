@@ -7,7 +7,10 @@
 // only: never the token, never the account identifier.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const TARGET = "northstar-505";
+// 5.0.5.7: the preview workflow deploys northstar-preview and compares against that name. Only these two are accepted.
+const TARGETS = ["northstar-505", "northstar-preview"];
+const TARGET = process.env.NORTHSTAR_DEPLOY_TARGET ?? "northstar-505";
+if (!TARGETS.includes(TARGET)) throw new Error("unknown deployment target " + TARGET);
 
 async function api(path) {
   const response = await fetch("https://api.cloudflare.com/client/v4" + path, { headers: { authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN } });

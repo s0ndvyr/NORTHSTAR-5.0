@@ -143,3 +143,47 @@ test("J116 iPad: the token form is usable at iPad size, with 44-point targets an
   await expect(page.getByRole("heading", { name: "Connected with your personal token" })).toBeVisible();
   await context.close();
 });
+
+// NORTHSTAR 5.0.5.7 (J132–J133): the 5.0.5.6 production failure, reproduced against the SIMULATED tenant only.
+test("J132 blocked before Canvas: explained honestly, nothing saved, and the Connection Inspector shows what answered", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4174" });
+  await scenario(page, "edge-block");
+  await page.goto("/integrations/canvas");
+  await fillToken(page, SYNTHETIC_TOKEN);
+  const message = page.getByTestId("token-message");
+  await expect(message).toContainText("before Canvas checked the token");
+  await expect(message).toContainText("do not create another one");
+  await expect(message).not.toContainText(/recogni[sz]ed this token/i);
+  await expect(page.getByTestId("token-input")).toHaveValue("");
+  await page.getByTestId("token-inspector-link").getByRole("link").click();
+  await expect(page).toHaveURL(/section=connections&from=canvas/);
+  const timeline = page.getByTestId("dc-canvas-timeline");
+  await expect(timeline).toContainText("Blocked before Canvas (HTML block page)");
+  await expect(timeline).toContainText("cloudflare");
+  await expect(timeline.locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByTestId("dc-attribution")).toContainText(/before Canvas|security/i);
+  // The Canvas report carries the evidence and never the token.
+  await page.getByTestId("dc-copy-canvas").click();
+  await expect(page.getByTestId("dc-copy-status")).toContainText("Copied");
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  expect(report).toContain("upstream-html-block");
+  expect(report).toContain("8f1e2d3c4b5a6978-IAD");
+  expect(report).not.toContain(SYNTHETIC_TOKEN);
+  expect(report).not.toContain("SIMULATED~");
+  const haystack = await browserHaystack(page);
+  expect(haystack).not.toContain(SYNTHETIC_TOKEN);
+  expect(haystack).not.toContain("SIMULATED~");
+  await page.goto("/integrations/canvas");
+  await expect(page.getByRole("heading", { name: /Connected/ })).toHaveCount(0);
+});
+
+test("J133 an edge that needs a browser User-Agent: the browser's own is forwarded, so the token is checked and saved", async ({ page }) => {
+  await scenario(page, "edge-requires-browser-ua");
+  await page.goto("/integrations/canvas");
+  await fillToken(page, SYNTHETIC_TOKEN);
+  await expect(page.getByTestId("token-message")).toContainText("saved encrypted on this server");
+  await expect(page.locator(".sync-indicator")).toContainText("Synced", { timeout: 30_000 });
+  await page.goto("/settings/developer?section=connections");
+  await expect(page.getByTestId("dc-canvas-timeline")).toContainText("Accepted by Canvas");
+  await expect(page.getByTestId("dc-canvas-timeline")).toContainText("browser");
+});

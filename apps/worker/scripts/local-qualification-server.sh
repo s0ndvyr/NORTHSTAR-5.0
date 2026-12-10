@@ -15,5 +15,5 @@ CI=1 npx wrangler d1 migrations apply DB --local --persist-to "$STATE" >/dev/nul
 # Everything the Worker logs is also kept in $STATE.log, so journeys can check the server's own logs (never a token).
 exec > >(tee -a "$STATE.log") 2>&1
 exec npx wrangler dev --local --persist-to "$STATE" --ip 127.0.0.1 --port "${PORT:-8788}" --env-file "$STATE.env" \
-  --var NORTHSTAR_BFF_MODE:simulated --var "NORTHSTAR_PUBLIC_ORIGIN:http://127.0.0.1:${PORT:-8788}" \
+  --var NORTHSTAR_BFF_MODE:simulated --var NORTHSTAR_ENVIRONMENT:local --var "NORTHSTAR_PUBLIC_ORIGIN:http://127.0.0.1:${PORT:-8788}" \
   --var "NORTHSTAR_CANVAS_AUTH:${NORTHSTAR_LOCAL_CANVAS_AUTH:-}" --show-interactive-dev-session=false

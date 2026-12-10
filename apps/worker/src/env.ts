@@ -22,6 +22,17 @@ export interface WorkerEnv extends Env {
    * it. Added only at an authorized deployment (LIVE-VERIFICATION-AND-DEPLOYMENT-GUIDE-5.0.5.md). Missing: AI unavailable.
    */
   AI?: unknown;
+  /** 5.0.5.7: "production", "preview" or "local" (vars); identifies the environment in diagnostics only. */
+  NORTHSTAR_ENVIRONMENT?: string;
+  /** 5.0.5.7: Cloudflare version metadata binding (deployment identity), when configured. */
+  CF_VERSION_METADATA?: { id?: string; tag?: string; timestamp?: string };
 }
 
 export const WORKER_NAME = "northstar-505";
+/** 5.0.5.7 preview Worker (owner decision D-5057-02): its own name, database and keys; never northstar-505. */
+export const PREVIEW_WORKER_NAME = "northstar-preview";
+
+/** The Worker's own name as reported to the app: the preview Worker never claims to be northstar-505. */
+export function workerNameOf(env: { NORTHSTAR_ENVIRONMENT?: string }): string {
+  return env.NORTHSTAR_ENVIRONMENT === "preview" ? PREVIEW_WORKER_NAME : WORKER_NAME;
+}

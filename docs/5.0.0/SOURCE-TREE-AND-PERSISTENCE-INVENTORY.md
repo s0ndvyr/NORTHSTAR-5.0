@@ -471,3 +471,27 @@ Phase 5.0.5 adds **one new store** for the demo and personal workspaces (Addendu
 | Backup | The current workspace's exact stored text is archived **before** anything is replaced. If the archive cannot be read or written, nothing is replaced. Each entry is also downloadable as JSON |
 | Rollback | "Open" on an archived entry restores it, after archiving the current workspace. Older builds ignore the new key and read the workspace key as before |
 | Authorization | The owner's Addendum §10 decision (OWNER-DECISION-REGISTER-5.0.5.md); each switch is confirmed by the user |
+
+## 16. Phase 5.0.5.7 persistence — Developer Console diagnostics (2026-12-10)
+
+Phase 5.0.5.7 adds **two new localStorage keys** for the Developer Console. Both are owned by `apps/web/src/domain/diagnostic-storage.ts`, which is registered as a persistence owner in `scripts/check-architecture.mjs`.
+- Diagnostics observe NORTHSTAR. They are **never a source of academic data**: nothing in them is read back into courses, assignments, grades or the provider store.
+- **No existing data is migrated or rewritten.** The academic workspace, provider store, dashboard store, attachment store and archived workspaces are unchanged.
+- Every value is sanitized **before** it is stored (`diagnostic-sanitize.ts`), and again when it is loaded. No token, key, cookie, authorization value, passphrase, request or response body, or course content is ever stored.
+
+| Store / key | Readers | Writers | Deleters | Data class / retention |
+|---|---|---|---|---|
+| localStorage `northstar-5-diagnostics-v1` | `loadDiagnosticState` (events revived with `reviveDiagnosticEvent` and re-sanitized; error groups re-validated; unreadable text gives an empty history and is reported, never repaired) | `saveDiagnosticState` (the whole bounded history, written about 750 ms after a change; a full or blocked storage keeps the history in memory and the console says so) | `clearDiagnosticState` (Developer Settings › Clear diagnostic history, after confirmation). Old events are pruned by the retention setting | `{ version: 1, events, errors }`. Sanitized technical events (time, severity, subsystem, code, correlation id, message, safe context, outcome, duration) and error groups. At most 250, 500 or 1,000 events (setting), kept 1, 7 or 30 days (setting); at most 100 error groups. Device scoped, plaintext |
+| localStorage `northstar-5-developer-settings-v1` | `loadDeveloperSettings` (normalized; unknown or invalid values fall back to the defaults) | `saveDeveloperSettings` | None (defaults restored by saving the defaults) | Verbosity, monitoring switches, retention and export preferences. No personal data |
+
+The helper `storage` only wraps these reads and writes.
+
+**Need, backup and rollback** (required before a persisted-data change):
+
+| | |
+|---|---|
+| Need | 5.0.5.7 assignment §4.4–4.6: an error history with recurrence, settings that persist across restarts, and bounded retention |
+| Backup | Not needed: the data is a technical log, and it can be exported at any time (Diagnostic Export) |
+| Rollback | Older builds ignore both keys. Clearing the history removes the first key; the app works identically without either |
+| Authorization | The owner's 5.0.5.7 assignment (Developer Console with persistent developer settings and bounded history) |
+

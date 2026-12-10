@@ -43,6 +43,8 @@ export const CANVAS_RESOURCES = Object.freeze(["profile", "courses", "enrollment
 const AI_VARS = ["NORTHSTAR_AI_ZERO_SPEND_VERIFICATION", "NORTHSTAR_AI_MODEL", "NORTHSTAR_AI_DAILY_NEURON_CAP", "NORTHSTAR_AI_MODEL_TESTS_AUTHORIZATION"];
 const CANVAS_VARS = ["NORTHSTAR_CANVAS_ORIGIN", "NORTHSTAR_CANVAS_CLIENT_ID", "NORTHSTAR_CANVAS_RESOURCES", "NORTHSTAR_CANVAS_AUTHORIZATION_RECORD", "NORTHSTAR_CANVAS_AUTH", "NORTHSTAR_CREDENTIAL_KEY_GENERATION"];
 
+const vars_ok = config => config.vars?.NORTHSTAR_ENVIRONMENT === undefined || config.vars.NORTHSTAR_ENVIRONMENT === "production";
+
 /** Target, bindings and AI checks shared by every stage. */
 function structureProblems(config, stage) {
   const problems = [];
@@ -50,8 +52,12 @@ function structureProblems(config, stage) {
   expect(config.name === APPROVED.name, `Worker name must be ${APPROVED.name} (found ${JSON.stringify(config.name)})`);
   expect(config.workers_dev === true, "workers_dev must be true (the approved address is the workers.dev one)");
   for (const key of ["route", "routes", "custom_domain"]) expect(config[key] === undefined, `"${key}" is not allowed: no route, domain or DNS change is authorized`);
-  const allowed = new Set(["$schema", "name", "main", "compatibility_date", "compatibility_flags", "workers_dev", "preview_urls", "keep_vars", "assets", "d1_databases", "vars", "observability"]);
+  const allowed = new Set(["$schema", "name", "main", "compatibility_date", "compatibility_flags", "workers_dev", "preview_urls", "keep_vars", "assets", "d1_databases", "vars", "observability", "version_metadata"]);
   for (const key of Object.keys(config)) expect(allowed.has(key), `"${key}" is not part of the approved Stage ${stage} configuration (no extra binding, route or service)`);
+  // 5.0.5.7: the read-only version metadata binding (deployment identity for the Developer Console) is the only extra binding.
+  expect(config.version_metadata === undefined || (Object.keys(config.version_metadata).length === 1 && config.version_metadata.binding === "CF_VERSION_METADATA"),
+    "version_metadata may only bind CF_VERSION_METADATA");
+  expect(vars_ok(config), "NORTHSTAR_ENVIRONMENT must be \"production\" in the deployed configuration");
   const dbs = config.d1_databases ?? [];
   expect(dbs.length === 1 && dbs[0].binding === "DB" && dbs[0].database_name === APPROVED.databaseName && dbs[0].database_id === APPROVED.databaseId,
     `exactly one D1 binding DB -> ${APPROVED.databaseName} (${APPROVED.databaseId}) is allowed`);
