@@ -223,12 +223,11 @@ function DeviceDataPanel({ orphaned }: { orphaned: number }) {
 function DataSourcePanel() {
   const source = useDataSource();
   if (!source) return null;
-  const { hidden, coverage } = source;
+  const { hidden } = source;
   return <section className="panel" aria-label="Data shown in NORTHSTAR" data-source-kind={source.kind}>
     <span className="eyebrow">DATA SHOWN IN NORTHSTAR</span><h3>{source.label}</h3>
     <p className="editor-hint">{source.detail}</p>
-    {source.hidesLocalDemo && <p className="editor-hint">{hidden.hiddenDemoRecords > 0 ? hidden.hiddenDemoRecords + " demo record" + (hidden.hiddenDemoRecords === 1 ? " is" : "s are") + " hidden from every workspace while " + (source.providerName ?? "Canvas") + " records are shown. They are still stored in this browser (Settings › Workspace keeps or archives them); nothing was deleted." : "No demo records are mixed in."}{hidden.hiddenPersonalRecords > 0 ? " " + hidden.hiddenPersonalRecords + " of your own record" + (hidden.hiddenPersonalRecords === 1 ? " belongs" : "s belong") + " to a demo course and " + (hidden.hiddenPersonalRecords === 1 ? "is" : "are") + " hidden with it, also still stored." : ""}</p>}
-    {coverage.total > 0 && <p className="editor-hint" data-coverage={coverage.succeeded + "/" + coverage.total}>Scopes read: {coverage.succeeded} of {coverage.total}{coverage.restricted ? " · not shared by " + (source.providerName ?? "Canvas") + ": " + coverage.restricted : ""}{coverage.failed ? " · not read this time: " + coverage.failed : ""}{coverage.pending ? " · in progress: " + coverage.pending : ""}. Areas a course does not share never block the rest, and no demo record fills them in.</p>}
+    {source.hidesLocalDemo && <p className="editor-hint">{hidden.hiddenDemoRecords > 0 ? hidden.hiddenDemoRecords + " demo records hidden from every workspace; still stored in this browser, nothing deleted." : "No demo records are mixed in."}{hidden.hiddenPersonalRecords > 0 ? " " + hidden.hiddenPersonalRecords + " of your own record" + (hidden.hiddenPersonalRecords === 1 ? " belongs" : "s belong") + " to a demo course and " + (hidden.hiddenPersonalRecords === 1 ? "is" : "are") + " hidden with it, also still stored." : ""}</p>}
   </section>;
 }
 

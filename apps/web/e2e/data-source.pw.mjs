@@ -65,8 +65,8 @@ test("J135 a new installation is the labelled demo workspace; connecting replace
   await expect(badge(page)).toHaveText("SIMULATED PROVIDER DATA · PARTIAL SYNC");
   await expect(badge(page)).toHaveAttribute("data-source-kind", "provider-partial");
   const panel = page.getByRole("region", { name: "Data shown in NORTHSTAR" });
-  await expect(panel).toContainText(demo.count + " demo records are hidden from every workspace");
-  await expect(panel).toContainText("not shared by Simulated provider: 1");
+  await expect(panel).toContainText(demo.count + " demo records hidden from every workspace");
+  await expect(panel).toContainText("Not shared by Simulated provider: Files in 1 scope.");
   await expectNoDemoOnScreens(page, demo);
   await page.goto("/courses");
   for (const code of ["BIO 220", "HIST 105"]) await expect(page.locator("#main-content")).toContainText(code); // CHEM 101 is concluded in Canvas

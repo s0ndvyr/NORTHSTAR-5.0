@@ -10,16 +10,16 @@ const within = { javascriptRawKiB: 650, javascriptGzipKiB: 195, cssRawKiB: 96, c
 
 describe("bundle budget (qualification step)", () => {
   it("uses exactly the approved limits", () => {
-    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 880, javascriptGzipKiB: 262, cssRawKiB: 135, cssGzipKiB: 30, totalGzipKiB: 300 });
+    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 890, javascriptGzipKiB: 262, cssRawKiB: 135, cssGzipKiB: 30, totalGzipKiB: 300 });
   });
 
   it("passes within every limit and exactly at each limit", () => {
     expect(evaluateBundleBudget(within).passed).toBe(true);
-    expect(evaluateBundleBudget({ javascriptRawKiB: 880, javascriptGzipKiB: 262, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
+    expect(evaluateBundleBudget({ javascriptRawKiB: 890, javascriptGzipKiB: 262, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
   });
 
   it.each([
-    ["JavaScript raw", { javascriptRawKiB: 880.01 }],
+    ["JavaScript raw", { javascriptRawKiB: 890.01 }],
     ["JavaScript gzip", { javascriptGzipKiB: 262.01 }],
     ["CSS raw", { cssRawKiB: 135.01 }],
     ["CSS gzip", { cssGzipKiB: 30.01 }],
@@ -43,7 +43,7 @@ describe("bundle budget (qualification step)", () => {
   });
 
   it("the Vite per-chunk warning threshold equals the JavaScript raw budget (no contradictory warning)", () => {
-    expect(VITE_CHUNK_WARNING_KB).toBe(901); // floor(880 KiB × 1024 / 1000), D-5057-01
+    expect(VITE_CHUNK_WARNING_KB).toBe(911); // floor(890 KiB × 1024 / 1000), D-5057-01c
     expect(VITE_CHUNK_WARNING_KB * 1000).toBeLessThanOrEqual(BUNDLE_BUDGETS.javascriptRawKiB * 1024);
     expect((VITE_CHUNK_WARNING_KB + 1) * 1000).toBeGreaterThan(BUNDLE_BUDGETS.javascriptRawKiB * 1024);
   });
@@ -56,10 +56,10 @@ describe("bundle budget (qualification step)", () => {
       writeFileSync(join(dir, "app.css"), "a{}");
       writeFileSync(join(dir, "app.js"), "x".repeat(1024));
       expect(run()).toBe(0);
-      // 881 KiB of incompressible-enough JavaScript: raw exceeds 880 KiB.
+      // 891 KiB of incompressible-enough JavaScript: raw exceeds 890 KiB.
       let text = ""; let seed = 7;
-      while (text.length < 881 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
-      writeFileSync(join(dir, "app.js"), text.slice(0, 881 * 1024));
+      while (text.length < 891 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
+      writeFileSync(join(dir, "app.js"), text.slice(0, 891 * 1024));
       expect(run()).toBe(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

@@ -145,11 +145,7 @@ export function scopeCoverage(provider: ProviderState): ScopeCoverage {
   return coverage;
 }
 
-const RESOURCE_WORDS: Partial<Record<ProviderResource, string>> = {
-  files: "Files", pages: "Pages", modules: "Modules", "module-items": "Module items", assignments: "Assignments", submissions: "Submissions",
-  "assignment-groups": "Assignment groups", "calendar-events": "Calendar", courses: "Courses", enrollments: "Enrollments", profile: "Profile", "page-body": "Page bodies",
-};
-const issueText = (issues: ScopeIssue[]) => issues.map(issue => (RESOURCE_WORDS[issue.resource] ?? issue.resource) + " in " + issue.count + (issue.count === 1 ? " scope" : " scopes")).join(", ");
+const issueText = (issues: ScopeIssue[]) => issues.map(issue => (issue.resource.charAt(0).toUpperCase() + issue.resource.slice(1).replace(/-/g, " ")) + " in " + issue.count + (issue.count === 1 ? " scope" : " scopes")).join(", ");
 
 function latestFinishedRun(provider: ProviderState): SyncRun | null {
   return [...provider.runs].reverse().find(run => run.finishedAt !== null && run.status !== "queued" && run.status !== "cancelled") ?? null;

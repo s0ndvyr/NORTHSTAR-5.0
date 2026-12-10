@@ -73,7 +73,7 @@ export interface HealthInputs {
   server: ServerObservation;
   syncing: boolean;
   /** 5.0.5.7: the source of the records on screen (domain/data-source.ts), as the app shell resolved it. */
-  dataSource?: { kind: string; label: string; detail: string; hiddenDemoRecords: number; hiddenPersonalRecords: number; scopes: { total: number; succeeded: number; restricted: number; failed: number } } | null;
+  dataSource?: { kind: string; label: string; detail: string; hiddenDemoRecords: number } | null;
 }
 
 const obj = (value: SafeValue | undefined): Record<string, SafeValue> | null => (value && typeof value === "object" && !Array.isArray(value) ? value : null);
@@ -237,8 +237,7 @@ export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
   rows.push({
     id: "data-source", label: "Data shown", source: ds ? "app state" : "—",
     state: !ds ? "not-verified" : ds.kind === "provider" || ds.kind === "demo" || ds.kind === "personal" ? "healthy" : ds.kind === "provider-empty" ? "not-verified" : "degraded",
-    detail: !ds ? "Not observed" : ds.label + " · " + ds.detail + (ds.hiddenDemoRecords ? " · " + ds.hiddenDemoRecords + " demo records hidden (kept)" : "") + (ds.hiddenPersonalRecords ? " · " + ds.hiddenPersonalRecords + " own records on demo courses hidden (kept)" : "")
-      + (ds.scopes.total ? " · scopes " + ds.scopes.succeeded + "/" + ds.scopes.total + " read, " + ds.scopes.restricted + " not shared, " + ds.scopes.failed + " not read" : ""),
+    detail: !ds ? "Not observed" : ds.label + " · " + ds.detail + (ds.hiddenDemoRecords ? " · " + ds.hiddenDemoRecords + " demo records hidden (kept)" : ""),
     observedAt: ds ? now.toISOString() : null,
   });
   rows.push({

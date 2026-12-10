@@ -150,7 +150,7 @@ export function DeveloperConsole() {
     build: BUILD_INFO, production: import.meta.env.PROD, events: snapshot.state.events, errors: snapshot.state.errors, settings, startedAt: snapshot.startedAt, now,
     online: provider.online, serviceWorker, displayMode: typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches ? "standalone" : "browser",
     bridge, server, syncing: provider.syncing !== null,
-    dataSource: dataSource ? { kind: dataSource.kind, label: dataSource.label, detail: dataSource.detail, hiddenDemoRecords: dataSource.hidden.hiddenDemoRecords, hiddenPersonalRecords: dataSource.hidden.hiddenPersonalRecords, scopes: { total: dataSource.coverage.total, succeeded: dataSource.coverage.succeeded, restricted: dataSource.coverage.restricted, failed: dataSource.coverage.failed } } : null,
+    dataSource: dataSource ? { kind: dataSource.kind, label: dataSource.label, detail: dataSource.detail, hiddenDemoRecords: dataSource.hidden.hiddenDemoRecords } : null,
   }), [snapshot, settings, now, provider.online, provider.syncing, serviceWorker, bridge, server, dataSource]);
   const overall = overallHealth(health);
 
