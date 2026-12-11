@@ -90,3 +90,16 @@ Not done yet: it needs the owner's preview deployment approval and the owner's o
 - Files areas the school does not share with students (403 `canvas-permission`).
 - Pages areas turned off in some courses (404).
 - Both are reported as "not shared by Canvas", never filled with demo data, and checked again daily and on every manual refresh.
+
+
+## Closure (2026-12-11)
+
+- Performance correction `1f3be7c`. The local qualification passed all 28 steps: 679 unit tests, 108 Worker tests, browser 130 + 2 skipped, 131 + 1 and 128 + 4, and 12 Worker journeys.
+- GitHub run [48786096318](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48786096318) qualified it and deployed it, with the owner's approval, to `northstar-preview` as Cloudflare version `0b64e6d9-4fba-414a-9edd-b1e51d224dc7` (2026-12-11T14:21Z).
+- Owner report NSR-20261211-sa28ga (5.0.5.7, `1f3be7c`): 15 healthy, 1 degraded, 0 unavailable, 1 not verified, 0 active errors.
+  - The sync succeeded: 50/64 scopes, 14 not shared by Canvas (Files 6, Pages 8), 1,802 records.
+  - The full sync took 75.5 s. That now appears as telemetry, not as a slow operation.
+  - Performance is degraded by one genuinely slow individual request: `api.request` 7.3 s, counted as intended.
+  - Canvas authentication is "not verified", because only area-level 403/404 Canvas traces were recorded on that device. This is a cosmetic gap, carried to 5.0.6.
+- **The owner accepted 5.0.5.7 on 2026-12-11, with the one Performance degradation.**
+- Production `northstar-505` was not touched and still serves 5.0.5.6. A production deployment of 5.0.5.7 was never authorized.

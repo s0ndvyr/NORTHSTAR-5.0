@@ -11,4 +11,4 @@
 | [STABILIZATION-5.0.5.7.md](STABILIZATION-5.0.5.7.md) | Final stabilization: sync retry and backoff, restricted Files/Pages areas, health accuracy, tests, accepted limitations |
 | [PREVIEW-AND-OWNER-TESTING-5.0.5.7.md](PREVIEW-AND-OWNER-TESTING-5.0.5.7.md) | Preview set-up, deployment, iPad and Canvas testing, what to send back |
 
-Latest qualified commit (local and GitHub): `bf2868370899115e3a8040a71f89e88252bc3d7e` (final stabilization) on `development/5.0.5.7-developer-console`.
+Final commit: `1f3be7cee6c8a108c2c6f434a7ca14c3c8f23502` on `development/5.0.5.7-developer-console`, deployed to `northstar-preview` (Cloudflare `0b64e6d9`). **Accepted by the owner on 2026-12-11** (STABILIZATION-5.0.5.7.md, Closure). Production remains 5.0.5.6.

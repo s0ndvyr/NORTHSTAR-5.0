@@ -5,7 +5,7 @@ One phase, one release identity (5.0.5.7). Branch `development/5.0.5.7-developer
 `28f840b1d20289cc63c977463322487bac0352ac`). Implementation commits: `a9a0476` (console, diagnostics, Canvas tracing, preview path), `b918160` (IndexedDB history and
 regression fixes), `421db81` (Worker typecheck). Test fixes: `5e81275` (encryption-preflight helper reads each body at once), `9b38434` (journeys never reuse a pooled
 connection). Data-source integrity: `c89fc3a` and `35bbb77`, deployed to the preview by the owner (Cloudflare `ef0bfed2`). Final stabilization: `bf28683`.
-**Latest qualified commit: `bf2868370899115e3a8040a71f89e88252bc3d7e`**: all local steps passed, and GitHub run 48663417774
+Performance correction: `1f3be7c`, deployed to the preview (`0b64e6d9`, run 48786096318). **Owner accepted 5.0.5.7 on 2026-12-11** (report NSR-20261211-sa28ga). Earlier qualified commit: `bf2868370899115e3a8040a71f89e88252bc3d7e`: all local steps passed, and GitHub run 48663417774
 qualification succeeded. That run waits for the owner's approval to deploy `bf28683` to the preview. Production: 5.0.5.6.
 
 Status words: *Implemented* · *Locally tested* · *GitHub qualified* · *Verified in preview* · *Verified against real Canvas* ·
@@ -48,7 +48,7 @@ Diagnostics history storage: its own IndexedDB database `northstar-5-diagnostics
 
 | Item | State | Who |
 |---|---|---|
-| Approve the preview deployment of run 48663417774 (`bf28683`) | waiting | owner |
+| Approve the preview deployments (runs 48663417774, 48786096318) | done | owner |
 | Check the data-source label, the "Data shown in NORTHSTAR" panel and the copied report on the preview | not started | owner |
 | Real Canvas test through the preview, diagnostic report sent back | not started | owner |
 | Physical iPad check of the console | not started | owner |
