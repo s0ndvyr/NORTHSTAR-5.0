@@ -25,6 +25,10 @@ The first full run on `c09ca29` failed two tests that hard-coded old assumptions
 - the J131 course-id check assumed the id was the last URL segment;
 - a Worker test expected version `5.0.5.7`.
 
+## GitHub
+
+The preview deploy workflow is bound to the 5.0.5.7 branch, so the qualification-only workflow was started manually on this branch (it deploys nothing). [Run 48845132182](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/48845132182) on `d998655` finished with **success**. `d998655` has the same application code as `19b50f5`; only documentation was added.
+
 ## New tests
 
 | Test | Covers |
