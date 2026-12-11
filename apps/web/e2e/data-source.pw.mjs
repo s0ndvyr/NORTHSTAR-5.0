@@ -174,6 +174,9 @@ test("J141 a dropped connection during synchronization is retried: the sync comp
   await expect(page.getByTestId("dc-row-sync")).toContainText("succeeded");
   await expect(page.getByTestId("dc-row-sync")).toContainText("not shared by Canvas");
   await expect(page.getByTestId("dc-row-network")).toContainText("earlier failure(s) recovered");
+  // The whole synchronization's duration is synchronization telemetry: shown, but not counted as one slow operation.
+  await expect(page.getByTestId("dc-row-sync")).toContainText(/took \d+\.\d s/);
+  await expect(page.getByTestId("dc-row-performance")).toContainText(/last full synchronization \d+\.\d s \(synchronization telemetry, not counted\)/);
   // (Canvas authentication stays not-verified here: the simulated provider records no Canvas request trace; unit-tested.)
   // The demo workspace stays hidden behind the real records, and the gap is still reported honestly.
   await expect(badge(page)).toHaveAttribute("data-source-kind", "provider-partial");

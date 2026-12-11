@@ -129,4 +129,55 @@ describe("System Monitor: nothing is assumed", () => {
     expect(row(deriveSystemHealth(inputs({ dataSource: { ...partial, failedScopes: 2 } })), "data-source").state).toBe("degraded");
     expect(row(deriveSystemHealth(inputs({ dataSource: { ...partial, kind: "provider-cached", failedScopes: 0 } })), "data-source").state).toBe("degraded");
   });
+
+  // 5.0.5.7 performance measurement correction (owner report NSR-20261211-vchssd).
+  describe("Performance: individual slow operations, not a whole synchronization", () => {
+    const startup = (ms: number): DiagnosticInput => ({ at: ago(1_800_000), severity: "info", subsystem: "app", code: "app.start", outcome: "success", durationMs: ms, message: "NORTHSTAR started" });
+    const fullSync = (ms: number, at = ago(120_000)): DiagnosticInput => ({ at, severity: "info", subsystem: "canvas-sync", code: "sync.finish", outcome: "success", durationMs: ms, message: "Canvas synchronization succeeded: 50/64 resources (14 not shared by Canvas), 61 pages, 1792 records", recoveryKey: "sync" });
+    const perf = (events: DiagnosticInput[]) => row(deriveSystemHealth(inputs({}, events)), "performance");
+
+    it("a healthy 20-second full synchronization does not degrade Performance, and its duration stays visible as telemetry", () => {
+      const result = perf([startup(900), fullSync(20_000), fullSync(18_500, ago(90_000)), fullSync(22_000, ago(30_000))]);
+      expect(result.state).toBe("healthy");
+      expect(result.detail).toContain("0 slow operation(s)");
+      expect(result.detail).toContain("last full synchronization 22.0 s (synchronization telemetry, not counted)");
+      const sync = row(deriveSystemHealth(inputs({}, [startup(900), fullSync(20_000)])), "sync");
+      expect(sync.state).toBe("healthy");
+      expect(sync.detail).toContain("took 20.0 s");
+    });
+
+    it("a genuinely slow individual request is still counted, also during a synchronization", () => {
+      const request: DiagnosticInput = { at: ago(100_000), severity: "warning", subsystem: "canvas-sync", code: "api.request", outcome: "success", durationMs: 7_200, message: "POST /provider/read → 200 (slow)" };
+      const result = perf([startup(900), fullSync(20_000), request]);
+      expect(result.state).toBe("degraded");
+      expect(result.detail).toContain("1 slow operation(s)");
+      expect(result.detail).toContain("slowest: api.request 7.2 s");
+      const canvasRead: DiagnosticInput = { at: ago(100_000), severity: "info", subsystem: "canvas-sync", code: "canvas.request", outcome: "success", durationMs: 6_000, message: "Canvas read GET assignments → 200" };
+      expect(perf([startup(900), canvasRead]).state).toBe("degraded");
+    });
+
+    it("a slow application operation (an unresponsive page) is still counted", () => {
+      const freeze: DiagnosticInput = { at: ago(100_000), severity: "warning", subsystem: "performance", code: "perf.long-task", outcome: "partial", durationMs: 5_600, message: "The page was unresponsive for 5600 ms" };
+      const result = perf([startup(900), freeze]);
+      expect(result.state).toBe("degraded");
+      expect(result.detail).toContain("slowest: perf.long-task 5.6 s");
+    });
+
+    it("start-up is measured as before: over 4 s is degraded, a fast start is healthy, none is not verified", () => {
+      expect(perf([startup(900)]).state).toBe("healthy");
+      expect(perf([startup(900)]).detail).toContain("Start-up 900 ms");
+      expect(perf([startup(4_500)]).state).toBe("degraded");
+      expect(perf([]).state).toBe("not-verified");
+    });
+
+    it("only the last 10 minutes count, and the recorded history is left as it is", () => {
+      const old: DiagnosticInput = { at: ago(11 * 60_000), severity: "warning", subsystem: "network", code: "api.request", outcome: "success", durationMs: 9_000, message: "GET /provider/status → 200 (slow)" };
+      const health = inputs({}, [startup(900), old, fullSync(20_000)]);
+      const before = JSON.stringify(health.events);
+      expect(row(deriveSystemHealth(health), "performance").state).toBe("healthy");
+      expect(JSON.stringify(health.events)).toBe(before);
+      expect(health.events.map(event => event.code)).toEqual(expect.arrayContaining(["api.request", "sync.finish", "app.start"]));
+    });
+  });
 });
+

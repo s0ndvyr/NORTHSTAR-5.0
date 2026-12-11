@@ -107,6 +107,12 @@ const SERVER_FAILURE: Record<Extract<ServerObservation, { kind: "failed" }>["rea
   "not-supported": "The server answered, but it is older than 5.0.5.7 and has no diagnostics route",
 };
 
+/** An individual operation slower than this counts as slow on the Performance row. */
+export const SLOW_OPERATION_MS = 5000;
+/** Events whose duration covers many operations (a whole synchronization): telemetry, never one slow operation. */
+export const AGGREGATE_DURATIONS: ReadonlySet<string> = new Set(["sync.finish"]);
+const seconds = (ms: number) => (ms / 1000).toFixed(1) + " s";
+
 /** Builds the monitor rows. Pure: the same inputs always give the same rows. */
 export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
   const { events, now } = input;
@@ -237,6 +243,7 @@ export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
     id: "sync", label: "Last synchronization", source: lastSync ? "recorded events" : "—",
     state: canvasOff ? "disabled" : !lastSync ? "not-verified" : lastSync.outcome === "success" ? "healthy" : lastSync.outcome === "partial" || lastGoodSync ? "degraded" : "unavailable",
     detail: canvasOff ? "Canvas is off" : !lastSync ? "No synchronization finished while diagnostics were recording" : lastSync.message + " · " + age(lastSync.at, now)
+      + (typeof lastSync.durationMs === "number" ? " · took " + seconds(lastSync.durationMs) : "")
       + (lastSync.outcome !== "success" && lastSync.outcome !== "partial" && lastGoodSync ? " · the copy from " + age(lastGoodSync.at, now) + " is kept and shown; it is retried automatically" : ""),
     observedAt: lastSync?.at ?? null,
   });
@@ -298,11 +305,19 @@ export function deriveSystemHealth(input: HealthInputs): HealthRow[] {
   });
 
   // Performance.
-  const slow = events.filter(event => typeof event.durationMs === "number" && event.durationMs > 5000 && Date.parse(event.at) >= recentWindow).length;
+  // 5.0.5.7: individual operations only (start-up, one request, one Canvas read, one unresponsive moment). A whole
+  // synchronization is a batch of about 64 deliberately sequential Canvas reads, so its total duration is reported as
+  // synchronization telemetry below and on the "Last synchronization" row, never as one slow operation (it made a healthy
+  // sync degrade this row). Its individual requests are still recorded and counted here when they are slow.
+  const slowOps = events.filter(event => typeof event.durationMs === "number" && event.durationMs > SLOW_OPERATION_MS && !AGGREGATE_DURATIONS.has(event.code) && Date.parse(event.at) >= recentWindow);
+  const slow = slowOps.length;
+  const slowest = slowOps.reduce<DiagnosticEvent | null>((worst, event) => (!worst || event.durationMs! > worst.durationMs! ? event : worst), null);
   rows.push({
     id: "performance", label: "Performance", source: "recorded events",
     state: !input.settings.performanceMonitoring ? "disabled" : !start || typeof start.durationMs !== "number" ? "not-verified" : start.durationMs > 4000 || slow > 0 ? "degraded" : "healthy",
-    detail: !input.settings.performanceMonitoring ? "Performance monitoring is off (Developer Settings)" : (start && typeof start.durationMs === "number" ? "Start-up " + start.durationMs + " ms" : "Start-up time not measured") + " · " + slow + " slow operation(s) (over 5 s) in the last 10 minutes",
+    detail: !input.settings.performanceMonitoring ? "Performance monitoring is off (Developer Settings)" : (start && typeof start.durationMs === "number" ? "Start-up " + start.durationMs + " ms" : "Start-up time not measured") + " · " + slow + " slow operation(s) (over 5 s) in the last 10 minutes"
+      + (slowest ? " (slowest: " + slowest.code + " " + seconds(slowest.durationMs!) + ")" : "")
+      + (typeof lastSync?.durationMs === "number" ? " · last full synchronization " + seconds(lastSync.durationMs) + " (synchronization telemetry, not counted)" : ""),
     observedAt: start?.at ?? null,
   });
   return rows;
