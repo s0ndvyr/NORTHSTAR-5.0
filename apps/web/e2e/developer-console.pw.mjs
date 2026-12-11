@@ -252,6 +252,7 @@ test("J131 a screen that crashes is contained and recorded as critical; route te
     await page.goto("/settings/developer?section=events");
     await page.getByTestId("dc-search").fill("nav.route");
     const text = await page.getByTestId("dc-events").innerText();
-    expect(text).not.toContain(href.split("/").pop());
+    // 5.0.6.1: the link is /courses/<id>/overview; the course id is the second segment (the tab name is kept).
+    expect(text).not.toContain(href.split("/")[2]);
   }
 });

@@ -3,6 +3,7 @@ import { APP, BFF_SECRET, browser, startWorker, type Started } from "./support";
 import { FIXTURE_PERSONAL_TOKEN } from "../../web/server/fixtures/fixture-canvas";
 import { FIXTURE_TENANT_SCOPE } from "../../web/server/fixtures/canvas-fixture-data";
 import { containsSecretShape } from "../../web/src/domain/diagnostic-sanitize";
+import workerPackage from "../package.json";
 
 // NORTHSTAR 5.0.5.7: the owner-only server diagnostics snapshot and the audit of Canvas trace stages, in the LOCAL runtime
 // against the SIMULATED tenant (synthetic token; nothing contacts Canvas or Cloudflare).
@@ -36,7 +37,7 @@ describe("GET /owner/diagnostics (5.0.5.7)", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     const text = await response.text();
     const body = JSON.parse(text);
-    expect(body).toMatchObject({ worker: "northstar-505", version: expect.stringMatching(/^5\.0\.5\.7$/), environment: "local",
+    expect(body).toMatchObject({ worker: "northstar-505", version: workerPackage.version, environment: "local",
       database: { reachable: true, migrations: expect.arrayContaining([expect.objectContaining({ name: "0003_canvas_credentials.sql" })]) },
       canvas: { available: true, authMode: "personal-token", credentialState: "active", encryption: { ready: true, keyGeneration: 1 } },
       signIn: { authenticated: true, reauthenticatedRecently: true }, ownerSignIn: { configured: true }, signingKey: { configured: true } });
