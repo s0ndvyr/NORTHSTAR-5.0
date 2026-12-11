@@ -1,0 +1,25 @@
+{
+  "new": {
+    "version": "NORTHSTAR 5.0.6 · Preview 20310fa",
+    "keys": [
+      "northstar-5-academic-demo-v1",
+      "northstar-5-appearance-v1",
+      "northstar-theme"
+    ]
+  },
+  "old": {
+    "version": "NORTHSTAR 5.0.5.7 · Preview f1a47c1",
+    "theme": "light",
+    "recoveryBanner": 0,
+    "dashboardCards": 10,
+    "courses": 4,
+    "courseHub": 1,
+    "appearanceKept": true,
+    "academicUnchanged": true,
+    "dashboardUnchanged": true
+  },
+  "back": {
+    "firstCard": "bio-112",
+    "theme": "light"
+  }
+}
