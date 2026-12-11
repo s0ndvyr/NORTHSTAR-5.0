@@ -381,6 +381,13 @@
 
 /* Layer 2: semantic roles, Midnight (default). */
 :root{
+  /* 5.0.6.1 (D-6): personal course colours, the same in both themes (mid lightness, readable on dark and light). */
+  --ns-course-blue: 92 150 232;
+  --ns-course-violet: 150 120 230;
+  --ns-course-teal: 56 178 172;
+  --ns-course-amber: 222 168 72;
+  --ns-course-rose: 226 108 140;
+  --ns-course-slate: 140 156 178;
   --ns-role-surface-app: var(--ns-slate-04); /* App background */
   --ns-role-surface-panel: var(--ns-blue-08); /* Cards and panels */
   --ns-role-surface-raised: var(--ns-slate-10); /* Raised controls, inputs, hover fills */

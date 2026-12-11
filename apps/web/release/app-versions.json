@@ -105,9 +105,17 @@
     {
       "version": "5.0.5.7",
       "fingerprint": "sha256:6c7296aea632c54a2a6a874425f2e235e76f2e2e6557f783c6f0354ca513a498",
+      "frozen": true,
+      "recorded": "2026-12-11",
+      "note": "accepted by the owner 2026-12-11; preview 0b64e6d9",
+      "frozenOn": "2026-12-11"
+    },
+    {
+      "version": "5.0.6",
+      "fingerprint": "sha256:7cc2e0bc45f57947ae23d251d57d50ea739361a9a703ab7dde82e49c3760465b",
       "frozen": false,
       "recorded": "2026-12-11",
-      "note": "5.0.5.7 Developer Console, full-system diagnostics, Canvas User-Agent and 403 classification, preview Worker path"
+      "note": "5.0.6 (mini-phase 5.0.6.1): course workspace, course organization, appearance store, Settings regrouping, model hooks"
     }
   ]
 }

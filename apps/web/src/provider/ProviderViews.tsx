@@ -136,13 +136,11 @@ function CourseOverlayEditor({ detail, message, setMessage }: { detail: CoursePr
   </form>;
 }
 
-export function CourseContentPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
-  const [message, setMessage] = useState("");
+export function CourseRecordPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
   const detail = index.courses.get(id);
   if (!detail) return null;
   const name = providerName(index);
   const enrollment = detail.enrollment?.fields;
-  const scope = (key: string) => { const checkpoint = detail.scopes[key]; return checkpoint ? SYNC_LABELS[checkpoint.status] + (checkpoint.lastSuccessAt ? " · " + when(checkpoint.lastSuccessAt) : "") : "Not read yet"; };
   return <>
     <section className="panel provider-panel" aria-label={"Official " + name + " course"}>
       <div className="panel-head"><div><span className="eyebrow">OFFICIAL · {name.toUpperCase()} · READ-ONLY</span><h3>{detail.record.lifecycle === "archived" ? "Concluded course (archived history)" : detail.record.lifecycle === "unavailable" ? "No longer returned by " + name : "Course record"}</h3></div><SourceNote index={index} id={id}/></div>
@@ -154,6 +152,16 @@ export function CourseContentPanel({ index, id }: { index: ProviderViewIndex; id
         <div><span>Assignment groups</span><b>{detail.groups.length}</b><small>{detail.groups.map(group => group.fields.name + (group.fields.groupWeight !== null ? " " + group.fields.groupWeight + "%" : "")).join(" · ") || "—"}</small></div>
       </div>
     </section>
+  </>;
+}
+
+/** 5.0.6.1: the official course content (modules, pages, files) on its own, for the course workspace's Materials tab. */
+export function CourseContentPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
+  const detail = index.courses.get(id);
+  if (!detail) return null;
+  const name = providerName(index);
+  const scope = (key: string) => { const checkpoint = detail.scopes[key]; return checkpoint ? SYNC_LABELS[checkpoint.status] + (checkpoint.lastSuccessAt ? " · " + when(checkpoint.lastSuccessAt) : "") : "Not read yet"; };
+  return <>
     <section className="panel provider-panel" aria-label="Course content">
       <div className="panel-head"><div><span className="eyebrow">COURSE CONTENT · {name.toUpperCase()}</span><h3>Modules</h3></div><small>{scope("modules")}</small></div>
       {detail.modules.map(entry => <div key={entry.module.id}><b>{entry.module.fields.name}</b><small> · {entry.module.fields.state ?? "state unknown"}{entry.module.fields.unlockAt ? " · unlocks " + when(entry.module.fields.unlockAt) : ""}</small>
@@ -168,8 +176,14 @@ export function CourseContentPanel({ index, id }: { index: ProviderViewIndex; id
       {detail.files.map(file => <div className="priority" key={file.id}><i className="next"/><span><b>{file.fields.displayName}</b><small>{file.fields.contentType ?? "unknown type"} · updated {when(file.fields.providerUpdatedAt)}{file.fields.lockedForUser ? " · locked" : ""}</small></span>{safeExternalUrl(file.fields.htmlUrl) && <a className="text-link" href={safeExternalUrl(file.fields.htmlUrl)!} target="_blank" rel="noopener noreferrer">Open in {name} <ArrowUpRight size={12}/></a>}</div>)}
       <p className="editor-hint">Announcements and discussions are not retrieved; open the course in {name} for them. Embedded media is not shown.</p>
     </section>
-    <CourseOverlayEditor key={detail.overlay?.revision ?? 0} detail={detail} message={message} setMessage={setMessage}/>
   </>;
+}
+
+/** The Canvas course's personal label and colour (a NORTHSTAR overlay; Canvas is never written). */
+export function CourseOverlayPanel({ index, id }: { index: ProviderViewIndex; id: string }) {
+  const [message, setMessage] = useState("");
+  const detail = index.courses.get(id);
+  return detail ? <CourseOverlayEditor key={detail.overlay?.revision ?? 0} detail={detail} message={message} setMessage={setMessage}/> : null;
 }
 
 const CHOICE_LABELS = { "keep-saved": "Keep the saved value", "use-mine": "Use the other value", acknowledge: "Acknowledge (keep everything)", "clear-overlay": "Remove my personal data for it" } as const;

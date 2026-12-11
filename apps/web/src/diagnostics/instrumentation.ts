@@ -12,7 +12,7 @@ let installed = false;
 export function routeTemplate(pathname: string): string {
   const parts = pathname.split("/").filter(Boolean);
   if (!parts.length) return "/";
-  return "/" + parts.map((part, index) => (index === 0 || /^(canvas|developer|new|edit)$/.test(part) ? part : ":id")).join("/");
+  return "/" + parts.map((part, index) => (index === 0 || /^(canvas|developer|new|edit|overview|work|calendar|grades|materials|notes)$/.test(part) ? part : ":id")).join("/");
 }
 
 const short = (file: unknown) => (typeof file === "string" ? file.replace(/^.*\//, "").replace(/\?.*$/, "").slice(0, 80) : null);

@@ -140,11 +140,13 @@ test("J50 course hub: modules in order with coverage disclosure, permission-deni
   await connect(page);
   await page.goto("/courses");
   await page.locator(".course-card", { hasText: "Cell Biology" }).getByRole("link").click();
+  // 5.0.6.1: the official course record is on the course workspace's Overview, the course content on Materials.
+  await expect(page.getByRole("region", { name: "Official Simulated provider course" })).toContainText("A-");
+  await page.getByRole("navigation", { name: "Course sections" }).getByRole("link", { name: "Materials" }).click();
   const content = page.getByRole("region", { name: "Course content" });
   await expect(content).toContainText("Week 12: Enzymes");
   await expect(content.locator(".priority", { hasText: "Quiz 4: Membranes" })).toContainText("Opens in Canvas");
   await expect(content.locator(".priority", { hasText: "Interactive Simulation" })).toContainText("Not shown in NORTHSTAR");
-  await expect(page.getByRole("region", { name: "Official Simulated provider course" })).toContainText("A-");
   const pageRow = content.locator(".detail-related", { hasText: "Enzyme Kinetics Overview" });
   await pageRow.getByRole("button", { name: "Read page" }).click();
   await expect(pageRow).toContainText("Enzymes lower activation energy.");
@@ -152,6 +154,7 @@ test("J50 course hub: modules in order with coverage disclosure, permission-deni
   await expect(pageRow.getByRole("link", { name: "Enzyme kinetics" })).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Enzyme_kinetics");
   await page.goto("/courses");
   await page.locator(".course-card", { hasText: "Modern World History" }).getByRole("link").click();
+  await page.getByRole("navigation", { name: "Course sections" }).getByRole("link", { name: "Materials" }).click();
   await expect(page.getByText("This course does not let NORTHSTAR list its files.")).toBeVisible();
 });
 

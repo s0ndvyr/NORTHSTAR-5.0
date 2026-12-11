@@ -9,10 +9,11 @@
 // 2026-12-10, owner-approved amendment for 5.0.5.7 (Developer Console; docs/5.0.5.7/DECISIONS-5.0.5.7.md D-5057-01):
 // JavaScript raw 800 -> 880 and CSS raw 125 -> 135; then (D-5057-01b, same day) JavaScript gzip 250 -> 262 after the
 // measured console exceeded it; then (D-5057-01c, same day) JavaScript raw 880 -> 890 for the data-source integrity fix.
-// CSS gzip 30 and combined gzip 300 are unchanged.
+// 2026-12-11 (5.0.6, D-5061-01): JavaScript raw 890 -> 925 and gzip 262 -> 272 for the 5.0.6.1 course workspace,
+// appearance store and behaviour/presentation split. CSS gzip 30 and combined gzip 300 are unchanged.
 export const BUNDLE_BUDGETS = Object.freeze({
-  javascriptRawKiB: 890,
-  javascriptGzipKiB: 262,
+  javascriptRawKiB: 925,
+  javascriptGzipKiB: 272,
   cssRawKiB: 135,
   cssGzipKiB: 30,
   totalGzipKiB: 300,

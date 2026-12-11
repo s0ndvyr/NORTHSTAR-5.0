@@ -54,7 +54,8 @@ function ResourceEditor({ courses, assignments, initial, onSave, onCancel }: { c
   </form>;
 }
 
-export function ResourceLibraryWorkspace({ view, workspace }: { view: AcademicSnapshot; workspace: LocalWorkspace }) {
+/** `courseId` (5.0.6.1): the course workspace's Materials tab — this course's library only, whatever its lifecycle. */
+export function ResourceLibraryWorkspace({ view, workspace, courseId }: { view: AcademicSnapshot; workspace: LocalWorkspace; courseId?: string }) {
   const provider = useProvider();
   const index = useProjectionIndex();
   const [params, setParams] = useSearchParams();
@@ -65,15 +66,15 @@ export function ResourceLibraryWorkspace({ view, workspace }: { view: AcademicSn
   const [editor, setEditor] = useState<"new" | string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const course = params.get("course") ?? "";
-  const [includeArchived, setIncludeArchived] = useState(params.get("archived") === "1");
+  const course = courseId ?? params.get("course") ?? "";
+  const [includeArchived, setIncludeArchived] = useState(Boolean(courseId) || params.get("archived") === "1");
   const setParam = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   const library = useMemo(() => buildResourceLibrary({ view, index, overlays: provider.state.overlays, history: provider.state.history, records: provider.state.records, includeArchived }),
     [view, index, provider.state.overlays, provider.state.history, provider.state.records, includeArchived]);
   const filter: LibraryFilter = { courseId: course || undefined, type: type || undefined, status: status || undefined, studyLinked, query };
   const filtering = Boolean(type || status || studyLinked || query.trim());
   const matches = (id: string | null) => id !== null && library.entries.has(id) && matchesLibraryFilter(library.entries.get(id)!, filter);
-  const entries = [...library.entries.values()];
+  const entries = [...library.entries.values()].filter(item => !courseId || item.courseId === courseId);
   const resources = view.resources ?? [];
   const editing = typeof editor === "string" ? resources.find(resource => resource.id === editor) : undefined;
   const save = (input: ResourceInput) => {
@@ -83,19 +84,21 @@ export function ResourceLibraryWorkspace({ view, workspace }: { view: AcademicSn
   };
   const archivedCount = view.courses.filter(item => !courseState(item).inActivePlanning).length;
   const courses = library.courses.filter(item => !course || item.courseId === course);
-  return <div className="content workspace-page">
-    <div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> COURSE LIBRARY</div><h1>Resources<em>.</em></h1><p>Course materials in their original module order, with your own notes, links and references beside them.</p></div><button className="primary-action" onClick={() => setEditor("new")}><Plus size={15}/> Add resource</button></div>
+  const addResource = <button className="primary-action" onClick={() => setEditor("new")}><Plus size={15}/> Add resource</button>;
+  return <div className={courseId ? "" : "content workspace-page"}>
+    {courseId ? <div className="course-tab-actions">{addResource}</div>
+      : <div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> COURSE LIBRARY</div><h1>Resources<em>.</em></h1><p>Course materials in their original module order, with your own notes, links and references beside them.</p></div>{addResource}</div>}
     <div className="assignment-summary"><div><strong>{entries.length}</strong><span>Library items</span></div><div><strong>{entries.filter(item => item.source === "canvas").length}</strong><span>From Canvas</span></div><div><strong>{entries.filter(item => item.updatedRecently).length}</strong><span>Updated in 14 days</span></div></div>
     {editor && <ResourceEditor key={editor} courses={view.courses.filter(item => courseState(item).inActivePlanning || item.id === editing?.courseId)} assignments={view.assignments} initial={editing} onSave={save} onCancel={() => setEditor(null)}/>}
     {message && <p className="form-error" role="alert">{message}</p>}
     <section className="panel assignment-panel">
       <div className="assignment-toolbar library-toolbar">
         <label className="assignment-search"><Search size={16}/><input aria-label="Search resources" placeholder="Search titles, notes, tags and modules…" value={query} onChange={e => setQuery(e.target.value)}/></label>
-        <label className="filter-control"><select aria-label="Filter resources by course" value={course} onChange={e => setParam("course", e.target.value)}><option value="">All courses</option>{view.courses.filter(item => includeArchived || courseState(item).inActivePlanning).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
+        {!courseId && <label className="filter-control"><select aria-label="Filter resources by course" value={course} onChange={e => setParam("course", e.target.value)}><option value="">All courses</option>{view.courses.filter(item => includeArchived || courseState(item).inActivePlanning).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>}
         <label className="filter-control"><select aria-label="Filter resources by type" value={type} onChange={e => setType(e.target.value as ResourceType | "")}><option value="">All types</option>{RESOURCE_TYPES.map(item => <option key={item} value={item}>{RESOURCE_TYPE_LABELS[item]}</option>)}</select></label>
         <label className="filter-control"><select aria-label="Filter resources by status" value={status} onChange={e => setStatus(e.target.value as typeof status)}><option value="">Any status</option><option value="updated">Updated recently</option><option value="attention">Locked, hidden or removed</option></select></label>
         <label className="cal-check"><input type="checkbox" checked={studyLinked} onChange={e => setStudyLinked(e.target.checked)}/>Used in study</label>
-        {archivedCount > 0 && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={e => { setIncludeArchived(e.target.checked); setParam("archived", e.target.checked ? "1" : ""); }}/>Include archived and concluded courses</label>}
+        {archivedCount > 0 && !courseId && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={e => { setIncludeArchived(e.target.checked); setParam("archived", e.target.checked ? "1" : ""); }}/>Include archived and concluded courses</label>}
       </div>
       <div className="library">{courses.map(group => {
         const moduleBlocks = group.modules.map(module => ({ module, items: module.items.filter(item => !filtering || matches(item.entryId)) })).filter(block => !filtering || block.items.length);

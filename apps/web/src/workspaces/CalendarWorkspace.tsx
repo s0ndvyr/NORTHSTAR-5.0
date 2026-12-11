@@ -69,15 +69,16 @@ function dotClass(item: CalendarItem): string {
   return "event-dot";
 }
 
-export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot; workspace: LocalWorkspace }) {
+/** `courseId` (5.0.6.1): the course workspace's Calendar tab — this course only, whatever its lifecycle. */
+export function CalendarWorkspace({ view, workspace, courseId }: { view: AcademicSnapshot; workspace: LocalWorkspace; courseId?: string }) {
   const viewerTimeZone = useMemo(() => localTimeZone(), []);
   const [params, setParams] = useSearchParams();
   const today = dateKeyOf(Date.now(), viewerTimeZone);
   const calendarView: CalendarView = isView(params.get("view")) ? params.get("view") as CalendarView : "week";
   const anchor = DATE_KEY.test(params.get("date") ?? "") ? params.get("date")! : today;
-  const courseFilter = params.get("course") ?? "";
+  const courseFilter = courseId ?? params.get("course") ?? "";
   // Local state mirrors the URL so the control responds at once (the URL update is applied in a router transition).
-  const [includeArchived, setIncludeArchived] = useState(params.get("archived") === "1");
+  const [includeArchived, setIncludeArchived] = useState(Boolean(courseId) || params.get("archived") === "1");
   const [sources, setSources] = useState<Set<"personal" | "provider" | "deadline">>(new Set(["personal", "provider", "deadline"]));
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [inspect, setInspect] = useState<{ date: string } | { itemKey: string } | null>(null);
@@ -139,9 +140,10 @@ export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot;
   </button>;
   const moreButton = (date: string, count: number) => <button type="button" className="cal-more" onClick={() => setInspect({ date })} aria-label={"Show all " + count + " more items on " + formatDate(date)}>+{count} more</button>;
 
-  return <div className="content workspace-page calendar-workspace">
-    <div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> TIME & MOMENTUM</div><h1>Calendar<em>.</em></h1><p>Deadlines, classes, study blocks, office hours, exams and reminders together. Times are shown in {viewerTimeZone}.</p></div>
-      <button className="primary-action" onClick={() => { setInspect(null); setEditor({ mode: "new", date: calendarView === "agenda" ? today : anchor }); }}><Plus size={15}/> Add event</button></div>
+  const addEvent = <button className="primary-action" onClick={() => { setInspect(null); setEditor({ mode: "new", date: calendarView === "agenda" ? today : anchor }); }}><Plus size={15}/> Add event</button>;
+  return <div className={courseId ? "calendar-workspace" : "content workspace-page calendar-workspace"}>
+    {courseId ? <div className="course-tab-actions"><span className="editor-hint">Times are shown in {viewerTimeZone}.</span>{addEvent}</div>
+      : <div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> TIME & MOMENTUM</div><h1>Calendar<em>.</em></h1><p>Deadlines, classes, study blocks, office hours, exams and reminders together. Times are shown in {viewerTimeZone}.</p></div>{addEvent}</div>}
     {editor?.mode === "adjust" && <AdjustmentEditor key={editor.event.id + (editor.event.adjustment?.updatedAt ?? "")} event={editor.event} viewerTimeZone={viewerTimeZone}
       onDone={text => { setEditor(null); setMessage(text); }} onCancel={() => setEditor(null)}/>}
     {editor && editor.mode !== "adjust" && <EventEditor key={editor.mode + ("event" in editor ? editor.event.id + editor.event.updatedAt : "") + ("item" in editor ? editor.item.key : "")} state={editor} view={view} viewerTimeZone={viewerTimeZone}
@@ -158,9 +160,9 @@ export function CalendarWorkspace({ view, workspace }: { view: AcademicSnapshot;
       </div>}
       <h2 className="cal-title" aria-live="polite">{title}</h2>
       <div className="cal-filters">
-        <label className="filter-control"><select aria-label="Filter calendar by course" value={courseFilter} onChange={event => update({ course: event.target.value })}><option value="">All courses</option>{view.courses.filter(course => includeArchived || courseState(course).inActivePlanning).map(course => <option key={course.id} value={course.id}>{course.code}</option>)}</select></label>
+        {!courseId && <label className="filter-control"><select aria-label="Filter calendar by course" value={courseFilter} onChange={event => update({ course: event.target.value })}><option value="">All courses</option>{view.courses.filter(course => includeArchived || courseState(course).inActivePlanning).map(course => <option key={course.id} value={course.id}>{course.code}</option>)}</select></label>}
         {(["deadline", "provider", "personal"] as const).map(source => <label className="cal-check" key={source}><input type="checkbox" checked={sources.has(source)} onChange={event => setSources(current => { const next = new Set(current); if (event.target.checked) next.add(source); else next.delete(source); return next; })}/>{source === "deadline" ? "Deadlines" : source === "provider" ? "Canvas events" : "Your events"}</label>)}
-        {archivedCount > 0 && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={event => { setIncludeArchived(event.target.checked); update({ archived: event.target.checked ? "1" : null }); }}/>Include archived and concluded courses ({archivedCount})</label>}
+        {archivedCount > 0 && !courseId && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={event => { setIncludeArchived(event.target.checked); update({ archived: event.target.checked ? "1" : null }); }}/>Include archived and concluded courses ({archivedCount})</label>}
       </div>
     </div>
     {message && <p className="editor-hint" role="status">{message}</p>}

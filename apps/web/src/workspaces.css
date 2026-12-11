@@ -510,7 +510,7 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-blue-75
 .app[data-theme="light"] :is(.resource-origin){color:rgb(var(--ns-blue-49h))}
 .app[data-theme="light"] :is(.resource-content){color:rgb(var(--ns-blue-48c))}
 .app[data-theme="light"] :is(.copilot-status){color:rgb(var(--ns-blue-48e))}
-.app[data-theme="light"] :is(.app[data-theme="light"] .ai-context-stat span, .app[data-theme="light"] .ai-context > small){color:rgb(var(--ns-blue-47g))}
+
 .app[data-theme="light"] :is(.settings-panel button){color:rgb(var(--ns-blue-47))}
 .app[data-theme="light"] :is(.canvas-status-pill){color:rgb(var(--ns-blue-49t))}
 .app[data-theme="light"] :is(.canvas-capabilities span){color:rgb(var(--ns-blue-49t))}

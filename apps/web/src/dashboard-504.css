@@ -48,8 +48,8 @@
 .dash-card.is-resizing{box-shadow:0 0 0 2px rgb(var(--ns-role-accent) / .7)}
 .dash-card-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:9px}
 .dash-card-head h2{flex:1;min-width:0;margin:0;font:600 13px var(--display);letter-spacing:-.01em;color:rgb(var(--ns-role-text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dash-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%}
-.dash-tools select{min-height:30px;padding:0 6px;font-size:11px;max-width:96px}
+
+
 .dash-card-head .icon-action{flex:0 0 auto}
 .dash-grip{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:7px;background:rgb(var(--ns-role-surface-raised));color:rgb(var(--ns-role-text-secondary));cursor:grab;touch-action:none}
 .dash-resize{position:absolute;right:5px;bottom:5px;width:20px;height:20px;border-right:3px solid rgb(var(--ns-role-accent) / .7);border-bottom:3px solid rgb(var(--ns-role-accent) / .7);border-radius:0 0 8px 0;cursor:nwse-resize;touch-action:none}
@@ -118,10 +118,10 @@
 .dash-exam{flex-wrap:wrap}.dash-exam-ready{flex-basis:100%;display:grid;gap:4px}
 .dash-error{display:grid;gap:6px;justify-items:start;padding:10px;border:1px solid rgb(var(--ns-role-state-danger) / .3);border-radius:9px;background:rgb(var(--ns-role-state-danger) / .07)}.dash-error b{color:rgb(var(--ns-role-text-primary))}
 .dash-footnote{margin-top:12px}
-.dash-studio{margin-top:20px;border-radius:16px;scroll-margin-top:70px;animation:dash-in .4s var(--dash-spring) both}
-.dash-studio-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
-.dash-studio h2{margin:6px 0 4px;font:600 18px var(--display);color:rgb(var(--ns-role-text-primary))}
-.dash-studio-actions,.dash-row-actions,.dash-inline,.dash-lib-add,.dash-library-filter,.dash-cats{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+
+
+.dash-row-actions,.dash-inline,.dash-lib-add,.dash-library-filter,.dash-cats{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .dash-library-filter{gap:10px;margin-bottom:12px}
 .dash-search{display:flex;align-items:center;gap:8px;flex:1 1 240px;padding-left:10px;border:1px solid rgb(var(--ns-role-border-subtle) / .22);border-radius:9px;background:rgb(var(--ns-role-surface-raised));color:rgb(var(--ns-role-text-muted))}
 .dash .dash-search input[type=search]{flex:1;border:0;background:transparent;padding-left:0}
@@ -141,7 +141,7 @@
 .dash-layout-list li,.dash-snapshots li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid rgb(var(--ns-role-border-subtle) / .12);border-radius:10px}
 .dash-layout-list li.is-active{border-color:rgb(var(--ns-role-accent) / .5);background:rgb(var(--ns-role-accent) / .07)}
 :is(.dash-layout-list,.dash-snapshots) li>span{flex:1;min-width:170px;display:grid;gap:3px}:is(.dash-layout-list,.dash-snapshots) b{font-size:12.5px;color:rgb(var(--ns-role-text-primary))}
-.dash-inline{flex:1}.dash-inline input{flex:1;min-width:150px}.dash-new{margin:6px 0 4px}
+.dash-inline{flex:1}.dash-inline input{flex:1;min-width:150px}
 .dash-columns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0;padding:0;border:0}
 .dash-columns legend,.dash-items legend{margin-bottom:8px;padding:0;font:600 12px 'DM Sans',sans-serif;color:rgb(var(--ns-role-text-primary))}.dash-columns small{flex-basis:100%}
 .dash-import-result p{margin:4px 0;font-size:12px;color:rgb(var(--ns-role-text-secondary))}
@@ -151,9 +151,9 @@
 .dash-settings label{display:grid;gap:6px;font-size:12px;color:rgb(var(--ns-role-text-secondary))}
 .dash-items{display:grid;gap:8px;padding:10px;border:1px solid rgb(var(--ns-role-border-subtle) / .16);border-radius:10px}
 .dash-item-row{display:flex;align-items:center;gap:6px}.dash-item-row input:not([type=checkbox]){flex:1;min-width:0}
-@media(max-width:740px){.dash-head{align-items:flex-start}.dash-controls{width:100%}.dash-modes{flex:1}.dash-modes button{flex:1;padding:0 8px}.dash-studio{padding:14px}}
-@media(pointer:coarse){.dash-grip{width:40px;height:40px}.dash-tools select,.dash-cats button,.dash-columns button,.dash-modes button{min-height:44px}.dash-resize{width:28px;height:28px}}
-@media(prefers-reduced-motion:reduce){.dash-card,.dash-studio{animation:none}.dash-card,.dash-bar i,.dash-ring-value{transition:none}}
+@media(max-width:740px){.dash-head{align-items:flex-start}.dash-controls{width:100%}.dash-modes{flex:1}.dash-modes button{flex:1;padding:0 8px}}
+@media(pointer:coarse){.dash-grip{width:40px;height:40px}.dash-cats button,.dash-columns button,.dash-modes button{min-height:44px}.dash-resize{width:28px;height:28px}}
+@media(prefers-reduced-motion:reduce){.dash-card{animation:none}.dash-card,.dash-bar i,.dash-ring-value{transition:none}}
 .dash-editbar .icon-action:disabled{opacity:.4;cursor:default}
 
 /* ---- 5.0.4 calendar: personal adjustment of Canvas events ------------------------------------------------------------ */

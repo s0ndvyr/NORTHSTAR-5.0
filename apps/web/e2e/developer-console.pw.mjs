@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+// The application version comes from package.json (one source; docs/VERSIONING-POLICY.md).
+const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 // NORTHSTAR 5.0.5.7 Developer Console journeys (J123–J131). They run the real production build at iPad Pro 11-inch
 // size in a desktop Chromium (EMULATION, not a physical iPad). The server here is the vite preview with the SIMULATED
@@ -63,7 +66,7 @@ test("J124 System Monitor: every row comes from an observation; with no Worker t
   for (const id of ["worker", "deployment", "database", "encryption", "canvas-auth"]) {
     await expect(page.getByTestId("dc-row-" + id), id).not.toHaveAttribute("data-state", "healthy");
   }
-  await expect(page.getByTestId("dc-row-build")).toContainText("5.0.5.7");
+  await expect(page.getByTestId("dc-row-build")).toContainText(APP_VERSION);
   // Tapping a card opens the section that explains it.
   await page.getByTestId("dc-row-canvas-connection").click();
   await expect(page).toHaveURL(/section=connections/);
@@ -119,7 +122,7 @@ test("J126 COPY FULL DIAGNOSTIC REPORT: copied to the clipboard, structured, san
   await expect(page.getByTestId("dc-copy-status")).toContainText("Copied · NSR-");
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toMatch(/^NORTHSTAR Full diagnostic report/);
-  expect(copied).toContain("5.0.5.7");
+  expect(copied).toContain(APP_VERSION);
   const json = JSON.parse(copied.slice(copied.indexOf("```json") + 7, copied.lastIndexOf("```")));
   expect(json.format).toBe("northstar-diagnostic-report/1");
   expect(json.scope).toBe("full");

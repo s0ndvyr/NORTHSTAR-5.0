@@ -203,3 +203,11 @@
 }
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}}
 .library-item .resource-actions{display:flex;gap:6px;margin:0;padding:0;border:0}
+/* 5.0.6.1 course workspace, course organization and Settings groups: existing design language, role tokens only */
+.segmented a{display:flex;align-items:center;min-height:34px;padding:8px 12px;border-radius:6px;color:rgb(var(--ns-role-text-secondary));font-size:10px;text-decoration:none;white-space:nowrap}.segmented a.active{background:rgb(var(--ns-role-accent) / .14);color:rgb(var(--ns-role-text-primary))}
+.course-toolbar,.course-tab-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:13px}.course-tab-actions{justify-content:flex-end}.course-toolbar .segmented{margin:0}
+.course-look{display:flex;flex-wrap:wrap;gap:12px}.course-look label{display:grid;gap:5px;font-size:11px}
+.icon-action.active,.quiet-action.active{border-color:rgb(var(--ns-role-accent) / .6);color:rgb(var(--ns-role-accent))}
+.course-tone{box-shadow:inset 3px 0 rgb(var(--tone))}.course-tone-text svg{color:rgb(var(--tone))}.tone-blue{--tone:var(--ns-course-blue)}.tone-violet{--tone:var(--ns-course-violet)}.tone-teal{--tone:var(--ns-course-teal)}.tone-amber{--tone:var(--ns-course-amber)}.tone-rose{--tone:var(--ns-course-rose)}.tone-slate{--tone:var(--ns-course-slate)}
+.settings-group{margin-bottom:22px}.settings-group>h2{margin:0 0 10px}
+@media(pointer:coarse){.segmented a{min-height:44px}}

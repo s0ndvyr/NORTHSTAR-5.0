@@ -495,3 +495,24 @@ The helper `storage` only wraps these reads and writes.
 | Rollback | Older builds ignore the database and the key. Clearing the history empties the database record; the app works identically without either |
 | Authorization | The owner's 5.0.5.7 assignment (Developer Console with persistent developer settings and bounded history) |
 
+
+## 17. Phase 5.0.6 (mini-phase 5.0.6.1) persistence — personal appearance preferences (2026-12-11)
+
+Owner decision D-6 (2026-12-11): NORTHSTAR may keep personal course presentation preferences (colour, icon, pinning,
+custom order) independently of Canvas. Owner module: `src/domain/appearance-store.ts`. Schema and migration:
+docs/5.0.6/APPEARANCE-STORE-5.0.6.1.md.
+
+| Storage | Name | Read | Write | Delete | Contents |
+|---|---|---|---|---|---|
+| localStorage | `northstar-5-appearance-v1` | `loadAppearance` (validated by `parseAppearanceStore`; unknown fields kept; a newer schema is read but never overwritten) | `saveAppearance`: revision check against another tab, write, read-back verification; on failure the previous text is put back | None (removing a preference removes the field, never the store) | Theme, per-course colour / icon / pin (keyed by the stable course id; entries for missing courses kept), custom course order. Device scoped, plaintext, presentation data only |
+| localStorage | `northstar-5-appearance-unreadable-v1` | Support only | Once, before the first write that would replace unreadable or partly dropped text | Never automatically | The original stored text |
+| localStorage | `northstar-theme` | `loadAppearance` when no appearance store exists (migration) | `saveAppearance` on every save (kept in step so 5.0.5.7 and older builds keep the theme) | Never | `midnight` / `light` |
+
+**Need, backup and rollback**
+
+| | |
+|---|---|
+| Need | 5.0.6.1 assignment §7–§8: pinning, custom order, personal colour and icon, with validated persistence |
+| Backup | The unreadable copy above; nothing else is replaced (academic data, the dashboard store and Canvas records are untouched) |
+| Rollback | 5.0.5.7 ignores `northstar-5-appearance-v1` and reads `northstar-theme`, which is kept in step |
+| Authorization | Owner decision D-6 and the 5.0.6.1 assignment |
