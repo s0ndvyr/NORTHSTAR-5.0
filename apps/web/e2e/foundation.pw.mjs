@@ -141,13 +141,22 @@ test("J150 Dashboard Studio: cards glide with a spring to their new places after
   await page.mouse.move(grip.x + 4, grip.y + 3);
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
   const id = await page.locator(".dash-card").first().getAttribute("data-widget-id");
+  const dragged = page.locator(`[data-widget-id="${id}"]`);
+  const grid = page.locator(".dash-grid");
+  // Where the card is drawn under the pointer at the moment of release, relative to the grid (the page may scroll
+  // afterwards: the moved card's handle takes focus and is scrolled into view).
+  const at = async () => { const [card, box] = [await dragged.boundingBox(), await grid.boundingBox()]; return { x: card.x - box.x, y: card.y - box.y }; };
+  const drawn = await at();
   await page.mouse.up();
   await expect.poll(async () => (await titles(page)).indexOf(first)).toBe(2);
+  await glidesSettled(page);
+  const slot = await at();
   glides = (await animations(page)).filter(item => item.widget === id && item.keyframes[0].translate);
   expect(glides).toHaveLength(1);
   const [dx, dy] = glides[0].keyframes[0].translate.split(" ").map(parseFloat);
-  // Released over the third card's centre: the glide starts near there, not at the first slot (hundreds of px away).
-  expect(Math.hypot(dx, dy)).toBeLessThan(target.width);
+  // The glide starts exactly where the card was released (not from its old slot) and ends in its new slot.
+  expect(Math.abs(dx - (drawn.x - slot.x))).toBeLessThanOrEqual(2);
+  expect(Math.abs(dy - (drawn.y - slot.y))).toBeLessThanOrEqual(2);
   await waitSaved(page);
 });
 
@@ -291,8 +300,13 @@ test("J156 Safari dynamic toolbars: the scroll area always ends at the visible b
     await expect.poll(() => page.evaluate(() => Math.round(document.querySelector(".scroll").getBoundingClientRect().bottom))).toBe(height);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
   }
+  // A notice above the content (storage warning, restore alert, verification banner) takes its height from the scroll
+  // area, never from below the screen (the qualification O-2 build caught this: its banner pushed content 52 px off-screen).
+  await page.evaluate(() => { const notice = document.createElement("div"); notice.className = "storage-warning"; notice.style.height = "52px"; notice.dataset.test = "notice"; document.querySelector(".main").prepend(notice); });
+  expect(await page.evaluate(() => Math.round(document.querySelector(".scroll").getBoundingClientRect().bottom))).toBe(834);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
   // The shell height is declared in dynamic viewport units (with a 100vh fallback for older engines).
-  const declared = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter(rule => rule.selectorText === ".scroll").map(rule => rule.style.height).join(" "));
+  const declared = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter(rule => rule.selectorText === ".main").map(rule => rule.style.height).join(" "));
   expect(declared).toContain("100dvh");
 });
 

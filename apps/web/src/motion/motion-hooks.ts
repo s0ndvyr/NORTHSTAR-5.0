@@ -29,11 +29,21 @@ function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Layout box of `element` relative to `container`, ignoring transforms and running animations (offset geometry). */
-function layoutBox(element: HTMLElement, container: HTMLElement): Box {
+/** Offset of `element` from the offset root, ignoring transforms and running animations. */
+function offsetOrigin(element: HTMLElement): { left: number; top: number } {
   let left = 0, top = 0;
-  for (let node: HTMLElement | null = element; node && node !== container; node = node.offsetParent as HTMLElement | null) { left += node.offsetLeft; top += node.offsetTop; }
-  return { left, top, width: element.offsetWidth, height: element.offsetHeight };
+  for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) { left += node.offsetLeft; top += node.offsetTop; }
+  return { left, top };
+}
+
+/**
+ * Layout box of `element` relative to `container`'s padding box, ignoring transforms and running animations. Both offset
+ * chains are walked to the root and subtracted, because `container` need not be positioned (the dashboard grid is not):
+ * until 5.0.6.2's qualification, the walk stopped only at `container` and so measured from the page instead.
+ */
+function layoutBox(element: HTMLElement, container: HTMLElement): Box {
+  const item = offsetOrigin(element), origin = offsetOrigin(container);
+  return { left: item.left - origin.left - container.clientLeft, top: item.top - origin.top - container.clientTop, width: element.offsetWidth, height: element.offsetHeight };
 }
 
 const FLIP_ID = "ns-flip";
