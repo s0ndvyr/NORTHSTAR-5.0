@@ -5,6 +5,7 @@ import App from "./App";
 import { BUILD_INFO, serviceWorkerBuildId, shortCommit } from "./domain/build-info";
 import { installInstrumentation, recordServiceWorkerRegistration } from "./diagnostics/instrumentation";
 import { DiagnosticErrorBoundary, NavigationRecorder } from "./diagnostics/DiagnosticErrorBoundary";
+import { installMotion } from "./motion/motion-hooks";
 import "./tokens.css";
 import "./styles.css";
 import "./workspaces.css";
@@ -14,6 +15,8 @@ import "./developer-console.css";
 
 // 5.0.5.7 Developer Console: start-up, error, connectivity and service-worker observations (sanitized, device-local).
 installInstrumentation();
+// 5.0.6.2 motion foundation: a sampled damped spring for --ns-ease-spring where CSS linear() exists.
+installMotion();
 
 // Preview identity in the browser tab (Safari tab bar on iPad): never mistaken for production.
 document.title = `NORTHSTAR ${BUILD_INFO.version} · Preview ${shortCommit(BUILD_INFO)}`;

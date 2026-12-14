@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
 import { Archive, ArrowLeft, ArrowUpRight, Eye, EyeOff, Pin, Plus } from "lucide-react";
 import type { AcademicCourse, CourseVisibility } from "../../domain/academic";
@@ -17,6 +17,7 @@ import { useAppearance } from "../appearance/AppearanceProvider";
 import { AssignmentQueue } from "../assignments/AssignmentsView";
 import { useAssignmentsModel } from "../assignments/useAssignmentsModel";
 import { GradebookBody, useGradebookModel } from "../grades/Gradebook";
+import { useSegmentIndicator } from "../../motion/motion-hooks";
 import { CourseGlyph, CoursePlanPanel, ICON_LABELS, VisibilityDialog, usePersonalCourseSave } from "./course-parts";
 
 /**
@@ -55,6 +56,8 @@ function CourseWorkspace({ courseId, tab }: { courseId: string | undefined; tab:
   const m = useCourseWorkspaceModel(courseId);
   const navigate = useNavigate();
   const index = useProjectionIndex();
+  const tabsRef = useRef<HTMLElement>(null);
+  useSegmentIndicator(tabsRef, tab);
   const course = m.course;
   if (!course) return <div className="content workspace-page"><div className="empty-state" role="alert"><b>Course not found.</b><span>This course is not in your NORTHSTAR workspace right now. Nothing from another course is shown.</span><NavLink to="/courses">Return to courses</NavLink></div></div>;
   const pinned = Boolean(m.look.pinned);
@@ -64,13 +67,13 @@ function CourseWorkspace({ courseId, tab }: { courseId: string | undefined; tab:
       <label className="filter-control"><select aria-label="Switch course" value={course.id} onChange={event => navigate(`/courses/${encodeURIComponent(event.target.value)}/${tab}`)}>{m.switchable.map(item => <option key={item.id} value={item.id}>{m.appearance.course(item.id).pinned ? "★ " : ""}{item.code} — {item.name}</option>)}</select></label>
       <button type="button" className={"quiet-action" + (pinned ? " active" : "")} aria-pressed={pinned} onClick={() => m.appearance.setPinned(course.id, !pinned)}><Pin size={13}/> {pinned ? "Pinned" : "Pin course"}</button>
     </div>
-    <nav className="segmented course-tabs" aria-label="Course sections">{COURSE_TABS.map(item => <NavLink key={item.id} to={`/courses/${encodeURIComponent(course.id)}/${item.id}`} className={({ isActive }) => isActive ? "active" : ""}>{item.label}</NavLink>)}</nav>
-    {tab === "overview" ? <OverviewTab course={course}/>
+    <nav ref={tabsRef} className="segmented course-tabs" aria-label="Course sections">{COURSE_TABS.map(item => <NavLink key={item.id} to={`/courses/${encodeURIComponent(course.id)}/${item.id}`} className={({ isActive }) => isActive ? "active" : ""}>{item.label}</NavLink>)}</nav>
+    <div key={tab} className="course-tab-panel">{tab === "overview" ? <OverviewTab course={course}/>
       : tab === "work" ? <WorkTab courseId={course.id}/>
       : tab === "calendar" ? <CalendarWorkspace view={m.view} workspace={m.workspace} courseId={course.id}/>
       : tab === "grades" ? <GradesTab course={course}/>
       : tab === "materials" ? <>{course.source === "canvas" && <CourseContentPanel index={index} id={course.id}/>}<ResourceLibraryWorkspace view={m.view} workspace={m.workspace} courseId={course.id}/></>
-      : <NotesTab course={course}/>}
+      : <NotesTab course={course}/>}</div>
   </div>;
 }
 

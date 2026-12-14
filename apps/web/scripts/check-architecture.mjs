@@ -91,9 +91,13 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   if (literal) fail("NS-UX-001 colour literal outside src/tokens.css", file, literal[0]);
   for (const match of text.matchAll(/var\((--ns-[a-z0-9-]+)\)/g)) if (!defined.has(match[1])) fail("NS-UX-001 undefined design token", file, match[1]);
 }
-// NS-UX-002 (5.0.6.2, DESIGN-SYSTEM-5.0.6.2.md): component stylesheets consume semantic --ns-role-* tokens. Direct palette
-// uses (--ns-<family>-<L*>) and per-theme Light override rules may only shrink from the 5.0.6.2 ceilings; new rules use roles.
-const PALETTE_USE = /var\(--ns-(?!role-|course-)[a-z]+-\d+[a-z]?\)/g;
+// NS-UX-002 (5.0.6.2, DESIGN-SYSTEM-5.0.6.2.md): component stylesheets consume semantic role tokens (--ns-<category>-*,
+// e.g. --ns-text-primary). Direct palette uses (--ns-<hue family>-<L*>, the families defined in tokens.css layer 1) and
+// per-theme Light override rules may only shrink from the 5.0.6.2 ceilings; new rules use roles.
+const PALETTE_LAYER = tokens.slice(0, tokens.indexOf("/* Layer 2: semantic roles, Midnight"));
+const PALETTE_FAMILIES = [...new Set([...PALETTE_LAYER.matchAll(/^\s*--ns-([a-z]+)-\d+[a-z]?\s*:\s*\d/gm)].map(match => match[1]))];
+const PALETTE_USE = new RegExp("var\\(--ns-(?:" + PALETTE_FAMILIES.join("|") + ")-\\d+[a-z]?\\)", "g");
+if (PALETTE_FAMILIES.some(family => ["text", "surface", "line", "shadow", "state", "chart", "accent", "focus", "nav", "border", "overlay", "course", "motion", "ease", "press"].includes(family))) fail("NS-UX-002 a palette family name collides with a role category", "src/tokens.css", PALETTE_FAMILIES.join(","));
 let paletteUses = 0;
 let lightRules = 0;
 for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !path.endsWith("tokens.css"))) {
@@ -101,8 +105,8 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   paletteUses += (text.match(PALETTE_USE) ?? []).length;
   lightRules += (text.match(/[^{}]*data-theme="light"[^{}]*\{/g) ?? []).length;
 }
-if (paletteUses > 154) fail("NS-UX-002 direct palette uses in component CSS rose above the 5.0.6.2 ceiling of 154", "src/*.css", String(paletteUses));
-if (lightRules > 87) fail("NS-UX-002 Light override rules rose above the 5.0.6.2 ceiling of 87", "src/*.css", String(lightRules));
+if (paletteUses > 152) fail("NS-UX-002 direct palette uses in component CSS rose above the 5.0.6.2 ceiling of 152", "src/*.css", String(paletteUses));
+if (lightRules > 86) fail("NS-UX-002 Light override rules rose above the 5.0.6.2 ceiling of 86", "src/*.css", String(lightRules));
 
 for (const file of productionFiles.filter(path => path.endsWith(".tsx"))) {
   const literal = code(file).match(/style=\{\{[^}]*(#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d)/);

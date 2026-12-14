@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useSegmentIndicator } from "../../motion/motion-hooks";
 import { NavLink } from "react-router-dom";
 import { Archive, ArrowLeft, ArrowRight, ArrowUpRight, EyeOff, Pencil, Pin, Plus, RotateCcw } from "lucide-react";
 import type { AcademicCourse, CourseVisibility } from "../../domain/academic";
@@ -65,11 +66,13 @@ export function useCoursesModel() {
 
 export function CoursesPage() {
   const m = useCoursesModel();
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  useSegmentIndicator(sectionsRef, m.section);
   const source = useDataSource();
   const current = m.sections.find(item => item.id === m.section)!;
   return <div className="content workspace-page"><div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> YOUR SEMESTER</div><h1>Courses<em>.</em></h1><p>Each course brings its assignments, calendar, study items and materials into one connected hub.</p></div><button className="primary-action" onClick={() => m.setEditor("new")}><Plus size={15}/> Add course</button></div>
     {m.editor && <CourseEditor key={m.editor} initial={m.editing} onSave={m.submit} onCancel={() => m.setEditor(null)}/>}
-    <div className="course-toolbar"><div className="segmented" role="tablist" aria-label="Course sections">{m.sections.filter(item => item.id === "active" || m.counts[item.id] > 0 || m.section === item.id).map(item => <button key={item.id} role="tab" aria-selected={m.section === item.id} className={m.section === item.id ? "active" : ""} onClick={() => m.setSection(item.id)}>{item.label} <span>{m.counts[item.id]}</span></button>)}</div>
+    <div className="course-toolbar"><div ref={sectionsRef} className="segmented" role="tablist" aria-label="Course sections">{m.sections.filter(item => item.id === "active" || m.counts[item.id] > 0 || m.section === item.id).map(item => <button key={item.id} role="tab" aria-selected={m.section === item.id} className={m.section === item.id ? "active" : ""} onClick={() => m.setSection(item.id)}>{item.label} <span>{m.counts[item.id]}</span></button>)}</div>
       {m.shown.length > 1 && <button type="button" className="quiet-action" aria-pressed={m.arranging} onClick={() => m.setArranging(value => !value)}>{m.arranging ? "Done arranging" : "Arrange"}</button>}</div>
     {m.message && <p className="editor-hint" role="status">{m.message}</p>}
     <div className="course-grid" role="tabpanel" aria-label={current.label + " courses"}>{m.shown.map((course, index) => {

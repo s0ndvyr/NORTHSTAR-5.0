@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { ROUTES, findSmallTargets, measureContrast, sampleGradientContrast } from "./contrast-shared.mjs";
+import { movingElements, motionOf, stationary } from "./motion-helpers.mjs";
 
 // NSX-021 / NS-UX-003 automated accessibility checks on every workspace route and detail page, in both themes.
 // Not a substitute for screen-reader, zoom/reflow or physical iPad review (NSX-023), which remain manual.
@@ -91,39 +92,35 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test("reduced motion: no transition or animation runs when the user asks for reduced motion", async ({ browser }) => {
+test("reduced motion: nothing moves or scales, and route changes keep a short fade as feedback (5.0.6.2 policy)", async ({ browser }) => {
+  // Until 5.0.6.2 this test required every transition and animation to run for at most 0.02 s, which also removed the
+  // opacity and colour feedback. 5.0.6.2 (MOTION-FOUNDATION-5.0.6.2.md) keeps the WCAG 2.3.3 guarantee, no movement,
+  // and asserts the meaningful alternative instead: a short fade of at most 0.15 s.
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
-  const moving = await page.evaluate(() => [...document.querySelectorAll("*")].filter(element => {
-    const style = getComputedStyle(element);
-    const longest = Math.max(...style.transitionDuration.split(",").map(parseFloat), ...style.animationDuration.split(",").map(parseFloat));
-    return longest > 0.02;
-  }).map(element => element.tagName + "." + element.className).slice(0, 10));
-  expect(moving).toEqual([]);
+  expect(await page.evaluate(movingElements)).toEqual([]);
 
-  // framer-motion animates through JavaScript/Web Animations, which the CSS check above cannot see. Sample the main
-  // element's transform and the running animations during a route change: with MotionConfig reducedMotion="user" no
-  // transform may move. (The offline qualification bundle replaces framer-motion with a stand-in that never animates,
-  // so this assertion is only meaningful with the real library in CI; see F-2.)
-  const sampled = await page.evaluate(async () => {
+  // Sample the main element on every frame during a route change: it must never be displaced or scaled, its enter
+  // animation must be the shared fade, and the fade must actually happen (opacity below 1 at some frame).
+  const sampled = await page.evaluate(async source => {
+    const motionOf = new Function("return " + source)();
     const link = [...document.querySelectorAll("nav a")].find(anchor => anchor.getAttribute("href") === "/assignments");
     link.click();
-    const transforms = new Set();
-    const animated = new Set();
+    const states = []; let lowest = 1; const animated = new Set();
     const end = performance.now() + 600;
     while (performance.now() < end) {
       const main = document.querySelector("main#main-content");
-      if (main) transforms.add(getComputedStyle(main).transform);
-      for (const animation of document.getAnimations()) {
-        for (const frame of animation.effect?.getKeyframes?.() ?? []) if (frame.transform && frame.transform !== "none") animated.add(String(frame.transform));
-      }
+      if (main) { const motion = motionOf(main); states.push(motion); lowest = Math.min(lowest, Number(getComputedStyle(main).opacity)); }
+      for (const animation of document.getAnimations()) for (const frame of animation.effect?.getKeyframes?.() ?? []) for (const key of ["transform", "translate", "scale"]) if (frame[key] && !/^(none|0px( 0px)?|1|calc\(.*\* 0\).*)$/.test(String(frame[key]))) animated.add(key + ":" + frame[key]);
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
-    return { transforms: [...transforms], animated: [...animated] };
-  });
-  expect(sampled.transforms.filter(value => value !== "none" && value !== "matrix(1, 0, 0, 1, 0, 0)")).toEqual([]);
+    return { states, lowest, animated: [...animated] };
+  }, motionOf.toString());
+  for (const state of sampled.states) expect(stationary(state), JSON.stringify(state)).toBe(true);
+  expect(sampled.states.some(state => state.animation === "ns-enter" && state.animationDuration > 0 && state.animationDuration <= 0.15)).toBe(true);
+  expect(sampled.lowest).toBeLessThan(1);
   expect(sampled.animated).toEqual([]);
   await context.close();
 });

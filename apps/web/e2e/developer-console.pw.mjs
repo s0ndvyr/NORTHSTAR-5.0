@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { motionOf } from "./motion-helpers.mjs";
 // The application version comes from package.json (one source; docs/VERSIONING-POLICY.md).
 const APP_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
@@ -212,8 +213,10 @@ test("J130 iPad: sections, filters and buttons are touch-sized; no horizontal pa
     expect(small, section).toEqual([]);
   }
   await openConsole(page);
-  const transition = await page.getByTestId("dc-row-app").evaluate(element => getComputedStyle(element).transitionDuration);
-  expect(transition.split(",").every(value => parseFloat(value) <= 0.001), transition).toBe(true); // none, or the app-wide .01ms reduced-motion rule
+  // 5.0.6.2 reduced-motion policy: no transition may move or scale the row (colour and opacity feedback may remain).
+  const rowMotion = await page.getByTestId("dc-row-app").evaluate(motionOf);
+  expect(rowMotion.movingTransitions).toEqual([]);
+  expect(rowMotion.animationDuration).toBeLessThanOrEqual(0.15);
   // Portrait as well.
   await page.setViewportSize({ width: 834, height: 1194 });
   await openConsole(page, "?section=events");

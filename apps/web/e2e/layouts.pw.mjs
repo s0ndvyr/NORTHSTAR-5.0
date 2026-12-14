@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 import { findSmallTargets } from "./contrast-shared.mjs";
+import { motionOf, stationary } from "./motion-helpers.mjs";
 import { DASHBOARD_KEY, card, cardAction, closeSheet, customize, dialog, finish, openLayouts, removeWidget, saveLayout, stored, titles, waitSaved } from "./dashboard-helpers.mjs";
 
 // Phase 5.0.4.2 layout management journeys J90–J98 (docs/5.0.4/LAYOUT-MANAGEMENT-5.0.4.2.md). Local demo workspace only
@@ -528,28 +529,38 @@ test.describe("touch and pen", () => {
   });
 });
 
-test("J97 reduced motion: menus, sheets and cards do not animate; everything still works", async ({ page }) => {
-  // Control: without the preference, the menu does animate (so the check below can tell the difference).
+test("J97 reduced motion: menus, sheets and cards never move or scale, keep a short fade, and everything still works", async ({ page }) => {
+  // 5.0.6.2 (MOTION-FOUNDATION-5.0.6.2.md): reduced motion removes all movement but keeps a <= 0.15 s fade as feedback;
+  // until 5.0.6.2 this journey required no animation at all.
+  // Control: without the preference, the menu enters with the shared animation and a real offset.
   await customize(page);
   await page.getByRole("button", { name: "More actions for Today", exact: true }).click();
-  expect(await page.locator(".ns-menu").evaluate(element => getComputedStyle(element).animationName)).toBe("ns-menu-in");
+  const normal = await page.locator(".ns-menu").evaluate(element => ({ name: getComputedStyle(element).animationName, offset: getComputedStyle(element).getPropertyValue("--ns-enter-y").trim(), distance: getComputedStyle(element).getPropertyValue("--ns-motion-distance").trim() }));
+  expect(normal).toEqual({ name: "ns-enter", offset: "-4px", distance: "1" });
   await page.keyboard.press("Escape");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "More actions for Today", exact: true }).click();
-  const menuMotion = await page.locator(".ns-menu").evaluate(element => { const style = getComputedStyle(element); return { name: style.animationName, duration: parseFloat(style.animationDuration) }; });
-  expect(menuMotion.name === "none" || menuMotion.duration <= 0.0001).toBe(true);
+  const menu = await page.locator(".ns-menu").evaluate(motionOf);
+  expect(menu.animationDuration).toBeLessThanOrEqual(0.15);
+  expect(menu.movingTransitions).toEqual([]);
+  expect(await page.locator(".ns-menu").evaluate(element => getComputedStyle(element).getPropertyValue("--ns-motion-distance").trim())).toBe("0");
   await page.getByRole("menuitem", { name: "Move earlier" }).click();
+  // The cards that moved get an opacity settle, never a translate.
+  const flips = await page.evaluate(() => document.getAnimations().filter(animation => animation.id === "ns-flip").flatMap(animation => animation.effect.getKeyframes().map(frame => Object.keys(frame).filter(key => !["offset", "easing", "composite", "computedOffset"].includes(key)))).flat());
+  expect(flips.every(key => key === "opacity"), flips.join(",")).toBe(true);
   await page.getByRole("button", { name: "Add card" }).click();
   for (const selector of [".sheet", ".sheet-backdrop"]) {
-    const motion = await page.locator(selector).evaluate(element => { const style = getComputedStyle(element); return Math.max(parseFloat(style.animationDuration) || 0, parseFloat(style.transitionDuration) || 0); });
-    expect(motion, selector).toBeLessThanOrEqual(0.0001);
+    const motion = await page.locator(selector).evaluate(motionOf);
+    expect(motion.animationDuration, selector).toBeLessThanOrEqual(0.15);
+    expect(motion.movingTransitions, selector).toEqual([]);
+    expect(stationary(motion), selector + " " + JSON.stringify(motion)).toBe(true);
   }
   await page.getByLabel("Search cards").fill("note");
   await page.getByRole("button", { name: "Add Note" }).click();
   await closeSheet(page);
-  const cardMotion = await page.locator(".dash-card").first().evaluate(element => { const style = getComputedStyle(element); return { animation: style.animationName, transition: parseFloat(style.transitionDuration) || 0 }; });
-  expect(cardMotion.animation).toBe("none");
-  expect(cardMotion.transition).toBeLessThanOrEqual(0.0001);
+  const cardMotion = await page.locator(".dash-card").first().evaluate(motionOf);
+  expect(cardMotion.animationDuration).toBeLessThanOrEqual(0.15);
+  expect(cardMotion.movingTransitions).toEqual([]);
   await saveLayout(page);
   await expect(card(page, "Note")).toHaveCount(1);
 });

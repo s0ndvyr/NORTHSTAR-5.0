@@ -1,4 +1,6 @@
 import { test, expect } from "./fixtures.mjs";
+import { customize, card, cardAction, titles, waitSaved } from "./dashboard-helpers.mjs";
+import { motionOf, stationary } from "./motion-helpers.mjs";
 
 // NORTHSTAR 5.0.6 (mini-phase 5.0.6.2) visual and motion foundation journeys J148+. Demo workspace, real production
 // build. docs/5.0.6/DESIGN-SYSTEM-5.0.6.2.md, MOTION-FOUNDATION-5.0.6.2.md, IPAD-AND-PWA-5.0.6.2.md.
@@ -58,3 +60,147 @@ for (const theme of ["midnight", "light"]) {
     expect(await page.evaluate(() => localStorage.getItem("northstar-5-appearance-v1"))).toBeNull();
   });
 }
+
+// ---- 5.0.6.2 motion foundation (MOTION-FOUNDATION-5.0.6.2.md) -----------------------------------------------------------
+
+/** Records every Web Animation the page starts (element, keyframes, timing), so a glide is observed even after it ends. */
+async function recordAnimations(page) {
+  await page.addInitScript(() => {
+    window.__animations = [];
+    const original = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      window.__animations.push({ widget: this.getAttribute("data-widget-id"), keyframes: JSON.parse(JSON.stringify(keyframes)), duration: options?.duration, easing: options?.easing });
+      return original.call(this, keyframes, options);
+    };
+  });
+}
+const animations = page => page.evaluate(() => window.__animations.splice(0));
+/** Waits until no card glide is running (a pointer aimed at a card mid-glide would land beside it). */
+const glidesSettled = page => page.waitForFunction(() => !document.getAnimations().some(animation => animation.id === "ns-flip" && animation.playState === "running"));
+
+test("J149 course tabs: the course header stays in place, only the tab panel enters, and the selection pill glides to the new tab", async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await page.goto("/courses/bio-112/overview");
+  const tabs = page.getByRole("navigation", { name: "Course sections" });
+  await expect(tabs).toHaveClass(/indicator-ready/);
+  const before = await tabs.evaluate(element => ({ x: element.style.getPropertyValue("--seg-x"), transition: getComputedStyle(element, "::before").transitionProperty }));
+  expect(before.transition).toContain("translate");
+  await page.evaluate(() => { document.querySelector("main#main-content").dataset.marker = "same-page"; });
+  await tabs.getByRole("link", { name: "Grades" }).click();
+  await expect(page).toHaveURL(/\/courses\/bio-112\/grades$/);
+  // Same <main> element (not re-mounted): the header did not re-enter.
+  await expect(page.locator("main#main-content")).toHaveAttribute("data-marker", "same-page");
+  // The tab panel entered with the shared animation and a real offset.
+  const panel = await page.locator(".course-tab-panel").evaluate(element => ({ name: getComputedStyle(element).animationName, y: getComputedStyle(element).getPropertyValue("--ns-enter-y").trim() }));
+  expect(panel).toEqual({ name: "ns-enter", y: "6px" });
+  // The pill moved under "Grades" and matches its box.
+  const placed = await tabs.evaluate(element => { const active = element.querySelector(".active"); return { x: parseFloat(element.style.getPropertyValue("--seg-x")), w: parseFloat(element.style.getPropertyValue("--seg-w")), left: active.offsetLeft, width: active.offsetWidth }; });
+  expect(placed.x).toBe(placed.left);
+  expect(placed.w).toBe(placed.width);
+  expect(String(placed.x)).not.toBe(before.x.replace("px", ""));
+  // Press feedback with normal motion: a held tab shrinks slightly (reduced motion dims instead, J151).
+  const notes = tabs.getByRole("link", { name: "Notes" });
+  const box = await notes.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => notes.evaluate(element => getComputedStyle(element).scale)).toBe("0.97");
+  await page.mouse.up();
+  // A different course is a different page and re-enters as a whole.
+  await page.goto("/courses/eng-204/overview");
+  await expect(page.locator("main#main-content")).not.toHaveAttribute("data-marker", "same-page");
+});
+
+test("J150 Dashboard Studio: cards glide with a spring to their new places after a menu move, an undo and a pointer drag", async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await recordAnimations(page);
+  await page.goto("/");
+  await customize(page);
+  await animations(page);
+  const start = await titles(page);
+  await cardAction(page, start[1], "Move earlier");
+  await expect.poll(async () => (await titles(page))[0]).toBe(start[1]);
+  let glides = (await animations(page)).filter(item => item.widget);
+  expect(glides.length).toBeGreaterThanOrEqual(2); // the moved card and the one it passed
+  for (const glide of glides) {
+    expect(glide.keyframes[0].translate).toMatch(/^-?\d+(\.\d+)?px -?\d+(\.\d+)?px$/);
+    expect(glide.keyframes.at(-1).translate).toBe("0px 0px");
+    expect(glide.easing).toMatch(/^linear\(/); // the sampled damped spring (Chromium supports linear())
+    expect(glide.duration).toBe(320);
+  }
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => titles(page)).toEqual(start);
+  expect((await animations(page)).filter(item => item.widget && item.keyframes[0].translate).length).toBeGreaterThanOrEqual(2);
+  // Pointer drag of the first card onto the third: the dropped card glides from under the pointer, not from its old slot.
+  await page.locator("main").evaluate(element => element.scrollTo(0, 0));
+  await glidesSettled(page);
+  const first = start[0];
+  const grip = await page.getByRole("button", { name: new RegExp("^Move " + first + ", position 1 ") }).boundingBox();
+  const target = await page.locator(".dash-card").nth(2).boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 4, grip.y + 3);
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+  const id = await page.locator(".dash-card").first().getAttribute("data-widget-id");
+  await page.mouse.up();
+  await expect.poll(async () => (await titles(page)).indexOf(first)).toBe(2);
+  glides = (await animations(page)).filter(item => item.widget === id && item.keyframes[0].translate);
+  expect(glides).toHaveLength(1);
+  const [dx, dy] = glides[0].keyframes[0].translate.split(" ").map(parseFloat);
+  // Released over the third card's centre: the glide starts near there, not at the first slot (hundreds of px away).
+  expect(Math.hypot(dx, dy)).toBeLessThan(target.width);
+  await waitSaved(page);
+});
+
+test("J151 reduced motion: tab changes, card moves and presses never move or scale; fades and a dimmed press remain", async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await recordAnimations(page);
+  await page.goto("/courses/bio-112/overview");
+  const tabs = page.getByRole("navigation", { name: "Course sections" });
+  await tabs.getByRole("link", { name: "Work" }).click();
+  const panel = await page.locator(".course-tab-panel").evaluate(motionOf);
+  expect(panel.animation).toBe("ns-enter");
+  expect(panel.animationDuration).toBeLessThanOrEqual(0.15);
+  expect(stationary(panel), JSON.stringify(panel)).toBe(true);
+  expect(await tabs.evaluate(element => getComputedStyle(element, "::before").transitionProperty.split(",").map(value => value.trim()).filter(value => ["translate", "width", "all"].includes(value)))).toEqual([]);
+  // Press feedback: a held button dims instead of shrinking.
+  const button = tabs.getByRole("link", { name: "Grades" });
+  const box = await button.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // The dim is itself a short opacity fade, so poll while the button is held.
+  await expect.poll(() => button.evaluate(element => ({ scale: getComputedStyle(element).scale, opacity: getComputedStyle(element).opacity }))).toEqual({ scale: "1", opacity: "0.8" });
+  await page.mouse.up();
+  // Dashboard: a menu move settles with opacity only.
+  await page.goto("/");
+  await customize(page);
+  await animations(page);
+  const start = await titles(page);
+  await cardAction(page, start[1], "Move earlier");
+  await expect.poll(async () => (await titles(page))[0]).toBe(start[1]);
+  const settles = (await animations(page)).filter(item => item.widget);
+  expect(settles.length).toBeGreaterThanOrEqual(2);
+  for (const settle of settles) {
+    expect(settle.keyframes.flatMap(frame => Object.keys(frame))).toEqual(["opacity", "opacity"]);
+    expect(settle.duration).toBeLessThanOrEqual(150);
+  }
+});
+
+test("J152 motion never blocks input: a card can be dragged and its controls used while cards are still gliding", async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await page.goto("/");
+  await customize(page);
+  const start = await titles(page);
+  await cardAction(page, start[2], "Move earlier");
+  // Immediately (glides still running): open the next card's menu and move it; then start a drag at once.
+  await cardAction(page, start[3], "Move earlier");
+  await expect.poll(async () => (await titles(page)).indexOf(start[3])).toBe(2);
+  const grip = await page.getByRole("button", { name: /^Move .*, position 1 / }).boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  // Starting a drag finishes every running glide, so the drag measures the real layout.
+  const running = await page.evaluate(() => document.getAnimations().filter(animation => animation.id === "ns-flip" && animation.playState === "running").length);
+  expect(running).toBe(0);
+  await page.mouse.up();
+  await expect(card(page, start[3])).toHaveCount(1);
+});

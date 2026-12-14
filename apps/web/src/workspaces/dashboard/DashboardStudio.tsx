@@ -5,6 +5,7 @@ import type { AcademicSnapshot } from "../../domain/academic";
 import { useDataSource, useProjectionIndex } from "../../provider/useProviderStore";
 import { localTimeZone } from "../../domain/timezone";
 import { usePrefersReducedMotion, Sheet } from "../shared";
+import { glideBack, useFlip } from "../../motion/motion-hooks";
 import { canvasFreshness, type WidgetContext } from "../../domain/dashboard-data";
 import { SIZE_LABELS, widgetDefinition, type WidgetSize } from "../../domain/dashboard-widgets";
 import {
@@ -290,6 +291,10 @@ function DashboardGrid({ layout, columns, width, ctx, editing, showSources, conf
   const [dragView, setDragView] = useState<DragView | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => { if (!editing) { setConfirming(null); setDragView(null); drag.current = null; } }, [editing]);
+  // 5.0.6.2 motion: cards glide to their new places after any layout change (drop, menu move, undo/redo, add, remove,
+  // resize, column change); the card under the finger is never animated. Reduced motion: a short fade, no movement.
+  const flipSignal = layout.widgets.map(item => item.id + ":" + (dragView?.kind === "resize" && dragView.id === item.id && dragView.size ? dragView.size : item.size)).join("|") + "#" + columns;
+  const flip = useFlip(gridRef, "[data-widget-id]", "data-widget-id", flipSignal, dragView?.id ?? null);
 
   const move = (instance: WidgetInstance, to: number, focus: "grip" | "menu" = "grip") => {
     if (editLayout(current => moveWidget(current, instance.id, to, nowIso()))) {
@@ -307,6 +312,7 @@ function DashboardGrid({ layout, columns, width, ctx, editing, showSources, conf
     const card = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-widget-id]");
     if (!card) return;
     event.preventDefault();
+    flip.settle();
     drag.current = { id: instance.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false, target: null, kind, rect: card.getBoundingClientRect(), size: instance.size, element: card };
   };
   /** One pointer position per animation frame: the dragged card follows the pointer through its style (no re-render);
@@ -356,10 +362,14 @@ function DashboardGrid({ layout, columns, width, ctx, editing, showSources, conf
     if (pending.current) { process(pending.current); pending.current = null; }
     if (frame.current !== null) { window.cancelAnimationFrame(frame.current); frame.current = null; }
     drag.current = null;
+    const instance = layout.widgets.find(item => item.id === state.id);
+    const moves = !cancelled && state.active && state.kind === "move" && state.target !== null && instance !== undefined && layout.widgets.indexOf(instance) !== state.target;
+    const drawn = state.element.getBoundingClientRect();
+    if (moves) flip.captureVisual(state.id, state.element);
     state.element.style.transform = "";
     setDragView(null);
+    if (state.active && state.kind === "move" && !moves) glideBack(state.element, drawn);
     if (cancelled || !state.active) return;
-    const instance = layout.widgets.find(item => item.id === state.id);
     if (!instance) return;
     if (state.kind === "move" && state.target !== null) move(instance, state.target);
     if (state.kind === "resize" && state.size !== instance.size && editLayout(current => resizeWidget(current, instance.id, state.size, nowIso()))) say(titleOf(instance) + " is now " + SIZE_LABELS[state.size].toLowerCase() + ".");

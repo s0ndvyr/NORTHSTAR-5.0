@@ -25,3 +25,13 @@ export function routeTransition(reduceMotion: boolean): RouteTransition {
 
 /** Property names that move an element; none may appear in the reduced-motion transition. */
 export const MOVING_PROPERTIES = ["x", "y", "z", "scale", "scaleX", "scaleY", "rotate", "rotateX", "rotateY", "rotateZ", "skew", "skewX", "skewY", "translateX", "translateY", "transform"] as const;
+
+/**
+ * 5.0.6.2: the key of the routed <main> element. The six tabs of one course share a key, so switching tabs keeps the
+ * course header in place and only the tab panel enters (CourseWorkspace); every other path change still re-enters the
+ * whole page. Paths that are not course tabs are returned unchanged.
+ */
+export function routeKey(pathname: string): string {
+  const match = pathname.match(/^\/courses\/([^/]+)\/[^/]+\/?$/);
+  return match ? "/courses/" + match[1] : pathname;
+}
