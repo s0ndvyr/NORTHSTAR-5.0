@@ -37,9 +37,9 @@
 | 15 | Canvas behaviour intact | Met | Canvas, personal-token and Worker suites unchanged and passing (QUALIFICATION-5.0.6.2.md) |
 | 16 | Dashboard Studio intact | Met | J78–J98 pass; saved-layout format unchanged |
 | 17 | Full local qualification passes | Met | 26/26 steps on `aa00371` (the first run on `7726d51` failed; two defects fixed) |
-| 18 | GitHub test-only workflow passes | see QUALIFICATION-5.0.6.2.md | |
+| 18 | GitHub test-only workflow passes | Met | run 49348400239, success on `c7e82d9` |
 | 19 | Version identity and documentation accurate | Met | ledger 5.0.6.1; this document set |
-| 20 | Branch clean, pushed, ready for review | see QUALIFICATION-5.0.6.2.md | |
+| 20 | Branch clean, pushed, ready for review | Met | `development/5.0.6.2-visual-motion-foundation` pushed; clean tree |
 
 ## Known limitations
 

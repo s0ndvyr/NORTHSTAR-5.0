@@ -53,7 +53,9 @@ Final run, step by step:
 
 ## 4. GitHub
 
-The test-only workflow `northstar-web-qualification.yml` (no deployment step) is run by `workflow_dispatch` on this
-branch; the run and its result are recorded in HANDOFF-5.0.6.2.md and the 5.0.6 README once it finishes. No deploy
-workflow triggers on this branch (`northstar-505-deploy.yml` and `northstar-preview-deploy.yml` are bound to other
-branches).
+| Run | Workflow | Commit | Result |
+|---|---|---|---|
+| [49348400239](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/49348400239) | NORTHSTAR Web Qualification (`workflow_dispatch`, test-only, no deployment step) | `c7e82d9` (= `aa00371` code plus documentation) | **success**, 2026-12-14 17:29–17:48 UTC; every step passed: typecheck, guard, version, audit, domain tests, build, bundle budget, browser qualification (default, CSP enforced, O-2 gate closed), Worker install, typecheck, audit, migrations on a local database, dry-run bundle, runtime tests and browser journeys |
+
+No deploy workflow ran: `northstar-505-deploy.yml` and `northstar-preview-deploy.yml` are bound to other branches and
+their latest runs predate this phase.

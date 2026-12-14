@@ -24,5 +24,5 @@ Worlds · 5.0.6.6 Customization, Integration, Qualification and Acceptance. AI i
 | [HANDOFF-5.0.6.1.md](HANDOFF-5.0.6.1.md) | Handoff, known limitations, deferred work, 5.0.6.2 starting specification |
 | [DESIGN-INTELLIGENCE-AUDIT-5.0.6.0.md](DESIGN-INTELLIGENCE-AUDIT-5.0.6.0.md) | 5.0.6.0 audit, sections A–N: findings, architecture map, UI inventory, preservation map, academic IA, Theme Worlds, motion, customization, iPad, risks, proposed architecture, seven-phase plan, owner decisions D-1…D-9, continuity record and the 5.0.6.1 starting specification |
 
-Status: 5.0.6.0 accepted. 5.0.6.1 (application version 5.0.6) accepted and closed. 5.0.6.2 (application version 5.0.6.1) implemented and qualified locally on `development/5.0.6.2-visual-motion-foundation` (`aa00371`, 26/26 steps); waiting for the owner's review. Not deployed.
+Status: 5.0.6.0 accepted. 5.0.6.1 (application version 5.0.6) accepted and closed. 5.0.6.2 (application version 5.0.6.1) implemented and qualified locally on `development/5.0.6.2-visual-motion-foundation` (`aa00371`, 26/26 steps) and on GitHub (run 49348400239, success); waiting for the owner's review. Not deployed.
 Baseline: application 5.0.5.7 (`1f3be7c`), accepted 2026-12-11. Production remains 5.0.5.6.
