@@ -2,6 +2,8 @@
 
 **Date:** 2026-11-27 · **Source of truth:** `apps/web/src/tokens.css`, imported first by `src/main.tsx` · **Enforced by:** `npm run check:architecture`
 
+> **Superseded in part by 5.0.6.2** ([DESIGN-SYSTEM-5.0.6.2.md](../5.0.6/DESIGN-SYSTEM-5.0.6.2.md)): role tokens are now named `--ns-<category>-*` (the `--ns-role-` prefix was dropped), most rules use roles, and the palette holds 79 tokens. The history below is unchanged.
+
 ## 1. What changed
 
 Before this change, `styles.css` and `workspaces.css` held **692 hand-written colour literals with 468 distinct colours**. There was no shared token layer, and the Light theme was a set of per-selector overrides.
