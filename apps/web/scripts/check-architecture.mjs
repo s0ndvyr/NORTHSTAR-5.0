@@ -91,6 +91,19 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   if (literal) fail("NS-UX-001 colour literal outside src/tokens.css", file, literal[0]);
   for (const match of text.matchAll(/var\((--ns-[a-z0-9-]+)\)/g)) if (!defined.has(match[1])) fail("NS-UX-001 undefined design token", file, match[1]);
 }
+// NS-UX-002 (5.0.6.2, DESIGN-SYSTEM-5.0.6.2.md): component stylesheets consume semantic --ns-role-* tokens. Direct palette
+// uses (--ns-<family>-<L*>) and per-theme Light override rules may only shrink from the 5.0.6.2 ceilings; new rules use roles.
+const PALETTE_USE = /var\(--ns-(?!role-|course-)[a-z]+-\d+[a-z]?\)/g;
+let paletteUses = 0;
+let lightRules = 0;
+for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !path.endsWith("tokens.css"))) {
+  const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+  paletteUses += (text.match(PALETTE_USE) ?? []).length;
+  lightRules += (text.match(/[^{}]*data-theme="light"[^{}]*\{/g) ?? []).length;
+}
+if (paletteUses > 154) fail("NS-UX-002 direct palette uses in component CSS rose above the 5.0.6.2 ceiling of 154", "src/*.css", String(paletteUses));
+if (lightRules > 87) fail("NS-UX-002 Light override rules rose above the 5.0.6.2 ceiling of 87", "src/*.css", String(lightRules));
+
 for (const file of productionFiles.filter(path => path.endsWith(".tsx"))) {
   const literal = code(file).match(/style=\{\{[^}]*(#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d)/);
   if (literal) fail("NS-UX-001 colour literal in an inline style", file, literal[1]);

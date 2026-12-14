@@ -14,7 +14,7 @@
 
 /* Sheet dialog: side sheet on wide screens, bottom sheet on narrow screens. */
 .sheet-layer{position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end}
-.sheet-backdrop{position:absolute;inset:0;background:rgb(var(--ns-black-00) / .5)}
+.sheet-backdrop{position:absolute;inset:0;background:rgb(var(--ns-role-shadow-base) / .5)}
 .sheet{position:relative;width:min(460px,100%);height:100%;overflow:auto;border-radius:0;background:rgb(var(--ns-role-surface-panel));padding:20px;animation:sheet-in .22s ease-out}
 .sheet h2{font:600 18px var(--display);margin:6px 0 0;color:rgb(var(--ns-role-text-primary))}
 .sheet h2:focus{outline:none}
