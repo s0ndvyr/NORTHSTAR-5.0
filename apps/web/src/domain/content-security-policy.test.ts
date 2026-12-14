@@ -4,12 +4,14 @@ import { auditCspDirectives, injectCspMeta, northstarCspDirectives, serializeCsp
 describe("Content-Security-Policy builder (NSX-025)", () => {
   it("produces the assessed policy with no inline or eval script and no wildcards", () => {
     const policy = serializeCsp(northstarCspDirectives());
-    expect(policy).toBe("default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'");
+    expect(policy).toBe("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'");
     expect(auditCspDirectives(northstarCspDirectives())).toEqual([]);
   });
 
-  it("drops both Google origins once fonts are self-hosted", () => {
+  it("5.0.6.2: fonts are self-hosted by default, so neither Google origin is allowed unless explicitly requested", () => {
     const policy = serializeCsp(northstarCspDirectives({ selfHostedFonts: true }));
+    expect(serializeCsp(northstarCspDirectives())).toBe(policy);
+    expect(serializeCsp(northstarCspDirectives({ selfHostedFonts: false }))).toContain("font-src https://fonts.gstatic.com");
     expect(policy).not.toContain("googleapis");
     expect(policy).not.toContain("gstatic");
   });

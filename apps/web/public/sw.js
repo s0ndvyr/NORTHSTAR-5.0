@@ -8,7 +8,8 @@ const BUILD_ID = (() => {
   return /^[A-Za-z0-9._-]{1,80}$/.test(value) ? value : "unversioned";
 })();
 const CACHE_NAME = CACHE_PREFIX + BUILD_ID;
-const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./northstar-icon.svg"];
+// 5.0.6.2: the self-hosted fonts and the Home Screen icons are part of the shell, so an offline launch keeps them.
+const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./northstar-icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png", "./fonts/dm-sans-latin.woff2", "./fonts/manrope-latin.woff2", "./fonts/dm-mono-400-latin.woff2", "./fonts/dm-mono-500-latin.woff2"];
 // Hashed build assets are cached on first use under a fixed cache name, so without a bound every deployment's files
 // would accumulate forever. Keep the most recent assets (a few builds' worth) and drop the oldest.
 const MAX_ASSET_ENTRIES = 60;

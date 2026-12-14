@@ -170,7 +170,7 @@
 .is-editing .dash-card-head{flex-wrap:nowrap}
 .dash-replace{color:rgb(var(--ns-accent))}
 .dash-grid-box{min-width:0}
-.ns-menu{position:fixed;z-index:60;display:grid;min-width:214px;max-width:min(300px,calc(100vw - 16px));max-height:min(440px,calc(100vh - 16px));overflow:auto;padding:6px;border:1px solid rgb(var(--ns-border-subtle) / .2);border-radius:12px;background:rgb(var(--ns-surface-panel));box-shadow:0 18px 44px rgb(var(--ns-shadow-base) / .32);animation:ns-enter var(--ns-motion-fast) var(--ns-ease-out) both;--ns-enter-y:-4px}
+.ns-menu{position:fixed;z-index:60;display:grid;min-width:214px;max-width:min(300px,calc(100vw - 16px));max-height:min(440px,calc(100dvh - 16px));overflow:auto;padding:6px;border:1px solid rgb(var(--ns-border-subtle) / .2);border-radius:12px;background:rgb(var(--ns-surface-panel));box-shadow:0 18px 44px rgb(var(--ns-shadow-base) / .32);animation:ns-enter var(--ns-motion-fast) var(--ns-ease-out) both;--ns-enter-y:-4px}
 .ns-menu-item{display:flex;align-items:center;gap:9px;min-height:38px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:rgb(var(--ns-text-primary));font:13px 'DM Sans',sans-serif;text-align:left;cursor:pointer}
 .ns-menu-item:is(:hover,:focus-visible){background:rgb(var(--ns-accent) / .14);outline:none}
 .ns-menu-item:focus-visible{box-shadow:inset 0 0 0 2px rgb(var(--ns-accent))}

@@ -9,7 +9,8 @@ export const GOOGLE_FONT_STYLES = "https://fonts.googleapis.com";
 export const GOOGLE_FONT_FILES = "https://fonts.gstatic.com";
 
 export function northstarCspDirectives(options: { selfHostedFonts?: boolean } = {}): CspDirectives {
-  const fonts = options.selfHostedFonts ? { style: ["'self'"], font: ["'self'"] } : { style: ["'self'", GOOGLE_FONT_STYLES], font: [GOOGLE_FONT_FILES] };
+  // 5.0.6.2: fonts are self-hosted (public/fonts), so the Google origins are only allowed when explicitly requested.
+  const fonts = (options.selfHostedFonts ?? true) ? { style: ["'self'"], font: ["'self'"] } : { style: ["'self'", GOOGLE_FONT_STYLES], font: [GOOGLE_FONT_FILES] };
   return {
     "default-src": ["'none'"],
     "script-src": ["'self'"],

@@ -158,6 +158,7 @@ test("J151 reduced motion: tab changes, card moves and presses never move or sca
   await page.goto("/courses/bio-112/overview");
   const tabs = page.getByRole("navigation", { name: "Course sections" });
   await tabs.getByRole("link", { name: "Work" }).click();
+  await expect(page.locator(".course-workspace")).toHaveAttribute("data-course-tab", "work");
   const panel = await page.locator(".course-tab-panel").evaluate(motionOf);
   expect(panel.animation).toBe("ns-enter");
   expect(panel.animationDuration).toBeLessThanOrEqual(0.15);
@@ -203,4 +204,126 @@ test("J152 motion never blocks input: a card can be dragged and its controls use
   expect(running).toBe(0);
   await page.mouse.up();
   await expect(card(page, start[3])).toHaveCount(1);
+});
+
+// ---- 5.0.6.2 iPad, Safari and PWA (IPAD-AND-PWA-5.0.6.2.md). Chromium emulation of iPad Pro 11-inch sizes, not a physical
+// iPad. Chromium cannot emulate safe-area insets, so J153 sets the --sa-* variables that carry env(safe-area-inset-*).
+const PORTRAIT = { width: 834, height: 1194 };
+const NAV = ["Overview", "Assignments", "Courses", "Calendar", "Study Lab", "Gradebook", "Review Center", "Resources", "AI Workspace", "Settings"];
+
+test("J153 installed-PWA safe areas: the top bar, sidebar, sheets and notifications clear the status bar, and content clears the Home indicator", async ({ page }) => {
+  for (const viewport of [LANDSCAPE, PORTRAIT]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/assignments");
+    await page.evaluate(() => { document.documentElement.style.setProperty("--sa-t", "24px"); document.documentElement.style.setProperty("--sa-b", "20px"); });
+    await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running")); // the page enter animation offsets <main> while it runs
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const scroll = document.querySelector(".scroll");
+      return { topbar: box(".topbar").top, brand: box(".brand").top, settings: box('.side-bottom a[href="/settings"]').bottom, scrollBottom: box(".scroll").bottom, scrollPadding: getComputedStyle(scroll).paddingBottom, height: innerHeight };
+    });
+    expect(layout.topbar).toBeGreaterThanOrEqual(24);
+    expect(layout.brand).toBeGreaterThanOrEqual(24);
+    expect(layout.settings).toBeLessThanOrEqual(layout.height - 20);
+    expect(layout.scrollPadding).toBe("20px");
+    expect(Math.round(layout.scrollBottom)).toBe(layout.height); // the scroll area ends exactly at the screen edge: nothing hidden below it
+    await page.getByRole("button", { name: /^Open notifications/ }).click();
+    await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running"));
+    expect((await page.locator(".notification-panel").boundingBox()).y).toBeGreaterThanOrEqual(24 + 58 - 1);
+    await page.keyboard.press("Escape");
+    // A Dashboard Studio sheet (fixed to the whole screen): its heading clears the status bar.
+    await page.goto("/");
+    await page.evaluate(() => { document.documentElement.style.setProperty("--sa-t", "24px"); document.documentElement.style.setProperty("--sa-b", "20px"); });
+    await customize(page);
+    await page.getByRole("button", { name: "Add card" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running"));
+    expect((await sheet.getByRole("heading").first().boundingBox()).y).toBeGreaterThanOrEqual(24);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("J154 iPad portrait: a compact rail with every destination named, a one-line top bar, no horizontal scroll; landscape keeps the full sidebar", async ({ page }) => {
+  await page.setViewportSize(PORTRAIT);
+  await page.goto("/");
+  const rail = await page.locator(".sidebar").boundingBox();
+  expect(rail.width).toBeLessThanOrEqual(120); // was 205 px; narrow enough to give content room, wide enough to keep Dashboard Studio at its spec’d 2 portrait columns
+  for (const name of NAV) await expect(page.getByRole("link", { name: new RegExp("^" + name), exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /NORTHSTAR/ })).toHaveCount(1); // brand link keeps its accessible name
+  const bar = await page.evaluate(() => {
+    const items = [...document.querySelectorAll(".topbar .crumb, .topbar .top-actions > *")].filter(element => element.getClientRects().length);
+    const tops = items.map(element => { const r = element.getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+    return { height: document.querySelector(".topbar").getBoundingClientRect().height, spread: Math.max(...tops) - Math.min(...tops), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  expect(bar.height).toBeLessThanOrEqual(66);
+  expect(bar.spread).toBeLessThanOrEqual(4); // every top-bar item on one line
+  expect(bar.overflow).toBeLessThanOrEqual(0);
+  // Navigation works from the rail.
+  await page.getByRole("link", { name: /^Calendar/ }).first().click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await page.setViewportSize(LANDSCAPE);
+  expect((await page.locator(".sidebar").boundingBox()).width).toBe(240);
+  await expect(page.locator(".semester")).toBeVisible();
+});
+
+test("J155 Assignments filters: every filter stays visible and usable in portrait and landscape, with no horizontal overflow", async ({ page }) => {
+  for (const viewport of [PORTRAIT, LANDSCAPE]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/assignments");
+    const toolbar = page.locator(".assignment-toolbar");
+    const fit = await toolbar.evaluate(element => ({ scroll: element.scrollWidth, client: element.clientWidth, outside: [...element.children].filter(child => { const r = child.getBoundingClientRect(), p = element.getBoundingClientRect(); return r.right > p.right + 0.5 || r.left < p.left - 0.5; }).length }));
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+    expect(fit.outside).toBe(0);
+    const search = await page.getByLabel("Search assignments").boundingBox();
+    expect(search.width).toBeGreaterThanOrEqual(90); // the search field is never squeezed to a sliver
+    for (const label of ["Filter by personal status", "Filter by official status"]) await expect(page.getByLabel(label)).toBeVisible();
+    await page.getByLabel("Search assignments").fill("outline");
+    await expect(page.locator(".assignment-row, .assignment-card, article").filter({ hasText: /outline/i }).first()).toBeVisible();
+  }
+});
+
+test("J156 Safari dynamic toolbars: the scroll area always ends at the visible bottom edge as the viewport height changes", async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await page.goto("/assignments");
+  for (const height of [834, 760, 700, 834]) {
+    await page.setViewportSize({ width: LANDSCAPE.width, height });
+    await expect.poll(() => page.evaluate(() => Math.round(document.querySelector(".scroll").getBoundingClientRect().bottom))).toBe(height);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
+  }
+  // The shell height is declared in dynamic viewport units (with a 100vh fallback for older engines).
+  const declared = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter(rule => rule.selectorText === ".scroll").map(rule => rule.style.height).join(" "));
+  expect(declared).toContain("100dvh");
+});
+
+test("J157 Home Screen and offline: PNG icons and a maskable icon are declared and served, and the self-hosted fonts render after an offline reload", async ({ page, context }) => {
+  const external = [];
+  page.on("request", request => { if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) external.push(request.url()); });
+  await page.goto("/");
+  const touchIcon = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
+  expect(touchIcon).toBe("/apple-touch-icon.png");
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest.icons).toEqual(expect.arrayContaining([
+    expect.objectContaining({ src: "./icon-192.png", sizes: "192x192", type: "image/png" }),
+    expect.objectContaining({ src: "./icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }),
+  ]));
+  for (const [path, size] of [["/apple-touch-icon.png", 180], ["/icon-192.png", 192], ["/icon-512.png", 512]]) {
+    const response = await page.request.get(path);
+    expect(response.headers()["content-type"]).toContain("image/png");
+    const bytes = await response.body();
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]); // PNG IHDR width and height
+  }
+  // Fonts: served from this origin, precached by the service worker, and used after an offline reload.
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async name => (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname)))).flat());
+  expect(cached).toEqual(expect.arrayContaining(["/fonts/dm-sans-latin.woff2", "/fonts/manrope-latin.woff2", "/fonts/dm-mono-400-latin.woff2", "/fonts/dm-mono-500-latin.woff2", "/apple-touch-icon.png"]));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)!$/ })).toBeVisible();
+  const fonts = await page.evaluate(async () => { await document.fonts.ready; await Promise.all(["600 16px 'DM Sans'", "700 16px Manrope", "400 12px 'DM Mono'"].map(font => document.fonts.load(font))); return [...document.fonts].filter(face => face.status === "loaded").map(face => face.family.replaceAll('"', "") + " " + face.weight); });
+  expect(fonts).toEqual(expect.arrayContaining(["DM Sans 400 700", "Manrope 400 800", "DM Mono 400"]));
+  await context.setOffline(false);
+  expect(external).toEqual([]);
 });
