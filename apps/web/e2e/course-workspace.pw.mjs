@@ -158,3 +158,39 @@ test("J146 the new features write only the appearance store: the academic worksp
   await page.getByRole("region", { name: "Course appearance" }).getByLabel("Colour").selectOption("rose");
   expect(await snapshot()).toEqual(before);
 });
+
+test("J147 D-5062-01: an archived pinned course leaves the Pinned section, keeps its pin, and returns when restored", async ({ page }) => {
+  await page.goto("/courses");
+  await page.getByRole("button", { name: "Pin HIS 210" }).click();
+  await page.getByRole("button", { name: "Pin ENG 204" }).click();
+  await page.getByRole("tab", { name: /Pinned/ }).click();
+  const cards = page.locator(".course-grid .course-card");
+  await expect(cards).toHaveCount(2);
+  const before = await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"));
+  // Archive HIS 210 from the Active section.
+  await page.getByRole("tab", { name: /Active/ }).click();
+  await page.getByRole("button", { name: "Archive HIS 210" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Archive course" }).click();
+  await page.getByRole("tab", { name: /Pinned/ }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAttribute("data-course-id", "eng-204");
+  // Still reachable from Archived, still pinned (the preference is kept, not deleted).
+  await page.getByRole("tab", { name: /Archived/ }).click();
+  await expect(page.locator('.course-card[data-course-id="his-210"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unpin HIS 210" })).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("northstar-5-appearance-v1")).courses["his-210"])).toEqual({ pinned: true });
+  // Not offered by the course switcher while archived.
+  await page.goto("/courses/eng-204/overview");
+  await expect(page.getByLabel("Switch course").locator('option[value="his-210"]')).toHaveCount(0);
+  // Restore: the pin comes back with the course.
+  await page.goto("/courses/his-210/overview");
+  await page.locator(".course-state-banner").getByRole("button", { name: "Restore" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Restore course" }).click();
+  await page.goto("/courses");
+  await page.getByRole("tab", { name: /Pinned/ }).click();
+  await expect(cards).toHaveCount(2);
+  // Only the personal visibility field changed; no other course data was touched.
+  const after = await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"));
+  const strip = text => { const value = JSON.parse(text); delete value.revision; delete value.updatedAt; value.courses = value.courses.map(({ visibility, visibilityChangedAt, updatedAt, ...rest }) => rest); return value; };
+  expect(strip(after)).toEqual(strip(before));
+});

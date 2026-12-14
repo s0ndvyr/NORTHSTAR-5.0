@@ -27,6 +27,16 @@ export function courseState(course: Pick<AcademicCourse, "visibility" | "officia
   return { personal, official, inActivePlanning: personal === "active" && official !== "concluded", label };
 }
 
+/**
+ * D-5062-01 (5.0.6.2): a course is "active and accessible" when it is in active planning (not archived or hidden by the
+ * student, not concluded in Canvas) and Canvas returned it on the last complete read. Only such pinned courses appear in
+ * the main Pinned section and the course switcher; the pin preference of any other course is kept, never deleted.
+ */
+export function isActiveAndAccessible(course: Pick<AcademicCourse, "visibility" | "officialState">): boolean {
+  const state = courseState(course);
+  return state.inActivePlanning && state.official !== "unavailable";
+}
+
 export function activeCourseIds(view: Pick<AcademicSnapshot, "courses">): Set<string> {
   return new Set(view.courses.filter(course => courseState(course).inActivePlanning).map(course => course.id));
 }

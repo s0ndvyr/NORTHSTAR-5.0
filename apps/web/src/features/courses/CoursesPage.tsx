@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom";
 import { Archive, ArrowLeft, ArrowRight, ArrowUpRight, EyeOff, Pencil, Pin, Plus, RotateCcw } from "lucide-react";
 import type { AcademicCourse, CourseVisibility } from "../../domain/academic";
 import { createCourse, updateCourse, type CourseInput } from "../../domain/academic-repository";
-import { courseState } from "../../domain/course-lifecycle";
+import { courseState, isActiveAndAccessible } from "../../domain/course-lifecycle";
 import { selectCourseProgress } from "../../domain/workspace-intelligence";
 import { useDataSource } from "../../provider/useProviderStore";
 import { originLabel } from "../../workspaces/shared";
@@ -19,7 +19,7 @@ import { CourseEditor, CourseGlyph, VisibilityDialog, usePersonalCourseSave } fr
 export type CourseSection = "active" | "pinned" | "hidden" | "archived" | "concluded";
 const SECTIONS: Array<{ id: CourseSection; label: string; empty: string }> = [
   { id: "active", label: "Active", empty: "No active courses. Add one, or restore a course from Hidden or Archived." },
-  { id: "pinned", label: "Pinned", empty: "Nothing pinned. Pin a course to keep it first everywhere you choose courses." },
+  { id: "pinned", label: "Pinned", empty: "No active course is pinned. Pin a course to keep it first; pins of archived, hidden or concluded courses are kept and return with the course." },
   { id: "hidden", label: "Hidden", empty: "Nothing hidden. Hiding keeps a course and all its work, out of your planning views." },
   { id: "archived", label: "Archived", empty: "Nothing archived. Archive a finished course to keep it as history." },
   { id: "concluded", label: "Concluded in Canvas", empty: "No courses have been concluded in Canvas." },
@@ -40,7 +40,9 @@ export function useCoursesModel() {
   const [message, setMessage] = useState("");
   const save = usePersonalCourseSave(workspace);
   const pinned = (course: AcademicCourse) => Boolean(appearance.course(course.id).pinned);
-  const inSection = (course: AcademicCourse, id: CourseSection) => id === "pinned" ? pinned(course) : lifecycleSectionOf(course) === id;
+  // D-5062-01: the main Pinned section lists active, accessible pinned courses only; other pins are kept and shown on the
+  // course's own section (Archived, Hidden, Concluded), and return to Pinned when the course is active again.
+  const inSection = (course: AcademicCourse, id: CourseSection) => id === "pinned" ? pinned(course) && isActiveAndAccessible(course) : lifecycleSectionOf(course) === id;
   const ordered = appearance.order(view.courses);
   const counts = Object.fromEntries(SECTIONS.map(item => [item.id, view.courses.filter(course => inSection(course, item.id)).length])) as Record<CourseSection, number>;
   const shown = ordered.filter(course => inSection(course, section));

@@ -9,7 +9,7 @@ import {
 } from "./academic-repository";
 import { downgradeSnapshot, upgradeSnapshot } from "./academic-schema";
 import { projectWorkspace } from "./academic-projection";
-import { activeCourseIds, courseDisplayName, courseLinkedRecords, courseState, scopeToActiveCourses } from "./course-lifecycle";
+import { activeCourseIds, courseDisplayName, courseLinkedRecords, courseState, scopeToActiveCourses, isActiveAndAccessible } from "./course-lifecycle";
 import { selectAcademicNotifications, selectCourseProgress } from "./workspace-intelligence";
 import { selectWorkload } from "./academic-intelligence";
 
@@ -170,5 +170,16 @@ describe("Canvas courses: official lifecycle and personal archive/hide stay sepa
     const twin = { ...original, id: twinId, externalRef: { ...original.externalRef, externalId: original.externalRef.externalId + "-x" } };
     const view = projectWorkspace(local, { ...state, records: { ...state.records, [twinId]: twin } }, NOW).view;
     expect(view.courses.filter(course => course.name === (original.fields as { name: string }).name)).toHaveLength(2);
+  });
+});
+
+describe("D-5062-01: which pinned courses the main Pinned section shows", () => {
+  it("only active, accessible courses; archived, hidden, concluded and unavailable courses are not active", () => {
+    expect(isActiveAndAccessible({})).toBe(true);
+    expect(isActiveAndAccessible({ visibility: "active", officialState: "active" })).toBe(true);
+    expect(isActiveAndAccessible({ visibility: "archived" })).toBe(false);
+    expect(isActiveAndAccessible({ visibility: "hidden" })).toBe(false);
+    expect(isActiveAndAccessible({ officialState: "concluded" })).toBe(false);
+    expect(isActiveAndAccessible({ officialState: "unavailable" })).toBe(false);
   });
 });

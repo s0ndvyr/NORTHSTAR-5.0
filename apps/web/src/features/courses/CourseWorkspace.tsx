@@ -5,7 +5,7 @@ import type { AcademicCourse, CourseVisibility } from "../../domain/academic";
 import { assignmentStateText, dueTime, isFinishedForPlanning, needsAttention } from "../../domain/academic";
 import { COURSE_COLOURS, COURSE_ICONS, type CourseColour, type CourseIcon } from "../../domain/appearance-store";
 import { buildCalendarItems, KIND_LABELS } from "../../domain/calendar-model";
-import { courseDisplayName, courseState } from "../../domain/course-lifecycle";
+import { courseDisplayName, courseState, isActiveAndAccessible } from "../../domain/course-lifecycle";
 import { localTimeZone } from "../../domain/timezone";
 import { selectCourseProgress } from "../../domain/workspace-intelligence";
 import { CourseContentPanel, CourseOverlayPanel, CourseRecordPanel } from "../../provider/ProviderViews";
@@ -40,8 +40,8 @@ export function useCourseWorkspaceModel(courseId: string | undefined) {
   const { view, workspace } = useAcademic();
   const appearance = useAppearance();
   const course = view.courses.find(item => item.id === courseId);
-  // The switcher lists active and pinned courses (plus the open one), in the student's order.
-  const switchable = appearance.order(view.courses.filter(item => item.id === courseId || courseState(item).inActivePlanning || appearance.course(item.id).pinned));
+  // The switcher lists active courses (plus the open one), pinned first, in the student's order (D-5062-01).
+  const switchable = appearance.order(view.courses.filter(item => item.id === courseId || isActiveAndAccessible(item)));
   return { view, workspace, course, switchable, appearance, look: course ? appearance.course(course.id) : {} };
 }
 
