@@ -40,7 +40,7 @@
 
 ## Open owner decisions
 
-D-1, D-3, D-4, D-7, D-8 and D-9 from the audit (DECISIONS-5.0.6.md).
+D-1, D-3, D-4, D-7, D-8 and D-9 from the audit (OWNER-DECISIONS-5.0.6.md).
 
 ## 5.0.6.2 starting specification — Visual and Motion Foundation
 

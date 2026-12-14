@@ -6,7 +6,7 @@ Worlds · 5.0.6.6 Customization, Integration, Qualification and Acceptance. AI i
 
 | Document | What it holds |
 |---|---|
-| [DECISIONS-5.0.6.md](DECISIONS-5.0.6.md) | Owner decisions D-2, D-5, D-6, D-5061-01 (budget), D-5061-02; open audit decisions |
+| [OWNER-DECISIONS-5.0.6.md](OWNER-DECISIONS-5.0.6.md) | Owner decisions D-2, D-5, D-6, D-5061-01 (budget), D-5061-02; open audit decisions |
 | [SCOPE-5.0.6.1.md](SCOPE-5.0.6.1.md) | 5.0.6.1 implementation scope |
 | [ARCHITECTURE-5.0.6.1.md](ARCHITECTURE-5.0.6.1.md) | Behaviour/presentation boundary, model hooks, course scoping, Settings groups |
 | [ROUTES-AND-NAVIGATION-5.0.6.1.md](ROUTES-AND-NAVIGATION-5.0.6.1.md) | Routes, course workspace tabs, switcher, course organization |

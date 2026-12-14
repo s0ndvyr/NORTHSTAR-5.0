@@ -113,9 +113,17 @@
     {
       "version": "5.0.6",
       "fingerprint": "sha256:7cc2e0bc45f57947ae23d251d57d50ea739361a9a703ab7dde82e49c3760465b",
-      "frozen": false,
+      "frozen": true,
       "recorded": "2026-12-11",
-      "note": "5.0.6 (mini-phase 5.0.6.1): course workspace, course organization, appearance store, Settings regrouping, model hooks"
+      "note": "5.0.6.1 mini-phase accepted for continuation 2026-12-14; not deployed",
+      "frozenOn": "2026-12-14"
+    },
+    {
+      "version": "5.0.6.1",
+      "fingerprint": "sha256:7cc2e0bc45f57947ae23d251d57d50ea739361a9a703ab7dde82e49c3760465b",
+      "frozen": false,
+      "recorded": "2026-12-14",
+      "note": "5.0.6.1 (mini-phase 5.0.6.2): visual and motion foundation"
     }
   ]
 }
