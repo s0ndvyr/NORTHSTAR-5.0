@@ -516,3 +516,25 @@ docs/5.0.6/APPEARANCE-STORE-5.0.6.1.md.
 | Backup | The unreadable copy above; nothing else is replaced (academic data, the dashboard store and Canvas records are untouched) |
 | Rollback | 5.0.5.7 ignores `northstar-5-appearance-v1` and reads `northstar-theme`, which is kept in step |
 | Authorization | Owner decision D-6 and the 5.0.6.1 assignment |
+
+
+## 18. Phase 5.0.6.3 persistence — owner-entered marking periods (2026-12-17)
+
+Owner directive 5.0.6.3 §3: NORTHSTAR keeps its own academic calendar (marking periods, semesters, trimesters or custom
+periods) when Canvas does not publish authoritative dates. The owner enters or confirms every date; NORTHSTAR never
+invents dates and never writes to Canvas. Owner module: `src/domain/academic-calendar-store.ts`; schema and rules:
+`src/domain/marking-periods.ts` and docs/5.0.6/ACADEMIC-ORGANIZATION-5.0.6.3.md.
+
+| Storage | Name | Read | Write | Delete | Contents |
+|---|---|---|---|---|---|
+| localStorage | `northstar-5-academic-calendar-v1` | `loadAcademicCalendar` (validated by `parseAcademicCalendar`; unreadable periods dropped with a reported problem; unknown fields kept; a newer schema is read but never overwritten) | `saveAcademicCalendar`: revision check against another tab, write, read-back verification; on failure the previous text is put back | None (an empty period list is a save, never a delete) | Year name, up to 12 named periods with local start and end dates, source (`owner` or `canvas-terms`). Device scoped, plaintext, no Canvas data or credentials |
+| localStorage | `northstar-5-academic-calendar-unreadable-v1` | Support only | `keepAside`, once, before the first write that would replace unreadable text | Never automatically | The original stored text |
+
+**Need, backup and rollback**
+
+| | |
+|---|---|
+| Need | 5.0.6.3 §3: marking-period awareness when the school's periods are not available from Canvas |
+| Backup | The unreadable copy above; academic data, the provider store, the dashboard store and Canvas records are untouched |
+| Rollback | 5.0.6.2 and older ignore both keys; the app works identically without them |
+| Authorization | Owner decision D-5064-02 (5.0.6.3 authorization) |

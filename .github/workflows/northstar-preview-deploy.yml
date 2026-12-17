@@ -22,6 +22,7 @@ on:
       - development/5.0.5.7-developer-console
       - development/5.0.6.2-visual-motion-foundation
       - development/5.0.6-experience-transformation
+      - development/5.0.6.3-academic-organization
     paths:
       - "apps/web/**"
       - "apps/worker/**"
