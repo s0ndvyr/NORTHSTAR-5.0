@@ -160,6 +160,21 @@ this phase**; it needs the owner on the preview with their own Canvas connection
 | J79, J131, J145 | Updated / still passing: new card in the Time category, crash containment, Settings has six groups |
 | Accessibility journeys | Every route in all seven worlds (names, structure, contrast) |
 
+### 7.1 Qualification record
+
+| Run | Commit | Result |
+|---|---|---|
+| Local `qualify.sh` (26 steps, clean tree before and after) | `c521012` | **ALL STEPS PASSED**, exit 0. Vitest 735/735; Worker 108/108; browser: default 165 passed / 2 skipped, CSP enforced 166 / 1, O-2 gate closed 163 / 4; Worker journeys 12/12 |
+| GitHub run 50125472002 | `c521012` | Failed: 320 px reflow check in the CSP pass — the course overview's work link measured under 24 px while its panel was entering. Fixed in `15a2730` (28 px link) |
+| GitHub run 50129667037 | `15a2730` | Failed: J86 (iPad Pro 12.9) exceeded the 30 s default once on a runner about 40 % slower than the previous run; passed in the two other passes. Fixed in `ef0695e` (explicit 90 s limit; assertions unchanged) |
+| GitHub run **50135087528** | **`ef0695e`** | **Qualification success**: Vitest 735/735; Worker 108/108; browser default 165 / 2 skipped, CSP 166 / 1, gate closed 163 / 4; Worker journeys 12/12. Owner-approval check passed. Deploy to `northstar-preview` **waiting for the owner's approval** |
+
+Bundle at `ef0695e`: JavaScript 950.40 / 975 KiB raw, 279.82 / 288 KiB gzip; CSS 131.50 / 135 KiB raw, 23.41 / 30 KiB
+gzip; total gzip 303.23 / 320 KiB (D-5064-03).
+
+`15a2730` and `ef0695e` change one CSS rule and one journey's time limit after the local run on `c521012`; the targeted
+journeys (accessibility at all viewports, course workspace, academic organization) were re-run locally and passed.
+
 ## 8. Known limitations
 
 - Marking periods are per device (browser storage), like the appearance store; they are not synchronized.
