@@ -13,7 +13,7 @@ Updated with each consolidated report. Status words mean exactly:
 
 - Branch `development/5.0.6-experience-transformation` (from the accepted 5.0.6.2 head `5a3d4ab`).
 - Application version **5.0.6.2** (5.0.6.1 frozen as accepted).
-- Production `northstar-505` untouched (still 5.0.5.6). Preview `northstar-preview` runs 5.0.6.1 until the next approved deployment.
+- Production `northstar-505` untouched (still 5.0.5.6). Preview `northstar-preview` runs 5.0.6.2 (`26034b5`) since 2026-12-17 15:49 UTC.
 
 ## Workstreams
 
@@ -39,4 +39,4 @@ Updated with each consolidated report. Status words mean exactly:
 |---|---|---|---|---|
 | `769bf8e` | world token architecture, Midnight design-language base, 5.0.6.2 closure | covered by `a2157c6` | — | — |
 | `f25f0d9`, `10436b0` | six official worlds, gallery; guard checks for world blocks | covered by `a2157c6` | — | — |
-| `a2157c6` | gallery layout fix, cross-fading world changes, DESIGN-LANGUAGE.md | **26/26 passed**: 713 unit, 108 Worker, browser 159+2 / 160+1 / 157+4 skipped (default / CSP / O-2), 12 Worker journeys; JS 910.43/925 KiB raw, 267.53/272 gzip; CSS 125.0/135 KiB | pending (preview workflow run) | pending owner approval |
+| `a2157c6` | gallery layout fix, cross-fading world changes, DESIGN-LANGUAGE.md | **26/26 passed**: 713 unit, 108 Worker, browser 159+2 / 160+1 / 157+4 skipped (default / CSP / O-2), 12 Worker journeys; JS 910.43/925 KiB raw, 267.53/272 gzip; CSS 125.0/135 KiB | passed in run 50084007757 (on `26034b5` = `a2157c6` + this ledger) | **deployed** 2026-12-17 15:49 UTC after owner approval: Cloudflare version `06a0481b`, 23/23 live checks, version 5.0.6.2; only northstar-preview changed (northstar-505 and the five other Workers unchanged); preview database and secrets kept, no migration |
