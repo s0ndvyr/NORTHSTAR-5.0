@@ -65,3 +65,8 @@ a.cw-stat{text-decoration:none}
 .coursework-reading{margin-bottom:14px}
 .assignment-detail-description{white-space:pre-line}
 .clear-filters{min-height:30px;padding:0 6px;border:0;background:none;color:rgb(var(--ns-text-strong));text-decoration:underline;text-underline-offset:3px;font-size:10.5px;cursor:pointer}
+/* Canvas freshness on coursework screens */
+.canvas-freshness{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;font-size:11px;color:rgb(var(--ns-text-secondary))}
+.canvas-freshness span{flex:1 1 220px}
+.canvas-freshness.fresh-stale{box-shadow:inset 3px 0 0 rgb(var(--ns-state-warning))}
+.canvas-freshness .quiet-action{min-height:34px}

@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { NavLink, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Filter, Pencil, Plus, Save, Search, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, RefreshCw, Download, Filter, Pencil, Plus, Save, Search, Trash2, Upload, X } from "lucide-react";
 import type { AcademicAssignment, AcademicSnapshot, AssignmentPriority, PersonalAssignmentStatus } from "../../domain/academic";
 import { PERSONAL_ASSIGNMENT_STATUSES, PERSONAL_STATUS_SHORT_LABELS, PROVIDER_STATUS_LABELS, isFinishedForPlanning, isPastDue } from "../../domain/academic";
 import type { OfficialFacet, PersonalFacet } from "../../domain/workspace-intelligence";
 import { AssignmentStateBadges, PersonalStatusSelect, useWorkspaceCapabilities } from "../../AssignmentState";
 import { AssignmentOfficialPanel, SourceNote } from "../../provider/ProviderViews";
-import { useProjectionIndex } from "../../provider/useProviderStore";
+import { useProjectionIndex, useProvider } from "../../provider/useProviderStore";
+import { canvasFreshness } from "../../domain/dashboard-data";
 import { originLabel } from "../../workspaces/shared";
 import { dateLabel, dueLabel, localDateTime, type AssignmentSaveInput } from "../academic-context";
 import { QUICK_VIEWS, useAssignmentDetailModel, useAssignmentsModel, type AssignmentsModel, type GroupChoice, type QuickView, type RangeChoice, type SortChoice } from "./useAssignmentsModel";
@@ -57,6 +58,27 @@ export function CourseworkLine({ item }: { item: CourseworkItem }) {
   return <div className="cw-line"><span className={"cw-status cw-" + item.status} title={why || undefined}>{STATUS_LABELS[item.status]}</span>{why&&<span className="cw-note">{why}</span>}{item.period&&<span className="cw-chip">{item.period.name}</span>}{item.scope!=="current"&&<span className="cw-chip">{item.scope==="historical"?"Earlier work":"Archived course"}</span>}{item.recentlyUpdated&&<span className="cw-chip cw-updated">Updated in Canvas</span>}{item.facts.late&&<span className="cw-chip">Late in Canvas</span>}</div>;
 }
 
+/**
+ * Canvas freshness where coursework is judged (5.0.6.3 §9). Canvas does not push changes: NORTHSTAR reads them when it
+ * opens, when it returns to the foreground and on its schedule while open. This line says how old the data is, whether
+ * the last read was partial or failed, and offers a refresh; it never claims real-time data.
+ */
+function CanvasFreshnessLine() {
+  const provider = useProvider();
+  const index = useProjectionIndex();
+  if (!index.connected && !index.lastSuccessfulSync) return null;
+  const freshness = canvasFreshness(index, Date.now());
+  const finished = provider.state.runs.filter(run => run.finishedAt);
+  const last = finished[finished.length - 1];
+  const read = index.lastSuccessfulSync ? new Date(index.lastSuccessfulSync).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+  const state = provider.syncing ? "Reading Canvas now…" : !provider.online ? `Offline · showing Canvas data from ${read ?? "the last read"}`
+    : !read ? "Canvas has not been read yet" : `Canvas data ${freshness === "current" ? "is current" : freshness === "aging" ? "is a few hours old" : "may be out of date"} · last read ${read}`;
+  const status = last?.status;
+  const note = status === "partial" ? " · some areas could not be read (see Canvas status)" : status && status !== "succeeded" ? " · the last refresh did not finish" : "";
+  const every = provider.state.settings.autoRefreshMinutes;
+  return <div className={"canvas-freshness fresh-" + freshness} role="status"><RefreshCw size={12} aria-hidden="true"/><span>{state}{note}{every ? ` · checked every ${every} min while open` : ""}</span><button type="button" className="quiet-action" disabled={Boolean(provider.syncing) || !provider.online} onClick={() => void provider.refresh("manual")}>Refresh now</button></div>;
+}
+
 const RANGE_NOTE = { "marking-periods": "your marking periods", term: "your current Canvas term", inferred: "the last 120 days (set up marking periods in Settings for an exact start)" } as const;
 
 /** The queue itself (overview, scope, toolbar, groups, rows). Used by the Assignments page and the course workspace's Work tab. */
@@ -73,6 +95,7 @@ export function AssignmentQueue({ model }: { model: AssignmentsModel }) {
       {stat("submitted", summary.submitted, "Awaiting grade")}
       {stat("completed", summary.completed, "Done (your mark)")}
     </div>
+    <CanvasFreshnessLine/>
     {model.editor && <AssignmentEditor key={model.editor} courses={model.editorCourses} initial={model.editing} onSave={model.save} onCancel={model.closeEditor}/>}
     <section className="panel assignment-panel">
       <div className="assignment-scope-bar">

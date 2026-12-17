@@ -181,3 +181,31 @@ test("J141 a dropped connection during synchronization is retried: the sync comp
   // The demo workspace stays hidden behind the real records, and the gap is still reported honestly.
   await expect(badge(page)).toHaveAttribute("data-source-kind", "provider-partial");
 });
+
+// 5.0.6.3 (J164): simulated Canvas data only. Real Canvas verification is manual and recorded separately.
+test("J164 Canvas facts drive the classification: Canvas's missing flag, late-but-submitted is not missing, a concluded course is inactive, and freshness is shown", async ({ page }) => {
+  await connect(page);
+  await page.goto("/assignments");
+  const freshness = page.locator(".canvas-freshness");
+  await expect(freshness).toContainText(/Canvas data is current · last read/);
+  await expect(freshness).toContainText("checked every 30 min while open");
+  const quick = name => page.getByRole("group", { name: "Quick views" }).getByRole("button", { name, exact: true });
+  const row = title => page.locator(".assignment-row", { hasText: title });
+  await quick("Missing").click();
+  await expect(row("Lab Safety Acknowledgement")).toHaveCount(1);
+  await expect(row("Lab Safety Acknowledgement").locator(".cw-line")).toContainText("Canvas marks this missing");
+  await expect(row("Reading Response: Chapter 9")).toHaveCount(0);
+  await quick("Awaiting grade").click();
+  await expect(row("Reading Response: Chapter 9").locator(".cw-status")).toHaveText("Submitted · awaiting grade");
+  await expect(row("Reading Response: Chapter 9").locator(".cw-line")).toContainText("Late in Canvas");
+  // The concluded course's work (General Chemistry I, due 200 days ago) is not current work, and is kept.
+  await quick("All").click();
+  await expect(row("Final Exam")).toHaveCount(0);
+  await page.getByLabel(/Include archived and concluded courses/).check();
+  await expect(row("Final Exam")).toHaveCount(1);
+  await expect(row("Final Exam").locator(".cw-line")).toContainText("Archived course");
+  // Manual refresh reads Canvas again and reports it.
+  await freshness.getByRole("button", { name: "Refresh now" }).click();
+  await expect(freshness).toContainText(/Canvas data is current/, { timeout: 30_000 });
+  await expect(freshness.getByRole("button", { name: "Refresh now" })).toBeEnabled({ timeout: 30_000 });
+});
