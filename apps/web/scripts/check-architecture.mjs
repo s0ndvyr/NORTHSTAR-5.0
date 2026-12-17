@@ -102,6 +102,13 @@ const ROLE = /--ns-(?:surface|text|accent|border|line|shadow|focus|nav|overlay|s
 const rootBlock = tokens.match(/:root\{([\s\S]*?)\n\}/)?.[1] ?? "";
 const rootRoles = new Set(rootBlock.match(ROLE) ?? []);
 if (rootRoles.size < 20) fail("NS-UX-002 :root defines too few colour roles", "src/tokens.css", String(rootRoles.size));
+// Every world in the registry (src/domain/worlds.ts) has its token block, and every light world gets the light course
+// shades (WCAG 1.4.11 on light surfaces). Midnight is :root.
+const worldsSource = read(join(APP, "src/domain/worlds.ts"));
+for (const [, id, scheme] of worldsSource.matchAll(/\{ id: "([a-z]+)", name: "[^"]+", tagline: "[^"]*", scheme: "(dark|light)"/g)) {
+  if (id !== "midnight" && !tokens.includes(`[data-theme="${id}"]{`)) fail("NS-UX-002 world has no token block", "src/tokens.css", id);
+  if (scheme === "light" && !new RegExp(`\\[data-theme="${id}"\\][^{]*\\{\\s*/\\* 5\\.0\\.6\\.2: same-hue course shades|\\[data-theme="${id}"\\]\\{\\s*/\\* 5\\.0\\.6\\.2: same-hue course shades`).test(tokens)) fail("NS-UX-002 light world without the light course shades", "src/tokens.css", id);
+}
 for (const match of tokens.matchAll(/\[data-theme="([a-z]+)"\]\{([\s\S]*?)\n\}/g)) {
   const roles = new Set(match[2].match(ROLE) ?? []);
   if (roles.size === 0) continue; // a supplementary block (e.g. course shades), not a world definition

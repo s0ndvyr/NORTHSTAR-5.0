@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import tokens from "../tokens.css?raw";
 import { WORLDS, WORLD_IDS, isWorldId, worldOf } from "./worlds";
 import { THEMES, parseAppearanceStore, setTheme, defaultAppearance } from "./appearance-store";
 
@@ -9,10 +8,6 @@ describe("Experience Transformation: Theme Worlds registry", () => {
     expect(WORLDS.filter(world => world.official).map(world => world.id)).toEqual(["midnight", "nebula", "ember", "glass", "frost", "aurora"]);
     expect(new Set(WORLD_IDS).size).toBe(WORLDS.length);
     expect(worldOf("light").official).toBe(false);
-  });
-  it("every world has a token block in tokens.css (Midnight is :root) and a light world also gets the light course shades", () => {
-    for (const world of WORLDS.filter(world => world.id !== "midnight")) expect(tokens).toContain(`[data-theme="${world.id}"]{`);
-    for (const world of WORLDS.filter(world => world.scheme === "light")) expect(tokens).toMatch(new RegExp(`\\[data-theme="${world.id}"\\][^{]*\\{\\s*/\\* 5\\.0\\.6\\.2: same-hue course shades|\\[data-theme="[a-z]+"\\],\\[data-theme="${world.id}"\\]\\{`));
   });
   it("recognizes only known world ids", () => {
     expect(isWorldId("aurora")).toBe(true);
