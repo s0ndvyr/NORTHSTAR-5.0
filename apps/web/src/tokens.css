@@ -1,108 +1,16 @@
 /*
-  NORTHSTAR design tokens — the single authoritative colour source (NS-UX-001, U-7, 2026-11-27).
+  NORTHSTAR design tokens — the single source of every colour (NS-UX-001) and of the Theme Worlds (Experience
+  Transformation, docs/5.0.6/DESIGN-LANGUAGE.md).
 
-  Layer 1, palette: every colour used by styles.css and workspaces.css, as an RGB triple so opacity stays exact at the use
-  site: `rgb(var(--ns-blue-76a) / 0.11)`. Names are hue family + CIE L* lightness (00 black .. 100 white), with a letter
-  suffix for distinct colours of the same family and lightness. Generated from the previous hand-written colours:
-  colours used directly as text are kept exact (they were tuned for WCAG contrast); other colours, including the --muted
-  and --line custom properties, were merged when closer than ΔE 2
-  (468 distinct colours -> 360 tokens, largest non-text shift ΔE 1.94).
+  A World is one block of role values selected by [data-theme="<world>"] (set on <html> and on .app). Component
+  stylesheets use only these roles, as RGB channels so opacity stays at the use site: rgb(var(--ns-text-muted) / .8).
+  There is no palette layer and no per-component theme override any more: a new world, or a user theme, is a new
+  block of the same roles. scripts/check-architecture.mjs enforces it (NS-UX-001, NS-UX-002).
 
-  Layer 2, semantic roles (--ns-*): the API for component stylesheets. Each role has a Midnight value (:root) and
-  a Light value (.app[data-theme="light"]) and switches with the theme. 5.0.6.2 (docs/5.0.6/DESIGN-SYSTEM-5.0.6.2.md)
-  migrated most rules to roles with a computed-style diff: text roles reproduce the original colours exactly; surface,
-  line and shadow roles merge colours closer than dE 8. The remaining direct palette uses and Light-scoped overrides
-  (shared controls) may only shrink (NS-UX-002). Since 5.0.6.2 the palette holds only values that component CSS or more
-  than one role shares; a value used by a single role is written in that role.
-  Numbered roles are lightness scales of one family in Midnight: text-* numbers run from lightest to darkest;
-  surface-*, line-* and shadow-* numbers run from darkest to lightest.
-
-  scripts/check-architecture.mjs fails if any other stylesheet or inline style contains a colour literal, or uses an
-  undefined --ns-* token.
+  Roles: surface-app|panel|raised|strong|highlight; text-strong|primary|secondary|muted|accent|on-accent|on-bright;
+  accent, accent-bright, accent-deep; border-subtle, line-accent, line-highlight; shadow-base, shadow-glow;
+  focus-ring, nav-active-text, overlay-scrim, overlay-opacity; state-danger|success|warning|info|neutral; chart-1…4.
 */
-:root{
-  --ns-black-00: 0 0 0;
-  --ns-blue-12: 20 31 48;
-  --ns-blue-17: 25 42 66;
-  --ns-blue-17a: 29 43 64;
-  --ns-blue-21: 31 51 81;
-  --ns-blue-22a: 34 54 80;
-  --ns-blue-22b: 36 54 79;
-  --ns-blue-24: 35 57 88;
-  --ns-blue-24a: 38 59 86;
-  --ns-blue-27: 40 65 95;
-  --ns-blue-27a: 44 65 93;
-  --ns-blue-29b: 46 69 100;
-  --ns-blue-31: 41 74 112;
-  --ns-blue-33: 41 79 121;
-  --ns-blue-37a: 67 89 114;
-  --ns-blue-42b: 78 101 128;
-  --ns-blue-43b: 82 103 127;
-  --ns-blue-46c: 79 112 152;
-  --ns-blue-46f: 94 110 132;
-  --ns-blue-46i: 94 111 133;
-  --ns-blue-47: 39 109 206;
-  --ns-blue-47f: 96 113 134;
-  --ns-blue-47h: 97 112 135;
-  --ns-blue-48a: 88 114 155;
-  --ns-blue-48b: 88 115 154;
-  --ns-blue-49c: 65 116 188;
-  --ns-blue-49e: 92 118 155;
-  --ns-blue-49j: 98 118 145;
-  --ns-blue-49k: 99 117 145;
-  --ns-blue-49l: 99 118 143;
-  --ns-blue-49n: 100 117 138;
-  --ns-blue-49t: 101 117 141;
-  --ns-blue-49u: 101 118 140;
-  --ns-blue-51: 105 123 146;
-  --ns-blue-53: 91 128 178;
-  --ns-blue-54d: 113 131 155;
-  --ns-blue-55: 99 132 185;
-  --ns-blue-55d: 116 134 157;
-  --ns-blue-56a: 115 135 163;
-  --ns-blue-59: 111 145 184;
-  --ns-blue-61f: 135 149 170;
-  --ns-blue-62: 120 152 194;
-  --ns-blue-63a: 135 153 177;
-  --ns-blue-65: 119 160 225;
-  --ns-blue-65a: 142 160 184;
-  --ns-blue-70: 142 175 217;
-  --ns-blue-75: 139 186 255;
-  --ns-blue-75a: 157 188 227;
-  --ns-blue-75e: 169 186 209;
-  --ns-blue-76a: 169 190 220;
-  --ns-blue-78b: 169 195 232;
-  --ns-blue-81c: 185 204 231;
-  --ns-blue-87: 198 220 248;
-  --ns-blue-89: 208 224 246;
-  --ns-orange-43: 128 96 47;
-  --ns-orange-69: 203 160 97;
-  --ns-orange-72: 216 167 90;
-  --ns-red-43: 163 76 55;
-  --ns-slate-04: 8 13 24;
-  --ns-slate-06: 10 20 33;
-  --ns-slate-06a: 10 20 34;
-  --ns-slate-10: 17 28 43;
-  --ns-slate-65: 146 160 179;
-  --ns-slate-70: 158 172 192;
-  --ns-slate-71: 162 175 192;
-  --ns-slate-76: 177 188 202;
-  --ns-slate-78: 181 195 215;
-  --ns-slate-79: 182 196 216;
-  --ns-slate-79b: 183 197 217;
-  --ns-slate-85: 200 213 230;
-  --ns-slate-92a: 220 233 251;
-  --ns-slate-92b: 224 232 245;
-  --ns-slate-92c: 225 233 245;
-  --ns-slate-94: 230 237 248;
-  --ns-slate-94b: 233 237 246;
-  --ns-slate-96: 237 243 252;
-  --ns-slate-96a: 240 243 250;
-  --ns-slate-97: 244 247 251;
-  --ns-white-100: 255 255 255;
-}
-
-/* Layer 2: semantic roles, Midnight (default). */
 :root{
   /* 5.0.6.2 motion foundation (MOTION-FOUNDATION-5.0.6.2.md; durations mirror MOTION in src/domain/motion.ts). --ns-ease-spring
      is replaced at start-up by a sampled damped spring where CSS linear() exists (src/motion/motion-hooks.ts). */
@@ -122,203 +30,97 @@
   --ns-course-amber: 222 168 72;
   --ns-course-rose: 226 108 140;
   --ns-course-slate: 140 156 178;
-  /* 5.0.6.2 migrated roles (DESIGN-SYSTEM-5.0.6.2.md): text, surface, line and shadow tiers by family. */
-  --ns-line-highlight: var(--ns-white-100);
-  --ns-line-accent-1: 83 108 141;
-  --ns-line-accent-2: var(--ns-blue-62);
-  --ns-line-accent-3: var(--ns-blue-70);
-  --ns-line-accent-4: var(--ns-blue-76a);
-  --ns-line-accent-5: 168 200 243;
-  --ns-line-danger-1: 209 138 117;
-  --ns-line-success-1: 131 198 165;
-  --ns-line-warning-1: 215 172 106;
-  --ns-shadow-base: var(--ns-black-00);
-  --ns-shadow-accent-1: var(--ns-blue-70);
-  --ns-shadow-success-1: 119 177 139;
-  --ns-shadow-success-2: 131 198 165;
-  --ns-shadow-warning-1: 216 162 95;
-  --ns-surface-1: var(--ns-slate-04);
-  --ns-surface-2: 44 36 25;
-  --ns-surface-3: 225 237 255;
-  --ns-surface-4: var(--ns-slate-97);
-  --ns-surface-accent-1: var(--ns-blue-17);
-  --ns-surface-accent-10: 138 161 194;
-  --ns-surface-accent-11: 142 175 226;
-  --ns-surface-accent-12: 158 188 227;
-  --ns-surface-accent-13: 175 194 219;
-  --ns-surface-accent-14: 185 212 255;
-  --ns-surface-accent-15: 194 215 247;
-  --ns-surface-accent-2: var(--ns-blue-17a);
-  --ns-surface-accent-3: 32 61 94;
-  --ns-surface-accent-4: 52 65 87;
-  --ns-surface-accent-5: 46 77 126;
-  --ns-surface-accent-6: 52 79 117;
-  --ns-surface-accent-7: 85 121 166;
-  --ns-surface-accent-8: 111 126 148;
-  --ns-surface-accent-9: 120 153 200;
-  --ns-surface-danger-1: 168 78 61;
-  --ns-surface-danger-2: 206 123 103;
-  --ns-surface-danger-3: 223 148 127;
-  --ns-surface-success-1: 82 142 109;
-  --ns-surface-success-2: 119 177 139;
-  --ns-surface-success-3: 131 198 165;
-  --ns-surface-warning-1: 168 96 66;
-  --ns-surface-warning-2: 181 138 59;
-  --ns-surface-warning-3: var(--ns-orange-69);
-  --ns-surface-warning-4: 216 180 123;
-  --ns-text-1: var(--ns-white-100);
-  --ns-text-10: 227 236 248;
-  --ns-text-11: var(--ns-slate-92c);
-  --ns-text-12: 220 231 245;
-  --ns-text-13: 219 230 244;
-  --ns-text-14: 220 229 242;
-  --ns-text-15: 220 229 242;
-  --ns-text-16: 216 228 247;
-  --ns-text-17: 214 226 241;
-  --ns-text-18: 211 226 247;
-  --ns-text-19: 216 224 237;
-  --ns-text-2: var(--ns-slate-96a);
-  --ns-text-20: 212 224 240;
-  --ns-text-21: 210 222 237;
-  --ns-text-22: 203 213 229;
-  --ns-text-23: 195 208 226;
-  --ns-text-24: 195 207 223;
-  --ns-text-25: 183 197 215;
-  --ns-text-26: 178 192 211;
-  --ns-text-27: 170 184 203;
-  --ns-text-28: 167 181 201;
-  --ns-text-29: 152 165 185;
-  --ns-text-3: var(--ns-slate-96);
-  --ns-text-on-bright: var(--ns-slate-06a);
-  --ns-text-4: 232 239 252;
-  --ns-text-5: var(--ns-slate-94b);
-  --ns-text-6: var(--ns-slate-94);
-  --ns-text-7: 228 237 249;
-  --ns-text-8: 225 237 255;
-  --ns-text-9: 228 236 248;
-  --ns-text-accent-1: var(--ns-blue-89);
-  --ns-text-accent-10: 168 197 235;
-  --ns-text-accent-11: 169 197 232;
-  --ns-text-accent-12: 167 195 233;
-  --ns-text-accent-13: 178 193 214;
-  --ns-text-accent-14: 174 190 211;
-  --ns-text-accent-15: 158 188 233;
-  --ns-text-accent-16: 174 187 208;
-  --ns-text-accent-17: 158 188 227;
-  --ns-text-accent-18: var(--ns-blue-75a);
-  --ns-text-accent-19: var(--ns-blue-75a);
-  --ns-text-accent-2: 198 217 245;
-  --ns-text-accent-20: 169 186 208;
-  --ns-text-accent-21: 169 184 206;
-  --ns-text-accent-22: 155 184 227;
-  --ns-text-accent-23: 157 180 213;
-  --ns-text-accent-24: 156 180 212;
-  --ns-text-accent-25: 147 178 223;
-  --ns-text-accent-26: 156 174 199;
-  --ns-text-accent-27: 154 171 195;
-  --ns-text-accent-28: 154 171 194;
-  --ns-text-accent-29: 154 171 194;
-  --ns-text-accent-3: 181 205 236;
-  --ns-text-accent-30: 156 170 192;
-  --ns-text-accent-31: 155 170 192;
-  --ns-text-accent-32: 154 170 192;
-  --ns-text-accent-33: 152 168 188;
-  --ns-text-accent-34: 145 165 192;
-  --ns-text-accent-35: 145 164 189;
-  --ns-text-accent-36: 145 163 188;
-  --ns-text-accent-37: 145 161 183;
-  --ns-text-accent-38: 139 157 180;
-  --ns-text-accent-39: 142 156 177;
-  --ns-text-accent-4: 183 204 236;
-  --ns-text-accent-40: 141 155 176;
-  --ns-text-accent-41: 139 155 176;
-  --ns-text-accent-42: 139 155 176;
-  --ns-text-accent-43: 140 154 176;
-  --ns-text-accent-44: 139 154 176;
-  --ns-text-accent-45: 138 154 176;
-  --ns-text-accent-46: 138 153 174;
-  --ns-text-accent-47: var(--ns-blue-63a);
-  --ns-text-accent-48: 137 152 173;
-  --ns-text-accent-49: 137 152 173;
-  --ns-text-accent-5: var(--ns-blue-81c);
-  --ns-text-accent-50: 130 151 184;
-  --ns-text-accent-51: 135 150 170;
-  --ns-text-accent-52: 135 150 170;
-  --ns-text-accent-53: 131 149 175;
-  --ns-text-accent-54: 131 149 175;
-  --ns-text-accent-55: 132 149 171;
-  --ns-text-accent-56: 133 148 170;
-  --ns-text-accent-57: 132 148 172;
-  --ns-text-accent-58: 130 148 173;
-  --ns-text-accent-59: 132 147 169;
-  --ns-text-accent-6: 168 200 237;
-  --ns-text-accent-60: 132 147 168;
-  --ns-text-accent-61: 132 147 168;
-  --ns-text-accent-62: 132 147 168;
-  --ns-text-accent-63: 130 147 171;
-  --ns-text-accent-64: 133 146 168;
-  --ns-text-accent-65: 131 146 168;
-  --ns-text-accent-66: 131 146 168;
-  --ns-text-accent-67: 130 146 168;
-  --ns-text-accent-68: 130 146 168;
-  --ns-text-accent-69: 130 146 168;
-  --ns-text-accent-7: 169 199 236;
-  --ns-text-accent-70: 128 146 170;
-  --ns-text-accent-71: 130 145 167;
-  --ns-text-accent-72: 130 144 167;
-  --ns-text-accent-73: 127 144 168;
-  --ns-text-accent-74: 127 144 168;
-  --ns-text-accent-75: 127 141 163;
-  --ns-text-accent-76: 113 134 161;
-  --ns-text-accent-77: 119 132 154;
-  --ns-text-accent-78: var(--ns-blue-54d);
-  --ns-text-accent-79: 113 130 154;
-  --ns-text-accent-8: 169 198 238;
-  --ns-text-accent-80: 113 129 153;
-  --ns-text-accent-81: 111 126 148;
-  --ns-text-accent-82: 103 126 158;
+  --ns-surface-app: 8 13 24;
+  --ns-surface-panel: 11 23 40;
+  --ns-surface-raised: 17 28 43;
+  --ns-surface-strong: 111 126 148;
+  --ns-surface-highlight: 194 215 247;
+  --ns-text-strong: 238 243 251;
+  --ns-text-primary: 220 229 242;
+  --ns-text-secondary: 182 196 216;
+  --ns-text-muted: 138 154 178;
+  --ns-text-accent: 158 188 233;
   --ns-text-on-accent: 16 27 45;
-  --ns-text-accent-9: 169 198 237;
-  --ns-text-danger-1: 226 162 142;
-  --ns-text-danger-2: 229 160 142;
-  --ns-text-danger-3: 226 160 142;
-  --ns-text-danger-4: 223 155 139;
-  --ns-text-danger-5: 215 143 121;
-  --ns-text-success-1: 155 208 174;
-  --ns-text-success-2: 168 201 173;
-  --ns-text-success-3: 139 200 168;
-  --ns-text-warning-1: 230 201 148;
-  --ns-text-warning-2: 223 191 125;
-  --ns-text-warning-3: 223 189 137;
-  --ns-text-warning-4: 216 180 123;
-  --ns-text-warning-5: 214 177 125;
-  --ns-surface-app: var(--ns-slate-04); /* App background */
-  --ns-surface-panel: 11 23 40; /* Cards and panels */
-  --ns-surface-raised: var(--ns-slate-10); /* Raised controls, inputs, hover fills */
-  --ns-text-primary: 220 229 242; /* Body and heading text */
-  --ns-text-secondary: var(--ns-slate-79); /* Supporting text */
-  --ns-text-muted: 130 146 168; /* Meta text, labels (>= 4.5:1 on panels) */
-  --ns-border-subtle: var(--ns-blue-76a); /* Hairlines; apply opacity at the use site */
-  --ns-accent: 155 191 255; /* Brand accent, active indicators */
-  --ns-focus-ring: 158 188 227; /* Keyboard focus outline */
-  --ns-overlay-scrim: 2 8 18; /* Modal and palette scrim */
+  --ns-text-on-bright: 10 20 34;
+  --ns-accent: 155 191 255;
+  --ns-accent-bright: 158 188 227;
+  --ns-accent-deep: 40 69 105;
+  --ns-border-subtle: 169 190 220;
+  --ns-line-accent: 120 152 194;
+  --ns-line-highlight: 255 255 255;
+  --ns-shadow-base: 0 0 0;
+  --ns-shadow-glow: 142 175 217;
+  --ns-focus-ring: 158 188 227;
+  --ns-nav-active-text: 220 233 255;
+  --ns-overlay-scrim: 2 8 18;
   --ns-overlay-opacity: 0.68;
-  --ns-nav-active-text: 220 233 255; /* Active navigation item text */
-  --ns-state-danger: 230 163 148; /* Missing / errors */
-  --ns-state-success: 155 215 183; /* Submitted / success */
-  --ns-state-warning: 223 193 143; /* Not started / warnings */
-  --ns-state-info: 169 201 243; /* In progress / information */
-  --ns-state-neutral: 183 195 210; /* Graded / neutral provider state */
-  --ns-chart-1: 136 169 216; /* Chart series 1, small bars */
-  --ns-chart-2: 142 175 226; /* Chart series 2, progress */
-  --ns-chart-3: 104 139 185; /* Chart gradient start */
-  --ns-chart-4: 169 198 238; /* Chart gradient end */
+  --ns-state-danger: 230 163 148;
+  --ns-state-success: 155 215 183;
+  --ns-state-warning: 223 193 143;
+  --ns-state-info: 169 201 243;
+  --ns-state-neutral: 183 195 210;
+  --ns-chart-1: 136 169 216;
+  --ns-chart-2: 142 175 226;
+  --ns-chart-3: 104 139 185;
+  --ns-chart-4: 169 198 238;
+  /* Design language (DESIGN-LANGUAGE.md): shape, material, light and type. A world may override any of these. */
+  --ns-radius-sm: 10px;
+  --ns-radius-md: 14px;
+  --ns-radius-lg: 20px;
+  --ns-radius-xl: 26px;
+  --ns-radius-pill: 999px;
+  --ns-blur: 18px;
+  --ns-panel-alpha: .9;
+  --ns-panel-sheen: .05;
+  --ns-panel-edge: .1;
+  --ns-elevation: 0 22px 44px -30px rgb(var(--ns-shadow-base) / .9);
+  --ns-glow: 0 8px 26px -10px rgb(var(--ns-shadow-glow) / .55);
+  --ns-ambient-1: rgb(var(--ns-accent-deep) / .55);
+  --ns-ambient-2: rgb(var(--ns-accent) / .1);
+  --ns-display-weight: 600;
+  --ns-display-tracking: -.035em;
+  color-scheme: dark;
 }
-
 /* 5.0.6.2 reduced motion: nothing moves or scales; enter animations become 120 ms fades and a press dims instead. */
 @media(prefers-reduced-motion:reduce){:root{--ns-motion-distance:0;--ns-motion-fast:.12s;--ns-motion-base:.12s;--ns-motion-slow:.12s;--ns-press-scale:1;--ns-press-opacity:.8}}
-/* Layer 2: semantic roles, Light theme. */
-.app[data-theme="light"]{
+[data-theme="light"]{
+  --ns-surface-app: 244 247 251;
+  --ns-surface-panel: 255 255 255;
+  --ns-surface-raised: 240 243 250;
+  --ns-surface-strong: 120 138 165;
+  --ns-surface-highlight: 255 255 255;
+  --ns-text-strong: 15 26 44;
+  --ns-text-primary: 29 43 64;
+  --ns-text-secondary: 32 52 78;
+  --ns-text-muted: 78 96 122;
+  --ns-text-accent: 40 98 184;
+  --ns-text-on-accent: 16 27 45;
+  --ns-text-on-bright: 10 20 34;
+  --ns-accent: 99 137 189;
+  --ns-accent-bright: 158 188 227;
+  --ns-accent-deep: 40 69 110;
+  --ns-border-subtle: 46 69 100;
+  --ns-line-accent: 59 101 160;
+  --ns-line-highlight: 255 255 255;
+  --ns-shadow-base: 0 0 0;
+  --ns-shadow-glow: 99 137 189;
+  --ns-focus-ring: 88 114 155;
+  --ns-nav-active-text: 35 69 109;
+  --ns-overlay-scrim: 26 39 58;
+  --ns-overlay-opacity: 0.35;
+  --ns-state-danger: 168 52 30;
+  --ns-state-success: 36 104 68;
+  --ns-state-warning: 120 86 28;
+  --ns-state-info: 24 92 184;
+  --ns-state-neutral: 70 90 118;
+  --ns-chart-1: 136 169 216;
+  --ns-chart-2: 142 175 226;
+  --ns-chart-3: 104 139 185;
+  --ns-chart-4: 169 198 238;
+  color-scheme: light;
+}
+/* Light-scheme worlds draw the six course colours darker (5.0.6.2 contrast audit, WCAG 1.4.11). */
+[data-theme="light"]{
   /* 5.0.6.2: same-hue course shades for light surfaces (>= 3.6:1 on #f4f7fb and #fff; Midnight shades measured 2.0-3.4:1 there). */
   --ns-course-blue: 58 128 227;
   --ns-course-violet: 140 107 228;
@@ -326,108 +128,4 @@
   --ns-course-amber: 169 119 31;
   --ns-course-rose: 220 78 117;
   --ns-course-slate: 111 131 159;
-  --ns-surface-2: 255 247 233;
-  --ns-surface-accent-1: 184 201 223;
-  --ns-surface-accent-14: var(--ns-blue-48a);
-  --ns-surface-accent-6: 214 226 241;
-  --ns-text-11: var(--ns-blue-24a);
-  --ns-text-12: var(--ns-blue-24a);
-  --ns-text-13: 38 61 87;
-  --ns-text-14: var(--ns-blue-24a);
-  --ns-text-16: 56 85 117;
-  --ns-text-17: var(--ns-blue-24a);
-  --ns-text-19: var(--ns-blue-24a);
-  --ns-text-2: var(--ns-blue-17);
-  --ns-text-20: 39 61 87;
-  --ns-text-21: var(--ns-blue-27a);
-  --ns-text-22: var(--ns-blue-24a);
-  --ns-text-25: 94 113 137;
-  --ns-text-26: 88 116 153;
-  --ns-text-28: 93 118 152;
-  --ns-text-29: 91 109 132;
-  --ns-text-4: 33 54 80;
-  --ns-text-6: var(--ns-blue-24a);
-  --ns-text-7: var(--ns-blue-24a);
-  --ns-text-accent-11: 69 107 153;
-  --ns-text-accent-12: 50 115 202;
-  --ns-text-accent-14: 81 105 135;
-  --ns-text-accent-15: 87 139 217;
-  --ns-text-accent-17: var(--ns-blue-46i);
-  --ns-text-accent-18: 61 103 158;
-  --ns-text-accent-19: var(--ns-blue-46i);
-  --ns-text-accent-2: 42 113 218;
-  --ns-text-accent-21: var(--ns-blue-48b);
-  --ns-text-accent-23: 76 117 177;
-  --ns-text-accent-24: 82 113 152;
-  --ns-text-accent-26: 84 111 149;
-  --ns-text-accent-28: 100 118 141;
-  --ns-text-accent-29: var(--ns-blue-46i);
-  --ns-text-accent-3: 49 110 190;
-  --ns-text-accent-30: 86 106 131;
-  --ns-text-accent-31: var(--ns-blue-46i);
-  --ns-text-accent-32: 85 101 124;
-  --ns-text-accent-33: 101 120 144;
-  --ns-text-accent-36: 93 118 153;
-  --ns-text-accent-37: 108 128 153;
-  --ns-text-accent-38: 95 113 135;
-  --ns-text-accent-4: 54 86 119;
-  --ns-text-accent-40: 86 106 131;
-  --ns-text-accent-42: var(--ns-blue-55d);
-  --ns-text-accent-43: 100 117 141;
-  --ns-text-accent-46: 98 117 142;
-  --ns-text-accent-47: 117 134 156;
-  --ns-text-accent-49: 115 132 154;
-  --ns-text-accent-50: var(--ns-blue-48a);
-  --ns-text-accent-51: 99 116 140;
-  --ns-text-accent-52: var(--ns-blue-48b);
-  --ns-text-accent-53: 96 118 149;
-  --ns-text-accent-54: var(--ns-blue-49n);
-  --ns-text-accent-55: 110 128 151;
-  --ns-text-accent-56: var(--ns-blue-48b);
-  --ns-text-accent-57: var(--ns-blue-24a);
-  --ns-text-accent-59: var(--ns-blue-49u);
-  --ns-text-accent-60: var(--ns-blue-48b);
-  --ns-text-accent-62: 101 118 141;
-  --ns-text-accent-64: var(--ns-blue-51);
-  --ns-text-accent-65: var(--ns-blue-49u);
-  --ns-text-accent-66: 100 117 143;
-  --ns-text-accent-68: 101 118 141;
-  --ns-text-accent-69: var(--ns-blue-55d);
-  --ns-text-accent-7: 42 91 154;
-  --ns-text-accent-70: var(--ns-blue-49u);
-  --ns-text-accent-72: 94 110 135;
-  --ns-text-accent-73: 99 118 145;
-  --ns-text-accent-75: var(--ns-blue-49u);
-  --ns-text-accent-77: 98 114 137;
-  --ns-text-accent-78: 117 134 156;
-  --ns-text-accent-80: var(--ns-blue-46i);
-  --ns-text-accent-81: var(--ns-blue-46i);
-  --ns-text-accent-82: 92 113 144;
-  --ns-text-accent-9: 44 114 209;
-  --ns-text-danger-1: 179 78 46;
-  --ns-text-danger-2: 168 78 61;
-  --ns-text-danger-5: var(--ns-red-43);
-  --ns-text-success-1: 57 117 79;
-  --ns-text-warning-1: var(--ns-orange-43);
-  --ns-text-warning-2: 145 107 37;
-  --ns-text-warning-4: 147 108 45;
-  --ns-text-warning-5: 138 100 43;
-  --ns-surface-app: var(--ns-slate-97);
-  --ns-surface-panel: var(--ns-white-100);
-  --ns-surface-raised: var(--ns-slate-96a);
-  --ns-text-primary: var(--ns-blue-17a);
-  --ns-text-secondary: var(--ns-blue-24a);
-  --ns-text-muted: var(--ns-blue-49t);
-  --ns-border-subtle: var(--ns-blue-29b);
-  --ns-accent: 99 137 189;
-  --ns-focus-ring: var(--ns-blue-48a);
-  --ns-overlay-scrim: 26 39 58;
-  --ns-overlay-opacity: 0.35;
-  --ns-nav-active-text: 35 69 109;
-  --ns-state-danger: 191 71 45;
-  --ns-state-success: 49 122 83;
-  --ns-state-warning: 142 104 41;
-  --ns-state-info: 29 107 209;
-  --ns-state-neutral: 88 112 141;
-  --ns-chart-4: 169 198 238;
 }

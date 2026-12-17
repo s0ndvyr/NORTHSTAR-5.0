@@ -91,22 +91,24 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   if (literal) fail("NS-UX-001 colour literal outside src/tokens.css", file, literal[0]);
   for (const match of text.matchAll(/var\((--ns-[a-z0-9-]+)\)/g)) if (!defined.has(match[1])) fail("NS-UX-001 undefined design token", file, match[1]);
 }
-// NS-UX-002 (5.0.6.2, DESIGN-SYSTEM-5.0.6.2.md): component stylesheets consume semantic role tokens (--ns-<category>-*,
-// e.g. --ns-text-primary). Direct palette uses (--ns-<hue family>-<L*>, the families defined in tokens.css layer 1) and
-// per-theme Light override rules may only shrink from the 5.0.6.2 ceilings; new rules use roles.
-const PALETTE_LAYER = tokens.slice(0, tokens.indexOf("/* Layer 2: semantic roles, Midnight"));
-const PALETTE_FAMILIES = [...new Set([...PALETTE_LAYER.matchAll(/^\s*--ns-([a-z]+)-\d+[a-z]?\s*:\s*\d/gm)].map(match => match[1]))];
-const PALETTE_USE = new RegExp("var\\(--ns-(?:" + PALETTE_FAMILIES.join("|") + ")-\\d+[a-z]?\\)", "g");
-if (PALETTE_FAMILIES.some(family => ["text", "surface", "line", "shadow", "state", "chart", "accent", "focus", "nav", "border", "overlay", "course", "motion", "ease", "press"].includes(family))) fail("NS-UX-002 a palette family name collides with a role category", "src/tokens.css", PALETTE_FAMILIES.join(","));
-let paletteUses = 0;
-let lightRules = 0;
+// NS-UX-002 (Experience Transformation, docs/5.0.6/DESIGN-LANGUAGE.md): Theme Worlds are token blocks only. Component
+// stylesheets may not contain theme- or world-specific rules ([data-theme] selectors), and every world block in
+// tokens.css must define exactly the colour roles that :root defines, so a world can never fall back to Midnight colours.
 for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !path.endsWith("tokens.css"))) {
   const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
-  paletteUses += (text.match(PALETTE_USE) ?? []).length;
-  lightRules += (text.match(/[^{}]*data-theme="light"[^{}]*\{/g) ?? []).length;
+  if (/\[data-theme/.test(text)) fail("NS-UX-002 theme-specific rule outside src/tokens.css (worlds are token blocks)", file, "[data-theme]");
 }
-if (paletteUses > 152) fail("NS-UX-002 direct palette uses in component CSS rose above the 5.0.6.2 ceiling of 152", "src/*.css", String(paletteUses));
-if (lightRules > 86) fail("NS-UX-002 Light override rules rose above the 5.0.6.2 ceiling of 86", "src/*.css", String(lightRules));
+const ROLE = /--ns-(?:surface|text|accent|border|line|shadow|focus|nav|overlay|state|chart)[a-z0-9-]*(?=\s*:)/g;
+const rootBlock = tokens.match(/:root\{([\s\S]*?)\n\}/)?.[1] ?? "";
+const rootRoles = new Set(rootBlock.match(ROLE) ?? []);
+if (rootRoles.size < 20) fail("NS-UX-002 :root defines too few colour roles", "src/tokens.css", String(rootRoles.size));
+for (const match of tokens.matchAll(/\[data-theme="([a-z]+)"\]\{([\s\S]*?)\n\}/g)) {
+  const roles = new Set(match[2].match(ROLE) ?? []);
+  if (roles.size === 0) continue; // a supplementary block (e.g. course shades), not a world definition
+  const missing = [...rootRoles].filter(role => !roles.has(role));
+  const extra = [...roles].filter(role => !rootRoles.has(role));
+  if (missing.length || extra.length) fail("NS-UX-002 world " + match[1] + " must define exactly the :root colour roles", "src/tokens.css", [...missing.map(r => "missing " + r), ...extra.map(r => "unknown " + r)].join(", "));
+}
 
 for (const file of productionFiles.filter(path => path.endsWith(".tsx"))) {
   const literal = code(file).match(/style=\{\{[^}]*(#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d)/);

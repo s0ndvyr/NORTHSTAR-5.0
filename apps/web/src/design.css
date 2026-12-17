@@ -1,0 +1,48 @@
+/* NORTHSTAR design language (Experience Transformation, docs/5.0.6/DESIGN-LANGUAGE.md). Loaded last: the shared
+   primitives every screen is built from. Colours, materials, radius and light come only from tokens.css, so every
+   Theme World restyles these by redefining tokens; nothing here is world-specific. */
+
+/* Canvas: two soft ambient lights over the world's app surface. */
+body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),transparent 70%),radial-gradient(900px 600px at 100% 100%,var(--ns-ambient-2),transparent 70%),rgb(var(--ns-surface-app));background-attachment:fixed}
+
+/* Shell: a floating glass rail and a borderless top bar. */
+@media(min-width:741px){
+  .sidebar{inset:calc(12px + var(--sa-t)) auto calc(12px + var(--sa-b)) calc(12px + var(--sa-l));width:calc(var(--side-w) - 12px);padding-top:22px;padding-bottom:14px;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-xl);background:linear-gradient(180deg,rgb(var(--ns-surface-panel) / .82),rgb(var(--ns-surface-app) / .74));backdrop-filter:blur(var(--ns-blur)) saturate(1.2);box-shadow:inset 0 1px 0 rgb(var(--ns-line-highlight) / var(--ns-panel-sheen)),var(--ns-elevation)}
+}
+.topbar{border-bottom:1px solid rgb(var(--ns-border-subtle) / .06);background:rgb(var(--ns-surface-app) / .42);backdrop-filter:blur(var(--ns-blur)) saturate(1.2)}
+.nav-link{border-radius:var(--ns-radius-md);transition:background-color var(--ns-motion-fast),color var(--ns-motion-fast),scale var(--ns-motion-fast) var(--ns-ease-spring)}
+.nav-link.active{background:linear-gradient(135deg,rgb(var(--ns-accent) / .22),rgb(var(--ns-accent) / .07));color:rgb(var(--ns-nav-active-text));box-shadow:inset 0 0 0 1px rgb(var(--ns-accent) / .22),var(--ns-glow)}
+.nav-link.active svg{color:rgb(var(--ns-text-accent))}
+.semester,.profile{border-radius:var(--ns-radius-md)}
+.semester{border-color:rgb(var(--ns-border-subtle) / var(--ns-panel-edge))}
+
+/* Surfaces: one panel material for cards, widgets, stats, sheets and menus. */
+.stat,.panel,.dash-card{border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-lg);background:linear-gradient(165deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));box-shadow:inset 0 1px 0 rgb(var(--ns-line-highlight) / var(--ns-panel-sheen)),var(--ns-elevation)}
+.sheet{background:rgb(var(--ns-surface-panel));box-shadow:var(--ns-elevation)}
+@media(min-width:741px){.sheet{border-radius:var(--ns-radius-xl) 0 0 var(--ns-radius-xl)}}
+.ns-menu,.command-palette,.notification-panel{border-radius:var(--ns-radius-lg);background:rgb(var(--ns-surface-panel) / .96);backdrop-filter:blur(var(--ns-blur));box-shadow:var(--ns-elevation)}
+
+/* Controls: pill buttons, soft wells for inputs, round icon actions. */
+.primary-action,.quiet-action,.command-trigger,.theme-choice{border-radius:var(--ns-radius-pill)}
+.primary-action{border:0;background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)));color:rgb(var(--ns-text-on-accent));box-shadow:var(--ns-glow);font-weight:600}
+.primary-action:hover{background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent-bright)));transform:none}
+.quiet-action{border-color:rgb(var(--ns-border-subtle) / .16);background:rgb(var(--ns-surface-raised) / .7);color:rgb(var(--ns-text-primary))}
+.icon-action,.notification-trigger{border-radius:var(--ns-radius-pill);border-color:rgb(var(--ns-border-subtle) / .16);background:rgb(var(--ns-surface-raised) / .7)}
+.assignment-search,.filter-control,.editor-grid input,.editor-grid select,.editor-grid textarea{border-radius:var(--ns-radius-md);border-color:rgb(var(--ns-border-subtle) / .14);background:rgb(var(--ns-surface-app) / .55)}
+.segmented{border-radius:var(--ns-radius-pill);border-color:rgb(var(--ns-border-subtle) / .12);background:rgb(var(--ns-surface-app) / .45)}
+.segmented a,.segmented button,.segmented.has-indicator::before{border-radius:var(--ns-radius-pill)}
+
+/* Chips and badges: state fills carry the canvas colour as ink (a state colour always contrasts with the canvas). */
+.notification-trigger>i,.count{background:rgb(var(--ns-state-danger));color:rgb(var(--ns-surface-app));font-weight:600}
+.count{background:rgb(var(--ns-state-warning))}
+
+/* Type: display headings and eyebrows. */
+.page-intro h1,.dash-hello h1{font-weight:var(--ns-display-weight);letter-spacing:var(--ns-display-tracking);color:rgb(var(--ns-text-strong))}
+.page-intro h1 em{color:rgb(var(--ns-text-accent))}
+.eyebrow i{box-shadow:0 0 10px rgb(var(--ns-shadow-glow) / .7)}
+
+/* Hover and selection fills: an accent tint, never a mid-grey under text. */
+.quiet-action:hover,.icon-action:hover{background:rgb(var(--ns-accent) / .14);border-color:rgb(var(--ns-accent) / .35)}
+.palette-results>button>i{background:rgb(var(--ns-accent) / .16);color:rgb(var(--ns-text-strong));border-radius:var(--ns-radius-sm)}
+/* The eyebrow's 1 px separators are empty spans; a source chip inside an eyebrow is text, not a separator. */
+.eyebrow>span.origin-label{background:none}

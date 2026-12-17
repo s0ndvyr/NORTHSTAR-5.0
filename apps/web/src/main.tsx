@@ -6,17 +6,21 @@ import { BUILD_INFO, serviceWorkerBuildId, shortCommit } from "./domain/build-in
 import { installInstrumentation, recordServiceWorkerRegistration } from "./diagnostics/instrumentation";
 import { DiagnosticErrorBoundary, NavigationRecorder } from "./diagnostics/DiagnosticErrorBoundary";
 import { installMotion } from "./motion/motion-hooks";
+import { loadAppearance } from "./domain/appearance-store";
 import "./tokens.css";
 import "./styles.css";
 import "./workspaces.css";
 import "./workspaces-503.css";
 import "./dashboard-504.css";
 import "./developer-console.css";
+import "./design.css";
 
 // 5.0.5.7 Developer Console: start-up, error, connectivity and service-worker observations (sanitized, device-local).
 installInstrumentation();
 // 5.0.6.2 motion foundation: a sampled damped spring for --ns-ease-spring where CSS linear() exists.
 installMotion();
+// Theme World on <html> before the first paint, so the page behind the app never flashes the default world.
+document.documentElement.dataset.theme = loadAppearance().store.theme;
 
 // Preview identity in the browser tab (Safari tab bar on iPad): never mistaken for production.
 document.title = `NORTHSTAR ${BUILD_INFO.version} · Preview ${shortCommit(BUILD_INFO)}`;

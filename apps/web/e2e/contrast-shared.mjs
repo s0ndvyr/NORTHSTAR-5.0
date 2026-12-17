@@ -53,7 +53,22 @@ export function measureContrast() {
 export async function sampleGradientContrast(page, item) {
   const element = page.locator(`[data-contrast-sample="${item.id}"]`);
   await element.evaluate(el => { el.dataset.prevColor = el.style.color; el.style.setProperty("color", "transparent", "important"); el.style.setProperty("text-shadow", "none", "important"); });
-  const png = await element.screenshot({ animations: "disabled", scale: "css" });
+  // Sample the pixels behind the text itself (the union of its text rectangles), not the element's whole box: since the
+  // Experience Transformation, buttons are pills, and the page showing through their rounded corners is not behind any text.
+  await element.scrollIntoViewIfNeeded();
+  const clip = await element.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const rects = [];
+    for (const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); walker.nextNode();) {
+      if (!walker.currentNode.textContent.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(walker.currentNode); rects.push(...range.getClientRects());
+    }
+    rects.splice(0, rects.length, ...rects.filter(r => r.width > 0 && r.height > 0 && r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom));
+    if (!rects.length) return null;
+    const left = Math.min(...rects.map(r => r.left)), top = Math.min(...rects.map(r => r.top)), right = Math.max(...rects.map(r => r.right)), bottom = Math.max(...rects.map(r => r.bottom));
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  });
+  const png = clip && clip.width >= 6 && clip.height >= 6 ? await page.screenshot({ clip, animations: "disabled", scale: "css" }) : await element.screenshot({ animations: "disabled", scale: "css" });
   await element.evaluate(el => { el.style.removeProperty("text-shadow"); el.style.color = el.dataset.prevColor; });
   return page.evaluate(async ({ b64, fg, alpha, need }) => {
     const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();

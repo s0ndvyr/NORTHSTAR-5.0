@@ -272,7 +272,10 @@ test("J154 iPad portrait: a compact rail with every destination named, a one-lin
   await page.getByRole("link", { name: /^Calendar/ }).first().click();
   await expect(page).toHaveURL(/\/calendar$/);
   await page.setViewportSize(LANDSCAPE);
-  expect((await page.locator(".sidebar").boundingBox()).width).toBe(240);
+  // Landscape: the full rail (Experience Transformation: a floating rail, 12 px from the edges, in the 240 px column).
+  const full = await page.locator(".sidebar").boundingBox();
+  expect(full.width).toBe(228);
+  expect(full.x).toBe(12);
   await expect(page.locator(".semester")).toBeVisible();
 });
 
