@@ -46,3 +46,21 @@ body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),tran
 .palette-results>button>i{background:rgb(var(--ns-accent) / .16);color:rgb(var(--ns-text-strong));border-radius:var(--ns-radius-sm)}
 /* The eyebrow's 1 px separators are empty spans; a source chip inside an eyebrow is text, not a separator. */
 .eyebrow>span.origin-label{background:none}
+
+/* Theme World gallery (Settings › Appearance and Worlds). Each preview renders live in its own world: [data-theme] on
+   the preview element applies that world's tokens to it. */
+.world-panel{display:grid;gap:14px}
+.world-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px}
+.world-card{display:grid;gap:6px;align-content:start;padding:8px 8px 12px;border:1px solid rgb(var(--ns-border-subtle) / .14);border-radius:var(--ns-radius-lg);background:rgb(var(--ns-surface-raised) / .55);color:rgb(var(--ns-text-primary));text-align:left;cursor:pointer}
+.world-card.active{border-color:rgb(var(--ns-accent) / .8);box-shadow:0 0 0 1px rgb(var(--ns-accent) / .5),var(--ns-glow)}
+.world-card small{padding:0 4px;color:rgb(var(--ns-text-muted));font-size:10px;line-height:1.45}
+.world-name{display:flex;align-items:center;gap:6px;padding:4px 4px 0;font:600 13px var(--display);color:rgb(var(--ns-text-strong))}
+.world-name svg{color:rgb(var(--ns-text-accent))}
+.world-preview{position:relative;display:block;height:96px;overflow:hidden;border-radius:var(--ns-radius-md);background:radial-gradient(120% 90% at 70% -10%,var(--ns-ambient-1),transparent 70%),radial-gradient(90% 90% at 100% 100%,var(--ns-ambient-2),transparent 70%),rgb(var(--ns-surface-app));box-shadow:inset 0 0 0 1px rgb(var(--ns-border-subtle) / .14)}
+.world-preview i{position:absolute;display:block;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));background:linear-gradient(165deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));backdrop-filter:blur(8px)}
+.wp-rail{inset:8px auto 8px 8px;width:18%;border-radius:10px}
+.wp-card{top:12px;left:28%;right:8px;height:42px;border-radius:10px;padding:9px}
+.wp-card-2{top:60px;height:26px;right:38%}
+.wp-card b{display:block;height:5px;width:62%;margin-bottom:6px;border-radius:3px;background:rgb(var(--ns-text-primary) / .8)}
+.wp-card b+b{width:40%;background:rgb(var(--ns-text-muted) / .8)}
+.wp-card em{position:absolute;right:9px;top:9px;width:22px;height:10px;border-radius:999px;background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)));box-shadow:0 0 10px rgb(var(--ns-shadow-glow) / .6)}

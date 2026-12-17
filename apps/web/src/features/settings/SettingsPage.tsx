@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { NavLink } from "react-router-dom";
-import { ArrowUpRight, Download, RotateCcw, Upload } from "lucide-react";
+import { ArrowUpRight, Check, Download, RotateCcw, Upload } from "lucide-react";
+import { WORLDS } from "../../domain/worlds";
 import { BUILD_INFO } from "../../domain/build-info";
 import { createAcademicBackup, parseAcademicBackup } from "../../domain/academic-repository";
 import { workspaceKind } from "../../domain/workspace-kind";
@@ -59,7 +60,7 @@ export function SettingsPage() {
   return <div className="content workspace-page"><div className="page-intro"><div className="eyebrow"><i/> PERSONALIZE & PROTECT</div><h1>Settings<em>.</em></h1><p>Manage this browser’s academic workspace and protect your local work.</p></div>
     <nav className="segmented settings-nav" aria-label="Settings sections">{SETTINGS_GROUPS.map(group => <a key={group.id} href={"#settings-" + group.id}>{group.label}</a>)}</nav>
     <Group id="appearance" label="Appearance and Worlds">
-      <section className="panel settings-panel theme-panel"><div><span className="eyebrow">APPEARANCE</span><b>Workspace theme</b><small>Midnight is the NORTHSTAR default. Your preference stays on this browser. Theme Worlds arrive in a later 5.0.6 phase.</small></div><div className="theme-options" role="group" aria-label="Workspace theme"><button type="button" className={theme==="midnight"?"theme-choice active":"theme-choice"} aria-pressed={theme==="midnight"} onClick={()=>appearance.setTheme("midnight")}><span className="theme-swatch midnight-swatch"/>Midnight</button><button type="button" className={theme==="light"?"theme-choice active":"theme-choice"} aria-pressed={theme==="light"} onClick={()=>appearance.setTheme("light")}><span className="theme-swatch light-swatch"/>Light</button></div></section>
+      <section className="panel settings-panel world-panel"><div><span className="eyebrow">THEME WORLDS</span><b>Workspace theme</b><small>Each world changes NORTHSTAR's colour, material and light; your courses, work and layouts stay the same. Your choice stays on this browser.</small></div><div className="world-grid" role="group" aria-label="Workspace theme">{WORLDS.map(world => <button type="button" key={world.id} className={"world-card" + (theme === world.id ? " active" : "")} aria-pressed={theme === world.id} aria-label={world.name} onClick={() => appearance.setTheme(world.id)}><span className="world-preview" data-theme={world.id} aria-hidden="true"><i className="wp-rail"/><i className="wp-card"><b/><b/><em/></i><i className="wp-card wp-card-2"><b/><em/></i></span><span className="world-name">{world.name}{theme === world.id && <Check size={14} aria-hidden="true"/>}</span><small>{world.tagline}</small></button>)}</div></section>
       <section className="panel settings-panel"><div><span className="eyebrow">COURSES</span><b>Course order, pins, colours and icons</b><small>Pin courses and arrange their order on the Courses page; choose a course’s colour and icon in its workspace (Overview). These are your NORTHSTAR preferences and are never sent to Canvas.</small>{appearance.message&&<small role="status">{appearance.message}</small>}</div><NavLink className="quiet-action" to="/courses">Open Courses <ArrowUpRight size={13}/></NavLink></section>
     </Group>
     <Group id="dashboard" label="Dashboard">

@@ -27,7 +27,7 @@ const luminance = rgb => rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.9
 const ratio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const channels = text => text.trim().split(/\s+/).map(Number);
 
-for (const theme of ["midnight", "light"]) {
+for (const theme of ["midnight", "nebula", "ember", "glass", "frost", "aurora", "light"]) {
   test(`J148 ${theme}: all six personal course colours reach 3:1 as the card stripe and the course heading icon (WCAG 1.4.11), and the stored colour is unchanged`, async ({ page }) => {
     await page.setViewportSize(LANDSCAPE);
     await page.addInitScript(value => localStorage.setItem("northstar-theme", value), theme);
@@ -343,4 +343,35 @@ test("J157 Home Screen and offline: PNG icons and a maskable icon are declared a
   expect(fonts).toEqual(expect.arrayContaining(["DM Sans 400 700", "Manrope 400 800", "DM Mono 400"]));
   await context.setOffline(false);
   expect(external).toEqual([]);
+});
+
+// ---- Experience Transformation: Theme Worlds (docs/5.0.6/DESIGN-LANGUAGE.md) ------------------------------------------
+test("J158 Theme Worlds: Settings shows a live preview of every world; choosing one restyles the whole app, persists, and never touches academic data", async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await page.goto("/settings");
+  const gallery = page.getByRole("group", { name: "Workspace theme" });
+  const names = ["Midnight", "Nebula", "Ember", "Liquid Glass", "Frost", "Aurora", "Light"];
+  for (const name of names) await expect(gallery.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(gallery.getByRole("button", { name: "Midnight", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // Each preview renders in its own world (its own tokens), so the seven previews differ from one another.
+  const previews = await page.locator(".world-preview").evaluateAll(list => list.map(el => getComputedStyle(el).backgroundColor));
+  expect(new Set(previews).size).toBe(names.length);
+  const academic = await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"));
+  const appBackground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const midnight = await appBackground();
+  await gallery.getByRole("button", { name: "Aurora", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "aurora");
+  await expect(page.locator(".app")).toHaveAttribute("data-theme", "aurora");
+  await expect(gallery.getByRole("button", { name: "Aurora", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(await appBackground()).not.toBe(midnight);
+  // Persists across a reload, in the personal appearance store; academic data is byte-for-byte unchanged.
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "aurora");
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("northstar-5-appearance-v1"))).theme).toBe("aurora");
+  expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"))).toBe(academic);
+  // A light world switches the browser's colour scheme too.
+  await page.getByRole("group", { name: "Workspace theme" }).getByRole("button", { name: "Frost", exact: true }).click();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
+  await page.goto("/");
+  await expect(page.locator(".app")).toHaveAttribute("data-theme", "frost");
 });

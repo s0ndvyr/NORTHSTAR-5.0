@@ -20,7 +20,8 @@ async function allRoutes(page) {
   return [...ROUTES, ...views, ...ids.assignments.map(id => "/assignments/" + id), "/courses/" + ids.course];
 }
 
-for (const theme of ["midnight", "light"]) {
+// Experience Transformation: every Theme World (src/domain/worlds.ts) is checked on every route.
+for (const theme of ["midnight", "nebula", "ember", "glass", "frost", "aurora", "light"]) {
   test(`${theme} theme: names, structure and WCAG AA text contrast on every route`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.evaluate(value => localStorage.setItem("northstar-theme", value), theme);

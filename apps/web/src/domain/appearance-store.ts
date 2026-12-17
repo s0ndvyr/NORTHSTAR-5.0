@@ -15,10 +15,12 @@
  */
 export const APPEARANCE_KEY = "northstar-5-appearance-v1";
 export const APPEARANCE_UNREADABLE_KEY = "northstar-5-appearance-unreadable-v1";
+import { WORLD_IDS, isWorldId, type WorldId } from "./worlds";
 export const LEGACY_THEME_KEY = "northstar-theme";
 
-export type ThemeId = "midnight" | "light";
-export const THEMES: readonly ThemeId[] = ["midnight", "light"];
+/** A Theme World id (src/domain/worlds.ts); "midnight" and "light" are the 5.0.0–5.0.6.1 themes. */
+export type ThemeId = WorldId;
+export const THEMES: readonly ThemeId[] = WORLD_IDS;
 export const COURSE_COLOURS = ["blue", "violet", "teal", "amber", "rose", "slate"] as const;
 export type CourseColour = (typeof COURSE_COLOURS)[number];
 /** Icon ids; the UI maps each to an icon NORTHSTAR already ships (no new icon assets). */
@@ -156,7 +158,7 @@ function storage(): Storage | null {
   try { return typeof window !== "undefined" && window.localStorage ? window.localStorage : null; } catch { return null; }
 }
 const safeGet = (store: Storage, key: string) => { try { return store.getItem(key); } catch { return null; } };
-const legacyTheme = (store: Storage | null): ThemeId => (store && safeGet(store, LEGACY_THEME_KEY) === "light" ? "light" : "midnight");
+const legacyTheme = (store: Storage | null): ThemeId => { const value = store ? safeGet(store, LEGACY_THEME_KEY) : null; return isWorldId(value) ? value : "midnight"; };
 
 /** Keeps the original text aside once (never replaces an earlier kept copy). */
 function keepAside(store: Storage, text: string) {
