@@ -198,6 +198,12 @@ describe("live checks (scripts/live-check.mjs)", () => {
     expect(passphrases).toEqual(['passphrase: "deliberately wrong live-check value" ']);
     expect(text).not.toMatch(/process\.env/);
   });
+  it("waits for the deployed build's own app page before checking it (GitHub run 50135087528)", () => {
+    expect(text).toMatch(/option\("--shell"\)/);
+    expect(text).toContain('check("A-2j", "the app page is the build that was deployed"');
+    const preview = read("../../../.github/workflows/northstar-preview-deploy.yml");
+    expect(preview).toMatch(/live-check\.mjs .*--worker northstar-preview --shell \.\.\/web\/dist\/index\.html/);
+  });
   it("its only Canvas token request is a signed-out save with empty values (5.0.5.4)", () => {
     expect(text.match(/token: [^}]+/g) ?? []).toEqual(['token: "" ']);
     expect(text).not.toMatch(/~[A-Za-z0-9]{8,}/);

@@ -3,18 +3,28 @@
 // A-3 single-page deep links, A-4 the API's access rules, A-5 owner sign-in, A-6 the D1 binding.
 //
 //   node scripts/live-check.mjs [base URL] [expected version] [--json results.json] [--wait 120] [--worker northstar-preview]
+//                               [--shell ../web/dist/index.html]
+//
+// --shell names the index.html of the build that was just deployed. Cloudflare rolls a new version out across its edge
+// over a few seconds, and the Worker's health can report the new version while the same location still serves the
+// previous app page (GitHub run 50135087528: the page named the previous build's script, which the new version no longer
+// has). With --shell the checks wait, within --wait, until the served page is this build's, and A-2j records it.
 //
 // It only reads, except for one signed-out POST /credential with empty values (refused before routing) and one POST /owner/login with a deliberately wrong passphrase when sign-in is configured
 // (it counts once against the sign-in limit of 5 failures per 15 minutes and is recorded in the audit log as a
 // failure). It never sends a real passphrase, never signs in, never calls Canvas or AI, and never writes academic data.
 // Run by the deploy workflow (.github/workflows/northstar-505-deploy.yml) after every deployment, and usable anywhere.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 
 const args = process.argv.slice(2);
 const option = name => { const at = args.indexOf(name); if (at === -1) return undefined; const value = args[at + 1]; args.splice(at, 2); return value; };
 const jsonFile = option("--json");
 const waitSeconds = Number(option("--wait") ?? "0");
+const shellFile = option("--shell");
+const SCRIPT_TAG = /<script[^>]+src="(\/[^"]+\.js)"/;
+const deployedScript = shellFile ? SCRIPT_TAG.exec(readFileSync(shellFile, "utf8"))?.[1] ?? null : null;
+if (shellFile && !deployedScript) throw new Error("no script tag in " + shellFile);
 // 5.0.5.7: the preview Worker reports its own name (src/env.ts workerNameOf); only the two known names are accepted.
 const workerName = option("--worker") ?? "northstar-505";
 if (!["northstar-505", "northstar-preview"].includes(workerName)) throw new Error("unknown deployment target " + workerName);
@@ -41,9 +51,16 @@ for (;;) {
 }
 check("A-1", "health: the Worker answers with its name" + (expected ? " and version " + expected : ""), health?.status === 200 && h?.worker === workerName && h?.ok === true && (!expected || h?.version === expected), JSON.stringify(h) + (attempt > 1 ? ` (after ${attempt} attempts)` : ""));
 
-const root = await get(base + "/");
+// With --shell: wait (within the same deadline) until this location serves the page of the build that was deployed.
+let root, html, shellAttempts = 0;
+for (;;) {
+  shellAttempts++;
+  root = await get(base + "/");
+  html = await root.text();
+  if (!deployedScript || html.includes('src="' + deployedScript + '"') || Date.now() >= deadline) break;
+  await new Promise(resolve => setTimeout(resolve, 5000));
+}
 const H = Object.fromEntries(root.headers);
-const html = await root.text();
 check("A-2a", "app shell: 200 and the NORTHSTAR page", root.status === 200 && /<title>NORTHSTAR/.test(html), root.status);
 check("A-2b", "header x-frame-options DENY", H["x-frame-options"] === "DENY");
 check("A-2c", "header strict-transport-security", /max-age=\d+/.test(H["strict-transport-security"] ?? ""), H["strict-transport-security"]);
@@ -51,10 +68,17 @@ check("A-2d", "header referrer-policy no-referrer", H["referrer-policy"] === "no
 check("A-2e", "header x-content-type-options nosniff", H["x-content-type-options"] === "nosniff");
 check("A-2f", "CSP frame-ancestors 'none'", (H["content-security-policy"] ?? "").includes("frame-ancestors 'none'"));
 check("A-2g", "no CORS header on the app", !Object.keys(H).some(k => k.startsWith("access-control")));
-const script = /<script[^>]+src="(\/[^"]+\.js)"/.exec(html)?.[1];
+const script = SCRIPT_TAG.exec(html)?.[1];
+if (deployedScript) check("A-2j", "the app page is the build that was deployed", script === deployedScript, (script ?? "no script") + " (deployed " + deployedScript + ")" + (shellAttempts > 1 ? ` after ${shellAttempts} attempts` : ""));
 if (script) {
-  const asset = await get(base + script);
-  await asset.arrayBuffer();
+  // The page and its script can briefly come from different edge versions during a rollout: retry within the deadline.
+  let asset;
+  for (;;) {
+    asset = await get(base + script);
+    await asset.arrayBuffer();
+    if (/javascript/.test(asset.headers.get("content-type") ?? "") || Date.now() >= deadline) break;
+    await new Promise(resolve => setTimeout(resolve, 5000));
+  }
   check("A-2h", "static asset delivered (the app's JavaScript)", asset.status === 200 && /javascript/.test(asset.headers.get("content-type") ?? ""), script + " " + asset.status + " " + asset.headers.get("content-type"));
 } else check("A-2h", "static asset delivered (the app's JavaScript)", false, "no script tag found in the app shell");
 const manifest = await get(base + "/manifest.webmanifest");

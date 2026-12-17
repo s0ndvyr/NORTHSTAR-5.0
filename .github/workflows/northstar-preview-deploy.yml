@@ -223,7 +223,7 @@ jobs:
       - name: Live checks of the preview
         id: live
         working-directory: apps/worker
-        run: node scripts/live-check.mjs "$NORTHSTAR_URL" "$APP_VERSION" --json "$REPORT/live.json" --wait 180 --worker northstar-preview
+        run: node scripts/live-check.mjs "$NORTHSTAR_URL" "$APP_VERSION" --json "$REPORT/live.json" --wait 180 --worker northstar-preview --shell ../web/dist/index.html
       - name: Confirm that no other Worker changed (northstar-505 included)
         if: always() && steps.deploy.outcome != 'skipped'
         working-directory: apps/worker
