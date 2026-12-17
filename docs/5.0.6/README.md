@@ -13,6 +13,7 @@ Worlds · 5.0.6.6 Customization, Integration, Qualification and Acceptance. AI i
 | [SCOPE-5.0.6.2.md](SCOPE-5.0.6.2.md) | 5.0.6.2 scope, protected functionality, acceptance requirements |
 | [DESIGN-SYSTEM-5.0.6.2.md](DESIGN-SYSTEM-5.0.6.2.md) | Semantic colour roles, migration method and results, course-colour contrast, theme compatibility |
 | [MOTION-FOUNDATION-5.0.6.2.md](MOTION-FOUNDATION-5.0.6.2.md) | Motion architecture, interactions, reduced-motion policy, tests, 120 Hz measurement method |
+| [ACADEMIC-EXPERIENCE-5.0.6.4.md](ACADEMIC-EXPERIENCE-5.0.6.4.md) | 5.0.6.4: status vocabulary and badge, missing-work command center, course health, Canvas changes, visual refinement |
 | [ACADEMIC-ORGANIZATION-5.0.6.3.md](ACADEMIC-ORGANIZATION-5.0.6.3.md) | 5.0.6.3: root cause of old work appearing current, marking periods, shared coursework classification, screens, Canvas freshness, persistence, verification, limitations |
 | [IPAD-AND-PWA-5.0.6.2.md](IPAD-AND-PWA-5.0.6.2.md) | Safe areas, dynamic viewport, portrait rail, filters, Home Screen icons, offline fonts |
 | [PERFORMANCE-5.0.6.2.md](PERFORMANCE-5.0.6.2.md) | Bundle sizes per commit, attribution, assets outside the budget |

@@ -10,6 +10,19 @@ import { useDataSource } from "../../provider/useProviderStore";
 import { originLabel } from "../../workspaces/shared";
 import { useAcademic } from "../academic-context";
 import { useAppearance } from "../appearance/AppearanceProvider";
+import { useAcademicPeriod } from "../academic-period";
+
+/**
+ * Course health at a glance (5.0.6.4): this course's current missing, overdue and due-soon work from the shared
+ * classification, so the course that needs attention stands out without opening it. History never counts.
+ */
+function CourseHealth({ courseId }: { courseId: string }) {
+  const items = useAcademicPeriod().coursework.filter(item => item.assignment.courseId === courseId && item.scope === "current");
+  const count = (...statuses: string[]) => items.filter(item => statuses.includes(item.status)).length;
+  const missing = count("missing"), overdue = count("overdue"), soon = count("due-today", "due-soon");
+  if (!missing && !overdue && !soon) return <p className="course-health is-clear">Nothing missing or overdue</p>;
+  return <p className="course-health">{missing > 0 && <span className="cw-status cw-missing"><i aria-hidden="true"/>{missing} Missing</span>}{overdue > 0 && <span className="cw-status cw-overdue"><i aria-hidden="true"/>{overdue} Overdue</span>}{soon > 0 && <span className="cw-status cw-due-soon"><i aria-hidden="true"/>{soon} Due Soon</span>}</p>;
+}
 import { CourseEditor, CourseGlyph, VisibilityDialog, usePersonalCourseSave } from "./course-parts";
 
 /**
@@ -86,6 +99,7 @@ export function CoursesPage() {
         <NavLink to={`/courses/${course.id}/overview`} className="course-card-link"><div className="course-card-top"><span>{course.code}</span><span className="origin-label">{originLabel(course.source)}</span><CourseGlyph icon={look.icon}/></div>
           <h3>{course.name}{course.personalLabel && <small className="course-label"> ({course.personalLabel})</small>}</h3><p>{course.instructor}</p>
           {state.label && <span className="course-state-badge">{state.label}</span>}
+          <CourseHealth courseId={course.id}/>
           <div className="bar"><i style={{ width: `${progress}%` }}/></div><small>{progress}% course progress · {m.view.assignments.filter(a => a.courseId === course.id).length} assignments</small><span className="course-open">Open course hub <ArrowUpRight size={13}/></span></NavLink>
         <div className="course-card-actions">
           {m.arranging ? <>

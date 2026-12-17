@@ -100,3 +100,5 @@ a.cw-stat{text-decoration:none}
 .detail-glance dd a{display:inline-flex;align-items:center;min-height:28px}
 .calendar-item>.icon-action{flex:none}
 .calendar-item>.cw-status{flex:0 1 auto;min-width:0;overflow:hidden}
+.course-health{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.course-health.is-clear{font-size:10.5px;color:rgb(var(--ns-text-muted))}
