@@ -122,10 +122,10 @@ test("J144b an unreadable appearance store is kept aside and the app still works
   expect(stored.now.courses["eng-204"]).toEqual({ pinned: true });
 });
 
-test("J145 Settings has five groups and keeps every 5.0.5.7 capability", async ({ page }) => {
+test("J145 Settings has six groups (5.0.6.3 adds Academic Calendar) and keeps every 5.0.5.7 capability", async ({ page }) => {
   await page.goto("/settings");
   const nav = page.getByRole("navigation", { name: "Settings sections" });
-  for (const group of ["Appearance and Worlds", "Dashboard", "Canvas and Data", "Backup and Recovery", "Advanced"]) {
+  for (const group of ["Appearance and Worlds", "Academic Calendar", "Dashboard", "Canvas and Data", "Backup and Recovery", "Advanced"]) {
     await expect(nav.getByRole("link", { name: group })).toBeVisible();
     await expect(page.getByRole("region", { name: group.toUpperCase() })).toBeVisible();
   }

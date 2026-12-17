@@ -11,12 +11,15 @@
 // measured console exceeded it; then (D-5057-01c, same day) JavaScript raw 880 -> 890 for the data-source integrity fix.
 // 2026-12-11 (5.0.6, D-5061-01): JavaScript raw 890 -> 925 and gzip 262 -> 272 for the 5.0.6.1 course workspace,
 // appearance store and behaviour/presentation split. CSS gzip 30 and combined gzip 300 are unchanged.
+// 2026-12-17 (5.0.6.3, D-5064-03): JavaScript raw 925 -> 975, gzip 272 -> 288, combined gzip 300 -> 320 for the
+// academic organization phase (marking periods, Assignments overhaul, coursework widgets). CSS 135 / 30 unchanged.
+// Route splitting with service-worker precaching (audit D-4) remains the planned long-term answer.
 export const BUNDLE_BUDGETS = Object.freeze({
-  javascriptRawKiB: 925,
-  javascriptGzipKiB: 272,
+  javascriptRawKiB: 975,
+  javascriptGzipKiB: 288,
   cssRawKiB: 135,
   cssGzipKiB: 30,
-  totalGzipKiB: 300,
+  totalGzipKiB: 320,
 });
 
 /** Vite's chunkSizeWarningLimit is in kB (1000 bytes) per chunk; a single chunk may use the whole JavaScript budget. */

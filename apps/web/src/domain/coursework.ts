@@ -223,7 +223,7 @@ export interface CourseworkGroup { key: string; label: string; items: Coursework
 /** A local date as "Thursday, Dec 17, 2026" (weekday and year always shown; no time-zone shift: the date is already local). */
 export function formatLocalDate(date: string, weekday: "long" | "short" = "long"): string {
   const [y, m, d] = date.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday, month: "short", day: "numeric", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday, month: weekday, day: "numeric", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 /** Groups in the order the items arrive (sort first); items without the grouped value go to a final group. */

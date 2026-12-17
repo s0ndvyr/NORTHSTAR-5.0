@@ -13,6 +13,8 @@ import { addDays, dateKeyOf, startOfDay } from "./timezone";
 import { selectCourseProgress } from "./workspace-intelligence";
 import { selectGradeSummary } from "./academic-repository";
 import { selectWorkload, type WorkloadSummary } from "./academic-intelligence";
+import { sortCoursework, type CourseworkItem } from "./coursework";
+import type { ResolvedCalendar } from "./marking-periods";
 
 export interface WidgetContext {
   /** Active planning (archived, hidden and Canvas-concluded courses left out; WC-04, D-503-02). */
@@ -22,6 +24,9 @@ export interface WidgetContext {
   index: ProviderViewIndex;
   now: number;
   timeZone: string;
+  /** 5.0.6.3: the shared classification of every assignment in `fullView`, and the student's marking periods. */
+  coursework?: readonly CourseworkItem[];
+  period?: ResolvedCalendar;
 }
 
 export type CanvasFreshness = "not-connected" | "never-synced" | "current" | "aging" | "stale";
@@ -79,14 +84,50 @@ export function upcomingWork(ctx: WidgetContext, course: string, limit: number):
 export function courseworkStatus(ctx: WidgetContext) {
   const lifecycles = ctx.view.assignments.map(item => selectAssignmentLifecycle(item));
   const open = ctx.view.assignments.filter(item => !isFinishedForPlanning(item));
-  return {
+  const base = {
     total: ctx.view.assignments.length,
     providerDone: lifecycles.filter(item => item.providerComplete).length,
     completedByYou: lifecycles.filter(item => item.completedWithoutProviderConfirmation).length,
     attention: open.filter(item => needsAttention(item, ctx.now)).length,
     upcoming: open.filter(item => !needsAttention(item, ctx.now)).length,
+    missing: null as number | null, overdue: null as number | null,
+  };
+  if (!ctx.coursework) return base;
+  // 5.0.6.3: the shared classification separates missing (Canvas flag or your mark) from overdue (not confirmed missing).
+  const items = currentItems(ctx);
+  const count = (...statuses: CourseworkItem["status"][]) => items.filter(item => statuses.includes(item.status)).length;
+  return { ...base, missing: count("missing"), overdue: count("overdue"), attention: count("missing", "overdue"), upcoming: count("due-today", "upcoming", "undated") };
+}
+/** Current-work items of the active-planning view (history and inactive courses left out). */
+function currentItems(ctx: WidgetContext): CourseworkItem[] {
+  const ids = new Set(ctx.view.assignments.map(item => item.id));
+  return (ctx.coursework ?? []).filter(item => item.scope === "current" && ids.has(item.assignment.id));
+}
+
+/**
+ * Missing Work card (5.0.6.3): missing (Canvas's flag or your own mark) and overdue-but-not-confirmed work, counted
+ * separately, in the current marking period (or all current work when no period is current), with the contributing
+ * courses. Submitted, graded, completed and excused work is never counted. Work without a due date counts only if missing.
+ */
+export function missingWork(ctx: WidgetContext, scope: string, course: string, limit: number) {
+  const current = ctx.period?.current ?? null;
+  const usePeriod = scope === "period" && current !== null;
+  const items = currentItems(ctx).filter(item => inCourse(course)(item.assignment.courseId)
+    && (!usePeriod || item.dueDate === null || item.period?.id === current.id));
+  const flagged = sortCoursework(items.filter(item => item.status === "missing" || item.status === "overdue"), "missing-first");
+  const byCourse = new Map<string, number>();
+  for (const item of flagged) byCourse.set(item.assignment.courseId, (byCourse.get(item.assignment.courseId) ?? 0) + 1);
+  return {
+    label: usePeriod ? current.name : "Current work",
+    missing: flagged.filter(item => item.status === "missing").length,
+    confirmedByCanvas: flagged.filter(item => item.status === "missing" && item.certainty === "canvas").length,
+    overdue: flagged.filter(item => item.status === "overdue").length,
+    awaitingGrade: items.filter(item => item.status === "submitted").length,
+    courses: [...byCourse].map(([id, total]) => ({ course: findCourse(ctx, id), id, total })).sort((a, b) => b.total - a.total),
+    items: flagged.slice(0, limit), total: flagged.length,
   };
 }
+
 export function statusBreakdown(ctx: WidgetContext, course: string) {
   const work = ctx.view.assignments.filter(item => inCourse(course)(item.courseId));
   const finished = work.filter(item => isFinishedForPlanning(item)).length;

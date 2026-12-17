@@ -10,20 +10,20 @@ const within = { javascriptRawKiB: 650, javascriptGzipKiB: 195, cssRawKiB: 96, c
 
 describe("bundle budget (qualification step)", () => {
   it("uses exactly the approved limits", () => {
-    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 925, javascriptGzipKiB: 272, cssRawKiB: 135, cssGzipKiB: 30, totalGzipKiB: 300 });
+    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 975, javascriptGzipKiB: 288, cssRawKiB: 135, cssGzipKiB: 30, totalGzipKiB: 320 });
   });
 
   it("passes within every limit and exactly at each limit", () => {
     expect(evaluateBundleBudget(within).passed).toBe(true);
-    expect(evaluateBundleBudget({ javascriptRawKiB: 925, javascriptGzipKiB: 272, cssRawKiB: 135, cssGzipKiB: 28 })).toMatchObject({ passed: true, failures: [] });
-    expect(evaluateBundleBudget({ javascriptRawKiB: 925, javascriptGzipKiB: 270, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
-    // D-5061-01: at 272 + 30 the unchanged combined limit (300) binds.
-    expect(evaluateBundleBudget({ javascriptRawKiB: 925, javascriptGzipKiB: 272, cssRawKiB: 135, cssGzipKiB: 30 }).failures).toEqual(["Total gzip"]);
+    expect(evaluateBundleBudget({ javascriptRawKiB: 975, javascriptGzipKiB: 288, cssRawKiB: 135, cssGzipKiB: 28 })).toMatchObject({ passed: true, failures: [] });
+    expect(evaluateBundleBudget({ javascriptRawKiB: 975, javascriptGzipKiB: 286, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
+    // D-5064-03: 288 + 30 = 318 is within the combined limit (320), so every part at its limit passes.
+    expect(evaluateBundleBudget({ javascriptRawKiB: 975, javascriptGzipKiB: 288, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
   });
 
   it.each([
-    ["JavaScript raw", { javascriptRawKiB: 925.01 }],
-    ["JavaScript gzip", { javascriptGzipKiB: 272.01 }],
+    ["JavaScript raw", { javascriptRawKiB: 975.01 }],
+    ["JavaScript gzip", { javascriptGzipKiB: 288.01 }],
     ["CSS raw", { cssRawKiB: 135.01 }],
     ["CSS gzip", { cssGzipKiB: 30.01 }],
   ])("fails when %s exceeds its limit", (label, change) => {
@@ -33,11 +33,11 @@ describe("bundle budget (qualification step)", () => {
   });
 
   it("enforces the combined JavaScript + CSS gzip limit as its own rule", () => {
-    // With CSS gzip capped at 30 KiB, 272 + 30 = 302 > 300, but neither part alone reaches the total, so the combined limit cannot fail on its own with today's
-    // values (recorded for the owner, OD-501-06 note). The rule itself is proven with a tighter combined limit.
-    expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }).rows.at(-1)).toEqual(["Total gzip", 278, 300]);
+    // With today's values (288 + 30 = 318 <= 320) the combined limit cannot fail while both parts pass (recorded for the owner,
+    // D-5064-03). The rule itself is proven with a tighter combined limit.
+    expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }).rows.at(-1)).toEqual(["Total gzip", 278, 320]);
     expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }, { ...BUNDLE_BUDGETS, totalGzipKiB: 277 }).failures).toEqual(["Total gzip"]);
-    expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 52 }, { ...BUNDLE_BUDGETS, cssGzipKiB: Number.POSITIVE_INFINITY }).failures).toEqual(["Total gzip"]);
+    expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 72 }, { ...BUNDLE_BUDGETS, cssGzipKiB: Number.POSITIVE_INFINITY }).failures).toEqual(["Total gzip"]);
   });
 
   it("never passes a broken measurement", () => {
@@ -46,7 +46,7 @@ describe("bundle budget (qualification step)", () => {
   });
 
   it("the Vite per-chunk warning threshold equals the JavaScript raw budget (no contradictory warning)", () => {
-    expect(VITE_CHUNK_WARNING_KB).toBe(947); // floor(925 KiB × 1024 / 1000), D-5061-01
+    expect(VITE_CHUNK_WARNING_KB).toBe(998); // floor(975 KiB × 1024 / 1000), D-5064-03
     expect(VITE_CHUNK_WARNING_KB * 1000).toBeLessThanOrEqual(BUNDLE_BUDGETS.javascriptRawKiB * 1024);
     expect((VITE_CHUNK_WARNING_KB + 1) * 1000).toBeGreaterThan(BUNDLE_BUDGETS.javascriptRawKiB * 1024);
   });
@@ -59,10 +59,10 @@ describe("bundle budget (qualification step)", () => {
       writeFileSync(join(dir, "app.css"), "a{}");
       writeFileSync(join(dir, "app.js"), "x".repeat(1024));
       expect(run()).toBe(0);
-      // 926 KiB of incompressible-enough JavaScript: raw exceeds 925 KiB.
+      // 976 KiB of incompressible-enough JavaScript: raw exceeds 975 KiB.
       let text = ""; let seed = 7;
-      while (text.length < 926 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
-      writeFileSync(join(dir, "app.js"), text.slice(0, 926 * 1024));
+      while (text.length < 976 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
+      writeFileSync(join(dir, "app.js"), text.slice(0, 976 * 1024));
       expect(run()).toBe(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

@@ -220,3 +220,7 @@
 :is(.sheet,.dash) :is(select,input:not([type=checkbox]):not([type=radio]):not([type=file])){min-height:36px;padding:0 10px;border:1px solid rgb(var(--ns-border-subtle) / .22);border-radius:8px;background:rgb(var(--ns-surface-raised));color:rgb(var(--ns-text-primary));font:13px 'DM Sans',sans-serif;max-width:100%}
 @media(pointer:coarse){.ns-menu-item{min-height:44px}.dash-card-head .icon-action{min-width:40px;min-height:40px}.dash-choice{min-height:48px}}
 
+/* 5.0.6.3 Marking Period and Missing Work cards */
+.dash-period-name{margin:2px 0;font-size:19px;font-weight:650;letter-spacing:-.01em;color:rgb(var(--ns-text-primary))}
+.dash .dash-period-bar{flex:none;height:7px;margin:10px 0 6px}
+.dash-stats-tight{margin-bottom:6px}

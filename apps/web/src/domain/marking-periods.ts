@@ -43,10 +43,23 @@ export function isLocalDate(value: unknown): value is string {
 }
 
 /** The local calendar date (YYYY-MM-DD) of an instant in a time zone. */
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+/**
+ * The calendar date of an instant in the student's time zone. One formatter per time zone is reused (classification
+ * calls this for every assignment). If the platform's date formatting fails, the UTC date is used instead of failing the
+ * whole app: a screen that cannot format dates is contained by its own error boundary, the shell keeps working.
+ */
 export function localDateOf(instant: string | number | Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(instant));
-  const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
+  const date = new Date(instant);
+  try {
+    let format = dayFormatters.get(timeZone);
+    if (!format) { format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }); dayFormatters.set(timeZone, format); }
+    const parts = format.formatToParts(date);
+    const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
+    const value = `${get("year")}-${get("month")}-${get("day")}`;
+    if (isLocalDate(value)) return value;
+  } catch { /* fall through */ }
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : "1970-01-01";
 }
 
 /** Whole days from date a to date b (b − a), both local dates. */

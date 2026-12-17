@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, beforeEach, vi } from "vitest";
 import type { AcademicAssignment, AcademicCourse } from "./academic";
 import { calendarProblems, localDateOf, parseAcademicCalendar, periodOfDate, periodsFromTerms, resolveCalendar, suggestPeriods, emptyCalendar, type MarkingPeriod } from "./marking-periods";
 import { classifyCoursework, currentWindow, scopeToCurrentWork, formatLocalDate, groupCoursework, inRange, matchesFilter, needsActionNow, sortCoursework, summarizeCoursework, type CourseworkContext, type CourseworkFacts } from "./coursework";
+import { courseworkStatus, missingWork, type WidgetContext } from "./dashboard-data";
 import { ACADEMIC_CALENDAR_KEY, ACADEMIC_CALENDAR_UNREADABLE_KEY, loadAcademicCalendar, saveAcademicCalendar } from "./academic-calendar-store";
 
 const PERIODS: MarkingPeriod[] = [
@@ -110,7 +111,8 @@ describe("5.0.6.3 coursework classification", () => {
     const items = classifyCoursework([work("late", "eng", "2026-12-18T04:59:00Z"), work("today", "eng", "2026-12-17T22:00:00Z"), work("past", "eng", "2026-12-17T15:00:00Z")], context());
     expect(items[0].dueDate).toBe("2026-12-17");
     expect(items.map(item => item.status)).toEqual(["due-today", "due-today", "overdue"]);
-    expect(formatLocalDate("2026-12-17")).toBe("Thursday, Dec 17, 2026");
+    expect(formatLocalDate("2026-12-17")).toBe("Thursday, December 17, 2026");
+    expect(formatLocalDate("2026-12-17", "short")).toBe("Thu, Dec 17, 2026");
   });
   it("assigns marking periods and scopes views to the current period, another period, the year or history", () => {
     const items = classifyCoursework([work("1", "eng", "2026-10-01T15:00:00Z"), work("2", "eng", "2026-12-20T15:00:00Z"), work("3", "eng", "2027-03-01T15:00:00Z"), work("4", "eng", "2018-01-01T15:00:00Z")], context());
@@ -137,7 +139,7 @@ describe("5.0.6.3 coursework classification", () => {
     expect(items.filter(item => matchesFilter(item, { statuses: ["missing"] }))).toHaveLength(1);
     expect(items.filter(item => matchesFilter(item, { dueFrom: "2026-12-19", dueTo: "2026-12-20" })).map(item => item.assignment.id)).toEqual(["a"]);
     const groups = groupCoursework(sortCoursework(items, "due-desc"), "date");
-    expect(groups.map(group => group.label)).toEqual(["Monday, Dec 21, 2026", "Saturday, Dec 19, 2026", "Saturday, Dec 12, 2026", "No due date"]);
+    expect(groups.map(group => group.label)).toEqual(["Monday, December 21, 2026", "Saturday, December 19, 2026", "Saturday, December 12, 2026", "No due date"]);
     expect(items.find(item => item.assignment.id === "m")?.recentlyUpdated).toBe(true);
   });
   it("summaries count only what the caller scoped, with this week = today and the next six days", () => {
@@ -159,6 +161,36 @@ describe("5.0.6.3 time-scoped active planning", () => {
     expect(view.assignments).toHaveLength(3); // the full view is untouched: history stays reachable
     const allCurrent = scopeToCurrentWork({ ...view, assignments: [assignments[0]] }, items);
     expect(allCurrent.assignments).toEqual([assignments[0]]);
+  });
+});
+
+describe("5.0.6.3 Missing Work and Coursework Status cards", () => {
+  const assignments = [
+    work("cm", "eng", "2026-12-10T15:00:00Z"), // Canvas missing, MP2
+    work("od", "eng", "2026-12-11T15:00:00Z"), // overdue, not confirmed, MP2
+    work("p1", "eng", "2026-10-20T15:00:00Z"), // overdue, MP1
+    work("sb", "eng", "2026-12-09T15:00:00Z", { providerState: { status: "submitted", source: "canvas", observedAt: "2026-12-09T16:00:00Z" } }),
+    work("ex", "eng", "2026-12-09T15:00:00Z"),
+    work("old", "old", "2018-02-01T15:00:00Z"), // historical: never counted
+    work("up", "eng", "2026-12-21T15:00:00Z"),
+  ];
+  const ctxFor = (periods = PERIODS): WidgetContext => {
+    const cc = context({ cm: { missing: true }, ex: { excused: true } }, periods);
+    const view = { assignments, courses: [course("eng"), course("old")] } as unknown as WidgetContext["view"];
+    return { view, fullView: view, index: {} as WidgetContext["index"], now: NOW, timeZone: TZ, coursework: classifyCoursework(assignments, cc), period: cc.calendar };
+  };
+  it("counts missing and overdue separately in the current marking period, excluding submitted, excused and historical work", () => {
+    const data = missingWork(ctxFor(), "period", "all", 5);
+    expect(data).toMatchObject({ label: "Marking Period 2", missing: 1, confirmedByCanvas: 1, overdue: 1, awaitingGrade: 1, total: 2 });
+    expect(data.items.map(item => item.assignment.id)).toEqual(["cm", "od"]);
+    expect(data.courses).toMatchObject([{ id: "eng", total: 2 }]);
+    expect(missingWork(ctxFor(), "current", "all", 5)).toMatchObject({ label: "Current work", overdue: 2, total: 3 });
+  });
+  it("falls back to all current work when no marking period is current", () => {
+    expect(missingWork(ctxFor([]), "period", "all", 5)).toMatchObject({ label: "Current work", total: 3 });
+  });
+  it("the status card separates missing from overdue and never counts history", () => {
+    expect(courseworkStatus(ctxFor())).toMatchObject({ missing: 1, overdue: 2, attention: 3, upcoming: 1 });
   });
 });
 

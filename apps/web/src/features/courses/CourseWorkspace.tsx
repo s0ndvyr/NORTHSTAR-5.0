@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
 import { Archive, ArrowLeft, ArrowUpRight, Eye, EyeOff, Pin, Plus } from "lucide-react";
 import type { AcademicCourse, CourseVisibility } from "../../domain/academic";
-import { assignmentStateText, dueTime, isFinishedForPlanning, needsAttention } from "../../domain/academic";
+import { assignmentStateText, dueTime } from "../../domain/academic";
+import { STATUS_LABELS, formatLocalDate, isOpen, sortCoursework, summarizeCoursework } from "../../domain/coursework";
+import { useAcademicPeriod } from "../academic-period";
 import { COURSE_COLOURS, COURSE_ICONS, type CourseColour, type CourseIcon } from "../../domain/appearance-store";
 import { buildCalendarItems, KIND_LABELS } from "../../domain/calendar-model";
 import { courseDisplayName, courseState, isActiveAndAccessible } from "../../domain/course-lifecycle";
@@ -85,7 +87,12 @@ function OverviewTab({ course }: { course: AcademicCourse }) {
   const save = usePersonalCourseSave(workspace);
   const state = courseState(course);
   const assignments = view.assignments.filter(item => item.courseId === course.id).sort((a, b) => dueTime(a) - dueTime(b));
-  const open = assignments.filter(item => !isFinishedForPlanning(item)).slice(0, 5);
+  // 5.0.6.3: the same classification as Assignments and the dashboard. An archived or concluded course shows all its work.
+  const period = useAcademicPeriod();
+  const items = period.coursework.filter(item => item.assignment.courseId === course.id && (item.scope === "current" || !state.inActivePlanning));
+  const summary = summarizeCoursework(items, period.resolved.today);
+  const open = sortCoursework(items.filter(item => isOpen(item)), "due-asc").slice(0, 5);
+  const updated = sortCoursework(items.filter(item => item.recentlyUpdated), "updated").slice(0, 3);
   const resources = (view.resources ?? []).filter(item => item.courseId === course.id);
   const cards = (view.studyCards ?? []).filter(item => item.courseId === course.id);
   const now = Date.now();
@@ -97,9 +104,14 @@ function OverviewTab({ course }: { course: AcademicCourse }) {
     {message && <p className="editor-hint" role="status">{message}</p>}
     {course.source === "canvas" && <CourseRecordPanel index={index} id={course.id}/>}
     <div className="assignment-summary"><div><strong>{assignments.length}</strong><span>Assignments</span></div><div><strong>{resources.length}</strong><span>Resources</span></div><div><strong>{cards.length}</strong><span>Study items</span></div></div>
+    <div className="coursework-overview course-overview-stats" role="group" aria-label="Current work in this course">
+      {([["missing", summary.missing, "Missing", "tone-danger"], ["overdue", summary.overdue, "Overdue · not confirmed", "tone-warning"], ["week", summary.dueThisWeek, "Due this week", ""], ["submitted", summary.submitted, "Awaiting grade", ""], ["undated", summary.undated, "No due date", ""]] as const).map(([view, value, label, tone]) => <NavLink key={view} className={"cw-stat" + (value && tone ? " " + tone : "")} to={base + "/work?view=" + view}><strong>{value}</strong><span>{label}</span></NavLink>)}
+      <div className="cw-stat cw-period"><strong>{period.resolved.current?.name ?? "—"}</strong><span>{period.resolved.current ? period.resolved.daysRemaining + " days left in the period" : period.resolved.configured ? "Between marking periods" : "Marking periods not set up"}</span></div>
+    </div>
     <section className="course-detail-progress panel"><div><span className="eyebrow">COURSE PROGRESS</span><strong>{progress}%</strong></div><div className="bar"><i style={{ width: `${progress}%` }}/></div><small className="editor-hint">Calculated from this course’s assignments (finished for planning ÷ all). Not a grade.</small></section>
     <div className="course-detail-grid">
-      <section className="panel"><div className="panel-head"><div><span className="eyebrow">COURSEWORK</span><h3>Open work</h3></div><NavLink to={base + "/work"}>All work <ArrowUpRight size={13}/></NavLink></div>{open.map(item => <div className="priority" key={item.id}><i className={needsAttention(item) ? "urgent" : "next"}/><span><b><NavLink className="course-assignment-link" to={`/assignments/${item.id}`}>{item.title}</NavLink></b><small>{item.dueAt === null ? "No official due date" : new Date(item.dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · {assignmentStateText(item)}</small></span></div>)}{!open.length && <p className="empty-inline">No open assignments in this course.</p>}</section>
+      <section className="panel"><div className="panel-head"><div><span className="eyebrow">COURSEWORK</span><h3>Open work</h3></div><NavLink to={base + "/work"}>All work <ArrowUpRight size={13}/></NavLink></div>{open.map(({ assignment: item, status, dueDate }) => <div className="priority" key={item.id}><i className={status === "missing" || status === "overdue" ? "urgent" : "next"}/><span><b><NavLink className="course-assignment-link" to={`/assignments/${item.id}`}>{item.title}</NavLink></b><small>{dueDate === null ? "No official due date" : formatLocalDate(dueDate, "short")} · {STATUS_LABELS[status]} · {assignmentStateText(item)}</small></span></div>)}{!open.length && <p className="empty-inline">No open current work in this course.</p>}
+        {updated.length > 0 && <><span className="eyebrow course-updated-head">RECENTLY UPDATED IN CANVAS</span>{updated.map(({ assignment: item, facts }) => <div className="priority" key={"u" + item.id}><i className="today"/><span><b><NavLink className="course-assignment-link" to={`/assignments/${item.id}`}>{item.title}</NavLink></b><small>Changed {facts.updatedAt ? new Date(facts.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""}</small></span></div>)}</>}</section>
       <section className="panel"><div className="panel-head"><div><span className="eyebrow">NEXT TWO WEEKS</span><h3>Calendar</h3></div><NavLink to={base + "/calendar"}>Calendar <ArrowUpRight size={13}/></NavLink></div>{upcoming.map(item => <div className="priority" key={item.key}><i className={item.kind === "deadline" ? (item.attention ? "urgent" : "next") : "today"}/><span><b>{item.title}</b><small>{KIND_LABELS[item.kind]} · {new Date(item.start).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></span></div>)}{!upcoming.length && <p className="empty-inline">Nothing scheduled in the next two weeks.</p>}</section>
     </div>
     <section className="panel settings-panel" aria-label="Course appearance"><div><span className="eyebrow">YOURS · APPEARANCE IN NORTHSTAR</span><b>Colour and icon</b><small>Shown on this course in NORTHSTAR only. Never sent to Canvas, and kept if the course is archived or leaves Canvas.</small></div>

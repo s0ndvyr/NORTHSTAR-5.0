@@ -65,6 +65,10 @@ export const WIDGET_DEFINITIONS: readonly WidgetDefinition[] = [
     fields: [{ key: "days", label: "Days ahead", kind: "number", min: 3, max: 14, default: 7 }] },
   { type: "coursework-status", name: "Coursework Status", description: "Submitted or graded, completed by you, overdue or missing, and upcoming — always counted separately.", category: "academic", sizes: ["wide", "large"], defaultSize: "wide", sources: ["Assignments: official status and your completions"], multiple: false, fields: [] },
 
+  { type: "missing-work", name: "Missing Work", description: "Missing and overdue work in your current marking period, counted separately, with the courses it comes from.", category: "academic", sizes: ["medium", "wide", "large"], defaultSize: "wide", sources: ["Assignments: Canvas missing flags, your marks and due dates"], multiple: true,
+    fields: [{ key: "scope", label: "Period", kind: "select", options: [{ value: "period", label: "Current marking period" }, { value: "current", label: "All current work" }], default: "period" }, course(), count(5)] },
+  { type: "marking-period", name: "Marking Period", description: "Your current marking period: its dates, how far along it is, days left and when the next one starts.", category: "time", sizes: ["small", "medium", "wide"], defaultSize: "medium", sources: ["Your academic calendar (Settings)"], multiple: false, fields: [] },
+
   // ---- Calendar -----------------------------------------------------------------------------------------------------
   { type: "schedule", name: "Upcoming Schedule", description: "Classes, study blocks, office hours, exams and deadlines coming up.", category: "calendar", sizes: ["medium", "wide", "large"], defaultSize: "medium", sources: ["Calendar: your events, Canvas events, assignment deadlines"], multiple: true,
     fields: [{ key: "range", label: "Time range", kind: "select", options: [{ value: "today", label: "Today" }, { value: "two-days", label: "Today and tomorrow" }, { value: "week", label: "Next 7 days" }], default: "two-days" }, { key: "deadlines", label: "Include assignment deadlines", kind: "toggle", default: true }, count(5), showSources] },

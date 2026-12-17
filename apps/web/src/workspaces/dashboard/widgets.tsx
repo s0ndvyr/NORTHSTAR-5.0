@@ -4,13 +4,14 @@ import { ArrowUpRight, Check } from "lucide-react";
 import type { RecordSource } from "../../domain/academic";
 import { KIND_LABELS, type CalendarItem } from "../../domain/calendar-model";
 import {
-  SOURCE_LABELS, countdownTarget, courseRows, courseworkStatus, customMetric, deadlineChart, deadlineList, examReadiness, findCourse, gradeRows,
+  SOURCE_LABELS, countdownTarget, courseRows, courseworkStatus, missingWork, customMetric, deadlineChart, deadlineList, examReadiness, findCourse, gradeRows,
   milestoneRows, monthDays, priorityQueue, progressSummary, reminderItems, resourceRows, scheduleItems, statusBreakdown, studyQueue,
   termProgress, upcomingWork, weekDays, workloadSummary, type WidgetContext,
 } from "../../domain/dashboard-data";
 import type { ListItem } from "../../domain/dashboard-widgets";
 import { safeExternalUrl } from "../../domain/external-links";
 import { ServicesCard } from "./ServicesCard";
+import { STATUS_LABELS, formatLocalDate } from "../../domain/coursework";
 
 /** What every widget body receives. `update` changes this instance's own settings (personal widgets only). */
 export interface WidgetBodyProps { ctx: WidgetContext; config: Record<string, unknown>; showSources: boolean; update: (config: Record<string, unknown>) => void }
@@ -88,9 +89,41 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
     const status = courseworkStatus(ctx);
     return <div className="dash-stats">
       <div className="stat"><span>SUBMITTED / GRADED</span><b>{status.providerDone}</b><small>{status.completedByYou ? status.completedByYou + " more completed by you · not confirmed as submitted" : "Of " + status.total + " tracked items"}</small></div>
-      <div className="stat"><span>NEEDS ATTENTION</span><b>{status.attention}</b><small>Overdue or missing</small></div>
+      {status.missing === null ? <div className="stat"><span>NEEDS ATTENTION</span><b>{status.attention}</b><small>Overdue or missing</small></div>
+        : <><div className="stat"><span>MISSING</span><b>{status.missing}</b><small>Flagged by Canvas or marked by you</small></div><div className="stat"><span>OVERDUE</span><b>{status.overdue}</b><small>Past due · not confirmed missing</small></div></>}
       <div className="stat"><span>UPCOMING WORK</span><b>{status.upcoming}</b><small>Still on your list</small></div>
     </div>;
+  },
+  "missing-work": ({ ctx, config, showSources }) => {
+    const data = missingWork(ctx, str(config.scope, "period"), str(config.course, "all"), num(config.limit, 5));
+    return <>
+      <div className="dash-stats dash-stats-tight">
+        <div className="stat"><span>MISSING</span><b>{data.missing}</b><small>{data.confirmedByCanvas} flagged by Canvas</small></div>
+        <div className="stat"><span>OVERDUE</span><b>{data.overdue}</b><small>Not confirmed missing</small></div>
+        <div className="stat"><span>AWAITING GRADE</span><b>{data.awaitingGrade}</b><small>Submitted · not missing</small></div>
+      </div>
+      <p className="dash-fine">{data.label}{data.courses.length ? " · " + data.courses.map(row => (row.course?.code ?? "Course") + " " + row.total).join(" · ") : ""}</p>
+      {data.items.length ? <ul className="dash-list">{data.items.map(item => <li key={item.assignment.id} className={"dash-row" + (item.status === "missing" ? " is-attention" : "")}><i aria-hidden="true"/>
+        <span><small>{item.dueDate ? "Due " + formatLocalDate(item.dueDate, "short") : "No due date"} · {findCourse(ctx, item.assignment.courseId)?.code ?? "Course"}</small><NavLink to={"/assignments/" + encodeURIComponent(item.assignment.id)}><b>{item.assignment.title}</b></NavLink><small>{STATUS_LABELS[item.status]}{item.status === "missing" ? (item.certainty === "canvas" ? " · Canvas" : " · marked by you") : ""}</small></span>
+        <Source source={item.assignment.source} show={showSources}/></li>)}</ul>
+        : <Empty>Nothing missing or overdue in {data.label === "Current work" ? "your current work" : data.label}.</Empty>}
+      <More shown={data.items.length} total={data.total} to="/assignments?view=attention"/>
+    </>;
+  },
+  "marking-period": ({ ctx }) => {
+    const period = ctx.period;
+    if (!period?.configured) return <Empty>No marking periods yet. <NavLink to="/settings#academic-calendar">Add your school's periods in Settings</NavLink> — NORTHSTAR never guesses them.</Empty>;
+    const current = period.current;
+    const next = period.next ? <p className="dash-fine">Next: {period.next.name} starts {formatLocalDate(period.next.startsOn, "short")}{period.daysUntilNext !== null ? " · in " + period.daysUntilNext + (period.daysUntilNext === 1 ? " day" : " days") : ""}</p> : null;
+    if (!current) return <><p className="dash-period-name">Between marking periods</p>{next ?? <p className="dash-fine">No later period is set up.</p>}</>;
+    const percent = Math.round((period.progress ?? 0) * 100);
+    return <>
+      <p className="dash-period-name">{current.name}</p>
+      <p className="dash-fine">{formatLocalDate(current.startsOn, "short")} – {formatLocalDate(current.endsOn, "short")}</p>
+      <div className="dash-bar dash-period-bar" role="progressbar" aria-label={current.name + " progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: percent + "%" }}/></div>
+      <p className="dash-fine"><b>{period.daysRemaining}</b> {period.daysRemaining === 1 ? "day" : "days"} left, including today · {percent}% through</p>
+      {next}
+    </>;
   },
   schedule: ({ ctx, config, showSources }) => {
     const { items, total } = scheduleItems(ctx, str(config.range, "two-days"), config.deadlines !== false, num(config.limit, 5));

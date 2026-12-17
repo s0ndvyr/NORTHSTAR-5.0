@@ -7,6 +7,7 @@ import { localTimeZone } from "../../domain/timezone";
 import { usePrefersReducedMotion, Sheet } from "../shared";
 import { glideBack, useFlip } from "../../motion/motion-hooks";
 import { canvasFreshness, type WidgetContext } from "../../domain/dashboard-data";
+import { useAcademicPeriod } from "../../features/academic-period";
 import { SIZE_LABELS, widgetDefinition, type WidgetSize } from "../../domain/dashboard-widgets";
 import {
   DASHBOARD_MODES, LIMITS, activeLayoutOf, addWidget, columnsFor, configureWidget, discardLayoutChanges, duplicateWidget, editDraft, hasUnsavedChanges, moveWidget, newId,
@@ -87,7 +88,8 @@ export function DashboardStudio({ view, fullView }: { view: AcademicSnapshot; fu
   const [gridBox, width] = useWidth<HTMLDivElement>();
   const columns = columnsFor(width, layout.columns);
   const recentlyAdded = useRef<string | null>(null);
-  const ctx: WidgetContext = useMemo(() => ({ view, fullView, index, now, timeZone }), [view, fullView, index, now, timeZone]);
+  const academicPeriod = useAcademicPeriod();
+  const ctx: WidgetContext = useMemo(() => ({ view, fullView, index, now, timeZone, coursework: academicPeriod.coursework, period: academicPeriod.resolved }), [view, fullView, index, now, timeZone, academicPeriod.coursework, academicPeriod.resolved]);
   const freshness = canvasFreshness(index, now);
   const prefs = store.preferences;
   const say = useCallback((message: string) => { setAnnouncement(""); window.setTimeout(() => setAnnouncement(message), 30); }, []);
