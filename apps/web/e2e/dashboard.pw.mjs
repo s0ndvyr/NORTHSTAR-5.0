@@ -362,6 +362,9 @@ test("J85 another tab's saved change is adopted, never overwritten", async ({ pa
 
 for (const viewport of [{ label: "iPad 11 portrait", width: 820, height: 1180, columns: 2 }, { label: "iPad 11 landscape", width: 1180, height: 820, columns: 3 }, { label: "iPad Pro 12.9 landscape", width: 1366, height: 1024, columns: 4 }, { label: "iPad 11 landscape, light theme", width: 1180, height: 820, columns: 3, theme: "light" }]) {
   test(`J86 ${viewport.label}: ${viewport.columns} columns, no horizontal scrolling, 24x24 targets, names and contrast on every editor surface`, async ({ page }) => {
+    // Measures every editor surface (toolbar, menus, library, settings, layouts): about 20 s on a typical CI runner and
+    // over 30 s on a slow one (GitHub run 50129667037), so it has its own limit like the other multi-surface audits.
+    test.setTimeout(90_000);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     if (viewport.theme) await page.evaluate(value => localStorage.setItem("northstar-theme", value), viewport.theme);
     await page.reload();
