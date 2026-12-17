@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   APPEARANCE_KEY, LEGACY_THEME_KEY, loadAppearance, moveCourse, orderCourses, saveAppearance, setCourseColour, setCourseIcon, setCoursePinned, setTheme,
   type AppearanceLoad, type AppearanceStore, type CourseAppearance, type CourseColour, type CourseIcon, type ThemeId,
@@ -66,11 +67,18 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  useEffect(() => { document.documentElement.dataset.theme = store.theme; }, [store.theme]);
+  // Layout effect: <html> (the page behind the app) changes world in the same frame as .app.
+  useLayoutEffect(() => { document.documentElement.dataset.theme = store.theme; }, [store.theme]);
 
   const api = useMemo<AppearanceApi>(() => ({
     store, status, message, theme: store.theme,
-    setTheme: theme => apply(current => setTheme(current, theme)),
+    // Changing world cross-fades where the browser supports View Transitions (Safari 18, Chromium); never with reduced motion.
+    setTheme: theme => {
+      const run = () => apply(current => setTheme(current, theme));
+      const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+      if (typeof doc.startViewTransition === "function" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) doc.startViewTransition(() => flushSync(run));
+      else run();
+    },
     course: id => store.courses[id] ?? {},
     setPinned: (id, pinned) => apply(current => setCoursePinned(current, id, pinned)),
     setColour: (id, colour) => apply(current => setCourseColour(current, id, colour)),

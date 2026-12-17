@@ -371,7 +371,8 @@ test("J158 Theme Worlds: Settings shows a live preview of every world; choosing 
   expect(await page.evaluate(() => localStorage.getItem("northstar-5-academic-demo-v1"))).toBe(academic);
   // A light world switches the browser's colour scheme too.
   await page.getByRole("group", { name: "Workspace theme" }).getByRole("button", { name: "Frost", exact: true }).click();
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
+  // The change runs inside a view transition (a cross-fade), so it lands a frame or two after the click.
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
   await page.goto("/");
   await expect(page.locator(".app")).toHaveAttribute("data-theme", "frost");
 });

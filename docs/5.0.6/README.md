@@ -7,6 +7,8 @@ Worlds · 5.0.6.6 Customization, Integration, Qualification and Acceptance. AI i
 | Document | What it holds |
 |---|---|
 | [OWNER-DECISIONS-5.0.6.md](OWNER-DECISIONS-5.0.6.md) | Owner decisions D-2, D-5, D-6, D-5061-01 (budget), D-5061-02, D-5062-01 (archived-course pinning), D-5062-02; open audit decisions |
+| [DESIGN-LANGUAGE.md](DESIGN-LANGUAGE.md) | Experience Transformation: Midnight provenance (D-1), world architecture, Midnight design language, the six official Theme Worlds |
+| [EXPERIENCE-TRANSFORMATION.md](EXPERIENCE-TRANSFORMATION.md) | Living status of the continuous initiative: what is implemented, tested, deployed and physically verified |
 | [ACCEPTANCE-5.0.6.1.md](ACCEPTANCE-5.0.6.1.md) | Closure of 5.0.6.1: evidence, commits, limitations |
 | [SCOPE-5.0.6.2.md](SCOPE-5.0.6.2.md) | 5.0.6.2 scope, protected functionality, acceptance requirements |
 | [DESIGN-SYSTEM-5.0.6.2.md](DESIGN-SYSTEM-5.0.6.2.md) | Semantic colour roles, migration method and results, course-colour contrast, theme compatibility |
@@ -24,5 +26,5 @@ Worlds · 5.0.6.6 Customization, Integration, Qualification and Acceptance. AI i
 | [HANDOFF-5.0.6.1.md](HANDOFF-5.0.6.1.md) | Handoff, known limitations, deferred work, 5.0.6.2 starting specification |
 | [DESIGN-INTELLIGENCE-AUDIT-5.0.6.0.md](DESIGN-INTELLIGENCE-AUDIT-5.0.6.0.md) | 5.0.6.0 audit, sections A–N: findings, architecture map, UI inventory, preservation map, academic IA, Theme Worlds, motion, customization, iPad, risks, proposed architecture, seven-phase plan, owner decisions D-1…D-9, continuity record and the 5.0.6.1 starting specification |
 
-Status: 5.0.6.0 accepted. 5.0.6.1 (application version 5.0.6) accepted and closed. 5.0.6.2 (application version 5.0.6.1) implemented and qualified locally on `development/5.0.6.2-visual-motion-foundation` (`aa00371`, 26/26 steps) and on GitHub (run 49348400239, success); waiting for the owner's review. Not deployed.
+Status (2026-12-17): 5.0.6.2 accepted and closed (D-5063-01); the Experience Transformation is in progress on `development/5.0.6-experience-transformation` (application 5.0.6.2), see EXPERIENCE-TRANSFORMATION.md. Earlier: 5.0.6.0 accepted. 5.0.6.1 (application version 5.0.6) accepted and closed. 5.0.6.2 (application version 5.0.6.1) implemented and qualified locally on `development/5.0.6.2-visual-motion-foundation` (`aa00371`, 26/26 steps) and on GitHub (run 49348400239, success); waiting for the owner's review. Not deployed.
 Baseline: application 5.0.5.7 (`1f3be7c`), accepted 2026-12-11. Production remains 5.0.5.6.

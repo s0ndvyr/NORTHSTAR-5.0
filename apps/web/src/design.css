@@ -51,8 +51,8 @@ body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),tran
    the preview element applies that world's tokens to it. */
 .world-panel{display:grid;gap:14px}
 .world-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px}
-.world-card{display:grid;gap:6px;align-content:start;padding:8px 8px 12px;border:1px solid rgb(var(--ns-border-subtle) / .14);border-radius:var(--ns-radius-lg);background:rgb(var(--ns-surface-raised) / .55);color:rgb(var(--ns-text-primary));text-align:left;cursor:pointer}
-.world-card.active{border-color:rgb(var(--ns-accent) / .8);box-shadow:0 0 0 1px rgb(var(--ns-accent) / .5),var(--ns-glow)}
+.world-panel .world-card{display:grid;gap:6px;align-content:start;padding:8px 8px 12px;border:1px solid rgb(var(--ns-border-subtle) / .14);border-radius:var(--ns-radius-lg);background:rgb(var(--ns-surface-raised) / .55);color:rgb(var(--ns-text-primary));text-align:left;cursor:pointer}
+.world-panel .world-card.active{border-color:rgb(var(--ns-accent) / .8);box-shadow:0 0 0 1px rgb(var(--ns-accent) / .5),var(--ns-glow)}
 .world-card small{padding:0 4px;color:rgb(var(--ns-text-muted));font-size:10px;line-height:1.45}
 .world-name{display:flex;align-items:center;gap:6px;padding:4px 4px 0;font:600 13px var(--display);color:rgb(var(--ns-text-strong))}
 .world-name svg{color:rgb(var(--ns-text-accent))}
