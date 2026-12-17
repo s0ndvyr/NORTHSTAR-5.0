@@ -20,6 +20,7 @@ on:
   push:
     branches:
       - development/5.0.5.7-developer-console
+      - development/5.0.6.2-visual-motion-foundation
     paths:
       - "apps/web/**"
       - "apps/worker/**"
