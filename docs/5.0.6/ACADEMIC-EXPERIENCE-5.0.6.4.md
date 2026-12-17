@@ -83,9 +83,21 @@ Simulated data only; real Canvas verification needs the owner on the preview.
 | J159–J164 | Updated to the Status menu and badge text |
 | Accessibility journeys | All routes, all seven worlds, 320 px reflow, iPad targets |
 
+### 6.1 Qualification record
+
+| Run | Commit | Result |
+|---|---|---|
+| Local `qualify.sh` (26 steps) | `0636665` | 25 steps passed; the CSP-enforced browser pass had 1 failure: J110 (scheduled sync) timed out waiting for the second automatic refresh after a 31-minute fake-clock fast-forward. It passed in the default and gate-closed passes, 6/6 when repeated, and the CSP pass re-run on its own passed (167 passed, 1 skipped). Vitest 740/740; Worker 109/109; default 166 / 2 skipped; gate closed 166 / 4; Worker journeys 12/12 |
+| GitHub run 50179182453 | `0636665` | Qualification **success** (all browser passes) |
+
+Bundle at `0636665`: JavaScript 957.11 / 975 KiB raw, 281.98 / 288 KiB gzip; CSS 133.61 / 135 KiB raw, 23.83 / 30 KiB
+gzip; total gzip 305.81 / 320 KiB. The 5.0.6.4 version is frozen after this record; the run started by that push is
+the one to approve for the preview.
+
 ## 7. Known limitations
 
 - Canvas announcements and discussion threads are not read (outside the allowlist).
 - "Published" uses Canvas's unlock date when present; Canvas does not give students a publication date otherwise.
 - Due Soon is a fixed 3-day window.
+- J110 (scheduled sync under a fake clock) failed once in one local pass and passed everywhere else; watched.
 - Physical iPad, Pencil and VoiceOver review remain manual.
