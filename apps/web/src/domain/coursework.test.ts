@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, beforeEach, vi } from "vitest";
 import type { AcademicAssignment, AcademicCourse } from "./academic";
 import { calendarProblems, localDateOf, parseAcademicCalendar, periodOfDate, periodsFromTerms, resolveCalendar, suggestPeriods, emptyCalendar, type MarkingPeriod } from "./marking-periods";
-import { classifyCoursework, currentWindow, scopeToCurrentWork, formatLocalDate, groupCoursework, inRange, matchesFilter, needsActionNow, sortCoursework, summarizeCoursework, type CourseworkContext, type CourseworkFacts } from "./coursework";
-import { courseworkStatus, missingWork, type WidgetContext } from "./dashboard-data";
+import { classifyCoursework, currentWindow, scopeToCurrentWork, statusSource, factsFromIndex, formatLocalDate, groupCoursework, inRange, matchesFilter, needsActionNow, sortCoursework, summarizeCoursework, type CourseworkContext, type CourseworkFacts } from "./coursework";
+import { courseworkStatus, missingWork, periodWork, priorityQueue, type WidgetContext } from "./dashboard-data";
 import { ACADEMIC_CALENDAR_KEY, ACADEMIC_CALENDAR_UNREADABLE_KEY, loadAcademicCalendar, saveAcademicCalendar } from "./academic-calendar-store";
 
 const PERIODS: MarkingPeriod[] = [
@@ -216,3 +216,45 @@ describe("5.0.6.3 academic calendar persistence", () => {
     expect(localStorage.getItem(ACADEMIC_CALENDAR_UNREADABLE_KEY)).toBe("{not json");
   });
 });
+
+describe("5.0.6.4 status vocabulary, urgency and period progress", () => {
+  it("open work due within three days is Due Soon; later is Upcoming; the label set is the shared vocabulary", () => {
+    const items = classifyCoursework([work("t", "eng", "2026-12-17T22:00:00Z"), work("s1", "eng", "2026-12-18T15:00:00Z"), work("s3", "eng", "2026-12-20T15:00:00Z"), work("u", "eng", "2026-12-21T15:00:00Z")], context());
+    expect(items.map(item => item.status)).toEqual(["due-today", "due-soon", "due-soon", "upcoming"]);
+  });
+  it("says where every status comes from: Canvas, the student, demo data or NORTHSTAR's reading of the due date", () => {
+    const items = classifyCoursework([
+      work("c", "eng", "2026-12-10T15:00:00Z"), work("p", "eng", "2026-12-10T15:00:00Z", { personalStatus: "missing", source: "northstar" }),
+      work("o", "eng", "2026-12-10T15:00:00Z"), work("d", "eng", "2026-12-10T15:00:00Z", { source: "demo", providerState: { status: "graded", source: "demo", observedAt: "2026-12-11T00:00:00Z" } }),
+    ], context({ c: { missing: true } }));
+    expect(items.map(statusSource)).toEqual(["Canvas", "Yours", "Due date", "Demo"]);
+  });
+  it("most urgent: missing, overdue (oldest first), due today, due soon, upcoming, undated, then finished work", () => {
+    const items = classifyCoursework([work("up", "eng", "2026-12-28T15:00:00Z"), work("od2", "eng", "2026-12-14T15:00:00Z"), work("m", "eng", "2026-12-15T15:00:00Z"), work("od1", "eng", "2026-12-01T15:00:00Z"), work("nd", "eng", null), work("ds", "eng", "2026-12-19T15:00:00Z")], context({ m: { missing: true } }));
+    expect(sortCoursework(items, "urgent").map(item => item.assignment.id)).toEqual(["m", "od1", "od2", "ds", "up", "nd"]);
+  });
+  it("Canvas due-date changes and records Canvas stopped returning become facts (never deleted)", () => {
+    const record = (lifecycle: string) => ({ record: { lifecycle, fields: { unlockAt: null, providerUpdatedAt: null } }, submission: null, history: [{ at: "2026-12-16T10:00:00Z", kind: "changed", fields: ["dueAt"], detail: { dueAt: { from: "2026-12-12T04:59:00Z", to: "2026-12-19T04:59:00Z" } } }] });
+    const index = { assignments: new Map([["a", record("active")], ["b", record("unavailable")]]), courses: new Map() } as unknown as Parameters<typeof factsFromIndex>[0];
+    const facts = factsFromIndex(index, [work("a", "eng", null), work("b", "eng", null)]);
+    expect(facts("a")).toMatchObject({ dueChange: { at: "2026-12-16T10:00:00Z", from: "2026-12-12T04:59:00Z", to: "2026-12-19T04:59:00Z" }, unavailable: false });
+    expect(facts("b")?.unavailable).toBe(true);
+  });
+  it("marking-period progress counts only the current period's dated current work", () => {
+    const assignments = [
+      work("f1", "eng", "2026-12-01T15:00:00Z", { providerState: { status: "graded", source: "canvas", observedAt: "2026-12-02T00:00:00Z" } }),
+      work("m", "eng", "2026-12-05T15:00:00Z"), work("o", "eng", "2026-12-06T15:00:00Z"), work("u", "eng", "2026-12-21T15:00:00Z"),
+      work("mp1", "eng", "2026-10-01T15:00:00Z"), work("nd", "eng", null), work("h", "old", "2019-01-01T15:00:00Z"),
+    ];
+    const cc = context({ m: { missing: true } });
+    const view = { assignments, courses: [course("eng"), course("old")] } as unknown as WidgetContext["view"];
+    const ctx: WidgetContext = { view, fullView: view, index: {} as WidgetContext["index"], now: NOW, timeZone: TZ, coursework: classifyCoursework(assignments, cc), period: cc.calendar };
+    expect(periodWork(ctx)).toEqual({ total: 4, finished: 1, missing: 1, overdue: 1, open: 1, percent: 25 });
+    expect(periodWork({ ...ctx, period: context({}, []).calendar })).toBeNull();
+    // Canvas's own missing flag ranks first in the Priority Queue; past due alone is overdue.
+    // (The dashboard's view is active planning, which never contains historical work.)
+    const current = { ...ctx, view: { ...view, assignments: assignments.filter(item => item.id !== "h") } };
+    expect(priorityQueue(current, "all", 3).map(row => [row.id, row.flag])).toEqual([["m", "missing"], ["mp1", "overdue"], ["o", "overdue"]]);
+  });
+});
+

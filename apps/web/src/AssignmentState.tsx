@@ -21,17 +21,21 @@ export function canStoreV2PersonalData(assignment: Pick<AcademicAssignment, "sou
   return assignment.source === "canvas" || capabilities.localV2;
 }
 
-export function AssignmentStateBadges({ assignment, overdue = false }: { assignment: AcademicAssignment; overdue?: boolean }) {
+/**
+ * The official provider pill and the personal-plan pill. Since 5.0.6.4 a list row passes `showProvider={false}`: its
+ * StatusBadge already shows Submitted/Graded as the official pill, and "overdue" is part of that status, never a second pill.
+ */
+export function AssignmentStateBadges({ assignment, overdue = false, showProvider = true }: { assignment: AcademicAssignment; overdue?: boolean; showProvider?: boolean }) {
   const lifecycle = selectAssignmentLifecycle(assignment);
   const personal = lifecycle.personal ?? (lifecycle.provider ? null : "not_started");
   return <span className="state-badges">
-    {lifecycle.provider && assignment.providerState && <span className={"status-pill status-" + lifecycle.provider} title={providerStateNote(assignment.providerState)}>
+    {showProvider && lifecycle.provider && assignment.providerState && <span className={"status-pill status-" + lifecycle.provider} title={providerStateNote(assignment.providerState)}>
       {PROVIDER_STATUS_LABELS[lifecycle.provider]}<small className="state-provenance">{lifecycle.providerSource === "demo" ? "DEMO DATA" : "FROM CANVAS"}</small>
     </span>}
-    {personal && <span className={"status-pill status-" + personal + " personal-state"}>
+    {personal && !(personal === "missing" && !showProvider) && <span className={"status-pill status-" + personal + " personal-state"}>
       {lifecycle.personallyCompleted && <CheckCircle2 size={10} aria-hidden="true"/>}{PERSONAL_STATUS_SHORT_LABELS[personal]}
     </span>}
-    {overdue && !lifecycle.finishedForPlanning && personal !== "missing" && <span className="status-pill status-missing">Past due</span>}
+    {showProvider && overdue && !lifecycle.finishedForPlanning && personal !== "missing" && <span className="status-pill status-missing">Past due</span>}
     {lifecycle.completedWithoutProviderConfirmation && <small className="state-note">Not confirmed as submitted</small>}
   </span>;
 }

@@ -7,7 +7,12 @@ body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),tran
 
 /* Shell: a floating glass rail and a borderless top bar. */
 @media(min-width:741px){
-  .sidebar{inset:calc(12px + var(--sa-t)) auto calc(12px + var(--sa-b)) calc(12px + var(--sa-l));width:calc(var(--side-w) - 12px);padding-top:22px;padding-bottom:14px;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-xl);background:linear-gradient(180deg,rgb(var(--ns-surface-panel) / .82),rgb(var(--ns-surface-app) / .74));backdrop-filter:blur(var(--ns-blur)) saturate(1.2);box-shadow:inset 0 1px 0 rgb(var(--ns-line-highlight) / var(--ns-panel-sheen)),var(--ns-elevation)}
+  .sidebar{inset:calc(12px + var(--sa-t)) auto calc(12px + var(--sa-b)) calc(12px + var(--sa-l));width:calc(var(--side-w) - 12px);padding-top:22px;padding-bottom:14px;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-xl);background:linear-gradient(180deg,rgb(var(--ns-surface-panel) / .82),rgb(var(--ns-surface-app) / .74));backdrop-filter:blur(var(--ns-blur)) saturate(1.2);box-shadow:inset 0 1px 0 rgb(var(--ns-line-highlight) / var(--ns-panel-sheen)),var(--ns-panel-shadow,none)}
+/* 5.0.6.4: page surfaces sit on the page; only overlays (menus, sheets, palette) float. A panel inside a panel is a section
+   of it, not a second card. A world that wants depth sets --ns-panel-shadow. */
+.panel .panel,.panel .stat,.dash-card .stat{border-color:transparent;background:none;box-shadow:none}
+.dash-card .stat{border-radius:0;border-left-color:var(--line)}
+.dash-card .stat:first-child{border-left-color:transparent}
 }
 .topbar{border-bottom:1px solid rgb(var(--ns-border-subtle) / .06);background:rgb(var(--ns-surface-app) / .42);backdrop-filter:blur(var(--ns-blur)) saturate(1.2)}
 .nav-link{border-radius:var(--ns-radius-md);transition:background-color var(--ns-motion-fast),color var(--ns-motion-fast),scale var(--ns-motion-fast) var(--ns-ease-spring)}
@@ -23,7 +28,7 @@ body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),tran
 .ns-menu,.command-palette,.notification-panel{border-radius:var(--ns-radius-lg);background:rgb(var(--ns-surface-panel) / .96);backdrop-filter:blur(var(--ns-blur));box-shadow:var(--ns-elevation)}
 
 /* Controls: pill buttons, soft wells for inputs, round icon actions. */
-.primary-action,.quiet-action,.command-trigger,.theme-choice{border-radius:var(--ns-radius-pill)}
+.primary-action,.quiet-action,.command-trigger{border-radius:var(--ns-radius-pill)}
 .primary-action{border:0;background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)));color:rgb(var(--ns-text-on-accent));box-shadow:var(--ns-glow);font-weight:600}
 .primary-action:hover{background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent-bright)));transform:none}
 .quiet-action{border-color:rgb(var(--ns-border-subtle) / .16);background:rgb(var(--ns-surface-raised) / .7);color:rgb(var(--ns-text-primary))}

@@ -189,17 +189,17 @@ test("J164 Canvas facts drive the classification: Canvas's missing flag, late-bu
   const freshness = page.locator(".canvas-freshness");
   await expect(freshness).toContainText(/Canvas data is current · last read/);
   await expect(freshness).toContainText("checked every 30 min while open");
-  const quick = name => page.getByRole("group", { name: "Quick views" }).getByRole("button", { name, exact: true });
+  const status = value => page.getByLabel("Show status").selectOption(value);
   const row = title => page.locator(".assignment-row", { hasText: title });
-  await quick("Missing").click();
+  await status("missing");
   await expect(row("Lab Safety Acknowledgement")).toHaveCount(1);
   await expect(row("Lab Safety Acknowledgement").locator(".cw-line")).toContainText("Canvas marks this missing");
   await expect(row("Reading Response: Chapter 9")).toHaveCount(0);
-  await quick("Awaiting grade").click();
-  await expect(row("Reading Response: Chapter 9").locator(".cw-status")).toHaveText("Submitted · awaiting grade");
+  await status("submitted");
+  await expect(row("Reading Response: Chapter 9").locator(".cw-status")).toHaveText("SubmittedFROM CANVAS");
   await expect(row("Reading Response: Chapter 9").locator(".cw-line")).toContainText("Late in Canvas");
   // The concluded course's work (General Chemistry I, due 200 days ago) is not current work, and is kept.
-  await quick("All").click();
+  await status("all");
   await expect(row("Final Exam")).toHaveCount(0);
   await page.getByLabel(/Include archived and concluded courses/).check();
   await expect(row("Final Exam")).toHaveCount(1);

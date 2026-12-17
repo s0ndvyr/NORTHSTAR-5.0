@@ -50,25 +50,26 @@ test("J159 work from earlier years is never current: kept under History, absent 
 
 test("J160 missing is never inferred from a date: Canvas or you mark it; past due alone is overdue; submitted and graded are neither", async ({ page }) => {
   await page.goto("/assignments");
-  await page.getByRole("group", { name: "Quick views" }).getByRole("button", { name: "Missing", exact: true }).click();
+  await page.getByLabel("Show status").selectOption("missing");
   await expect(row(page, "Primary source discussion")).toHaveCount(1);
   await expect(row(page, "Primary source discussion").locator(".cw-line")).toContainText("You marked this missing");
   await expect(row(page, "Research response")).toHaveCount(0);
-  await page.getByRole("group", { name: "Quick views" }).getByRole("button", { name: "Overdue", exact: true }).click();
+  await page.getByLabel("Show status").selectOption("overdue");
   await expect(row(page, "Research response")).toHaveCount(1);
   await expect(row(page, "Research response").locator(".cw-line")).toContainText("Canvas has not marked it missing");
   for (const title of ["Reading reflection", "Lab preparation worksheet", "Primary source discussion"]) await expect(row(page, title)).toHaveCount(0);
   // The overview counts are the same classification, and each opens its view.
   const overview = page.getByRole("group", { name: "Coursework overview" });
-  await overview.getByRole("button", { name: /Awaiting grade/ }).click();
+  await overview.getByRole("button", { name: /Awaiting Grade/ }).click();
   await expect(row(page, "Lab preparation worksheet")).toHaveCount(1);
-  await expect(row(page, "Lab preparation worksheet").locator(".cw-status")).toHaveText("Submitted · awaiting grade");
+  await expect(row(page, "Lab preparation worksheet").locator(".cw-status")).toHaveText("SubmittedDEMO DATA"); // official status, labelled with its source
+  await expect(row(page, "Lab preparation worksheet").locator(".cw-line")).toContainText("Awaiting grade · not missing");
   // Active filters are visible and clear together.
   await page.getByLabel("Search assignments").fill("worksheet");
   await expect(page.getByLabel("Active filters").locator(".filter-chip")).toHaveCount(2); // the search and the quick view
   await page.getByLabel("Active filters").getByRole("button", { name: "Clear all" }).click();
   await expect(page.getByLabel("Search assignments")).toHaveValue("");
-  await expect(page.getByRole("group", { name: "Quick views" }).getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Show status")).toHaveValue("all");
 });
 
 test("J161 date headers, sorting and grouping; the detail page keeps the list's order and filters for back, previous and next", async ({ page }) => {
@@ -87,7 +88,7 @@ test("J161 date headers, sorting and grouping; the detail page keeps the list's 
   }, decodeURIComponent(due.split("/").pop()))];
   if (localDate) expect(headerText).toBe(localDate);
   await page.getByLabel("Sort assignments").selectOption("due-desc");
-  await page.getByRole("group", { name: "Quick views" }).getByRole("button", { name: "Upcoming", exact: true }).click();
+  await page.getByLabel("Show status").selectOption("upcoming");
   const order = await rows(page).locator("h3 a").allTextContents();
   expect(order.length).toBeGreaterThan(1);
   await rows(page).locator("h3 a").first().click();
@@ -99,7 +100,7 @@ test("J161 date headers, sorting and grouping; the detail page keeps the list's 
   await nav.getByRole("link", { name: /Previous/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(order[0]);
   await nav.getByRole("link", { name: "Back to Assignments" }).click();
-  await expect(page.getByRole("group", { name: "Quick views" }).getByRole("button", { name: "Upcoming", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Show status")).toHaveValue("upcoming");
   await expect(page.getByLabel("Sort assignments")).toHaveValue("due-desc");
   await expect(page.getByLabel("Group assignments by")).toHaveValue("date");
 });
@@ -171,7 +172,7 @@ test("J163 a course's Work tab is chronological (newest first, dated headers) an
   const stats = page.getByRole("group", { name: "Current work in this course" });
   await stats.getByRole("link", { name: /Overdue/ }).click();
   await expect(page).toHaveURL(/\/courses\/eng-204\/work\?view=overdue$/);
-  await expect(page.getByRole("group", { name: "Quick views" }).getByRole("button", { name: "Overdue", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Show status")).toHaveValue("overdue");
   // Status chips and counts keep WCAG AA contrast in every Theme World.
   for (const world of ["midnight", "nebula", "ember", "glass", "frost", "aurora", "light"]) {
     await page.evaluate(value => { localStorage.removeItem("northstar-5-appearance-v1"); localStorage.setItem("northstar-theme", value); }, world);
@@ -181,4 +182,34 @@ test("J163 a course's Work tab is chronological (newest first, dated headers) an
     const { failing } = await page.evaluate(measureContrast);
     expect(failing.map(item => `${world}: ${item.ratio}:1 for "${item.text}"`)).toEqual([]);
   }
+});
+
+// 5.0.6.4 (J165): the missing-work command center. Demo data only.
+test("J165 saved views give one-tap answers: Needs Attention is sorted by urgency, the course strip narrows it, and every row shows one status", async ({ page }) => {
+  await page.goto("/assignments");
+  const views = page.getByRole("group", { name: "Saved views" });
+  await views.getByRole("button", { name: "Needs Attention" }).click();
+  await expect(views.getByRole("button", { name: "Needs Attention" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Sort assignments")).toHaveValue("urgent");
+  await expect(page.getByLabel("Show status")).toHaveValue("attention");
+  await expect(rows(page).locator("h3")).toHaveText(["Primary source discussion", "Research response — Draft 2"]);
+  // Each row shows its status once: the badge, never a second "Past due" or duplicate "Missing" pill.
+  await expect(row(page, "Research response").locator(".status-pill.status-missing")).toHaveCount(0);
+  await expect(row(page, "Primary source discussion").locator(".cw-status")).toHaveCount(1);
+  await expect(row(page, "Primary source discussion").locator(".cw-status")).toHaveText("MissingYOURS");
+  // Which courses the work comes from; one tap narrows the list to that course.
+  const strip = page.getByRole("group", { name: "By course" });
+  await expect(strip.getByRole("button")).toHaveText(["ENG 2041", "HIS 2101"]);
+  await strip.getByRole("button", { name: /HIS 210/ }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(views.getByRole("button", { name: "Needs Attention" })).toHaveAttribute("aria-pressed", "false"); // a course filter is not the saved view
+  await views.getByRole("button", { name: "All Missing Work" }).click();
+  await expect(rows(page).locator("h3")).toHaveText(["Primary source discussion"]);
+  await expect(page.getByLabel("Sort assignments")).toHaveValue("missing-first");
+  // The same badges appear on the dashboard and in search.
+  await page.goto("/");
+  await expect(page.locator(".dash-card .cw-status").first()).toBeVisible();
+  await page.getByRole("button", { name: "Open command palette" }).click();
+  await page.getByLabel("Search NORTHSTAR").fill("Primary source");
+  await expect(page.getByRole("option", { name: /Primary source discussion/ }).locator(".cw-status")).toHaveText("MissingYOURS");
 });

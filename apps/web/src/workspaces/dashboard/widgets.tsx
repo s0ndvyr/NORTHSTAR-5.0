@@ -4,14 +4,15 @@ import { ArrowUpRight, Check } from "lucide-react";
 import type { RecordSource } from "../../domain/academic";
 import { KIND_LABELS, type CalendarItem } from "../../domain/calendar-model";
 import {
-  SOURCE_LABELS, countdownTarget, courseRows, courseworkStatus, missingWork, customMetric, deadlineChart, deadlineList, examReadiness, findCourse, gradeRows,
+  SOURCE_LABELS, countdownTarget, courseRows, courseworkStatus, missingWork, periodWork, customMetric, deadlineChart, deadlineList, examReadiness, findCourse, gradeRows,
   milestoneRows, monthDays, priorityQueue, progressSummary, reminderItems, resourceRows, scheduleItems, statusBreakdown, studyQueue,
   termProgress, upcomingWork, weekDays, workloadSummary, type WidgetContext,
 } from "../../domain/dashboard-data";
 import type { ListItem } from "../../domain/dashboard-widgets";
 import { safeExternalUrl } from "../../domain/external-links";
 import { ServicesCard } from "./ServicesCard";
-import { STATUS_LABELS, formatLocalDate } from "../../domain/coursework";
+import { formatLocalDate } from "../../domain/coursework";
+import { StatusBadge } from "../../features/StatusBadge";
 
 /** What every widget body receives. `update` changes this instance's own settings (personal widgets only). */
 export interface WidgetBodyProps { ctx: WidgetContext; config: Record<string, unknown>; showSources: boolean; update: (config: Record<string, unknown>) => void }
@@ -30,6 +31,11 @@ function relative(at: number, now: number): string {
   return days >= 0 ? "in " + days + " days" : Math.abs(days) + " days ago";
 }
 const Source = ({ source, show }: { source: RecordSource | "term" | "yours"; show: boolean }) => show ? <span className={"dash-src src-" + source}>{source === "term" ? "Term" : source === "yours" ? "Yours" : SOURCE_LABELS[source]}</span> : null;
+/** The shared status badge for a dashboard row, from the classification the card already has (5.0.6.4). */
+function RowStatus({ ctx, id, fallback = null }: { ctx: WidgetContext; id: string | undefined; fallback?: ReactNode }) {
+  const item = id ? ctx.coursework?.find(entry => entry.assignment.id === id) : undefined;
+  return item ? <StatusBadge item={item} compact/> : <>{fallback}</>;
+}
 const Empty = ({ children }: { children: ReactNode }) => <p className="dash-empty">{children}</p>;
 const More = ({ shown, total, to }: { shown: number; total: number; to: string }) => total > shown ? <NavLink className="dash-more" to={to}>+{total - shown} more <ArrowUpRight size={12}/></NavLink> : null;
 
@@ -45,7 +51,7 @@ function ItemRow({ item, ctx, showSources }: { item: CalendarItem; ctx: WidgetCo
   return <li className={"dash-row kind-" + item.kind + (item.attention ? " is-attention" : "")}>
     <i aria-hidden="true"/>
     <span><small>{fmtDay(item.start, ctx.timeZone)} · {item.allDay ? "All day" : (item.kind === "deadline" ? "Due " : "") + fmtTime(item.start, ctx.timeZone)}</small><b>{item.title}</b><small>{KIND_LABELS[item.kind]}{code ? " · " + code : ""}{item.adjusted ? " · your adjustment" : ""}</small></span>
-    <Source source={item.source} show={showSources}/>
+    {item.kind === "deadline" && <RowStatus ctx={ctx} id={item.assignmentId}/>}<Source source={item.source} show={showSources}/>
   </li>;
 }
 
@@ -104,7 +110,7 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
       </div>
       <p className="dash-fine">{data.label}{data.courses.length ? " · " + data.courses.map(row => (row.course?.code ?? "Course") + " " + row.total).join(" · ") : ""}</p>
       {data.items.length ? <ul className="dash-list">{data.items.map(item => <li key={item.assignment.id} className={"dash-row" + (item.status === "missing" ? " is-attention" : "")}><i aria-hidden="true"/>
-        <span><small>{item.dueDate ? "Due " + formatLocalDate(item.dueDate, "short") : "No due date"} · {findCourse(ctx, item.assignment.courseId)?.code ?? "Course"}</small><NavLink to={"/assignments/" + encodeURIComponent(item.assignment.id)}><b>{item.assignment.title}</b></NavLink><small>{STATUS_LABELS[item.status]}{item.status === "missing" ? (item.certainty === "canvas" ? " · Canvas" : " · marked by you") : ""}</small></span>
+        <span><small>{item.dueDate ? "Due " + formatLocalDate(item.dueDate, "short") : "No due date"} · {findCourse(ctx, item.assignment.courseId)?.code ?? "Course"}</small><NavLink to={"/assignments/" + encodeURIComponent(item.assignment.id)}><b>{item.assignment.title}</b></NavLink></span><StatusBadge item={item} compact/>
         <Source source={item.assignment.source} show={showSources}/></li>)}</ul>
         : <Empty>Nothing missing or overdue in {data.label === "Current work" ? "your current work" : data.label}.</Empty>}
       <More shown={data.items.length} total={data.total} to="/assignments?view=attention"/>
@@ -117,11 +123,13 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
     const next = period.next ? <p className="dash-fine">Next: {period.next.name} starts {formatLocalDate(period.next.startsOn, "short")}{period.daysUntilNext !== null ? " · in " + period.daysUntilNext + (period.daysUntilNext === 1 ? " day" : " days") : ""}</p> : null;
     if (!current) return <><p className="dash-period-name">Between marking periods</p>{next ?? <p className="dash-fine">No later period is set up.</p>}</>;
     const percent = Math.round((period.progress ?? 0) * 100);
+    const work = periodWork(ctx);
     return <>
       <p className="dash-period-name">{current.name}</p>
       <p className="dash-fine">{formatLocalDate(current.startsOn, "short")} – {formatLocalDate(current.endsOn, "short")}</p>
       <div className="dash-bar dash-period-bar" role="progressbar" aria-label={current.name + " progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: percent + "%" }}/></div>
       <p className="dash-fine"><b>{period.daysRemaining}</b> {period.daysRemaining === 1 ? "day" : "days"} left, including today · {percent}% through</p>
+      {work && <p className="dash-fine dash-period-work">{work.total ? <><b>{work.finished}</b> of {work.total} finished · <NavLink to="/assignments?view=missing">{work.missing} missing</NavLink> · {work.overdue} overdue · {work.open} still to do</> : "No dated work in this period yet."}</p>}
       {next}
     </>;
   },
@@ -149,12 +157,12 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
     const rows = priorityQueue(ctx, str(config.course, "all"), num(config.limit, 5));
     if (!rows.length) return <Empty>No open work. You are all caught up.</Empty>;
     return <ul className="dash-list">{rows.map(row => <li key={row.id} className={"dash-row flag-" + row.flag}><i aria-hidden="true"/><span><b><NavLink to={"/assignments/" + row.id}>{row.title}</NavLink></b><small>{row.courseCode} · {row.dueAt ? "Due " + fmtDay(Date.parse(row.dueAt), ctx.timeZone) : "No official due date"} · {row.state}</small></span>
-      <em className={"dash-flag flag-" + row.flag}>{{ missing: "MISSING", overdue: "OVERDUE", today: "DUE TODAY", high: "HIGH", next: "UP NEXT" }[row.flag]}</em></li>)}</ul>;
+      <RowStatus ctx={ctx} id={row.id} fallback={<em className={"dash-flag flag-" + row.flag}>{{ missing: "MISSING", overdue: "OVERDUE", today: "DUE TODAY", high: "HIGH", next: "UP NEXT" }[row.flag]}</em>}/></li>)}</ul>;
   },
   "upcoming-work": ({ ctx, config, showSources }) => {
     const rows = upcomingWork(ctx, str(config.course, "all"), num(config.limit, 6));
     if (!rows.length) return <Empty>No open assignments.</Empty>;
-    return <ul className="dash-list">{rows.map(row => <li key={row.id} className={"dash-row flag-" + row.flag}><i aria-hidden="true"/><span><b><NavLink to={"/assignments/" + row.id}>{row.title}</NavLink></b><small>{row.courseCode} · {row.dueAt ? relative(Date.parse(row.dueAt), ctx.now) : "No official due date"}{row.targetAt ? " · your target " + fmtDay(Date.parse(row.targetAt), ctx.timeZone) : ""}</small></span><Source source={row.source} show={showSources}/></li>)}</ul>;
+    return <ul className="dash-list">{rows.map(row => <li key={row.id} className={"dash-row flag-" + row.flag}><i aria-hidden="true"/><span><b><NavLink to={"/assignments/" + row.id}>{row.title}</NavLink></b><small>{row.courseCode} · {row.dueAt ? relative(Date.parse(row.dueAt), ctx.now) : "No official due date"}{row.targetAt ? " · your target " + fmtDay(Date.parse(row.targetAt), ctx.timeZone) : ""}</small></span><RowStatus ctx={ctx} id={row.id}/><Source source={row.source} show={showSources}/></li>)}</ul>;
   },
   checklist: ({ config, update }) => {
     const items = (Array.isArray(config.items) ? config.items : []) as ListItem[];

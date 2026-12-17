@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { StatusFor } from "../features/StatusBadge";
 import { NavLink, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight, ChevronLeft, ChevronRight, Pencil, Plus, Repeat, Save, Trash2 } from "lucide-react";
 import type { AcademicEvent, AcademicEventKind, AcademicSnapshot, EventActivity, EventRecurrence } from "../domain/academic";
@@ -202,7 +203,7 @@ function AgendaView({ items, today, timeZone, courseCode, onEdit, onDelete, onOp
     {grouped.get(day)!.map(item => <div className={"calendar-item" + (item.finished ? " calendar-item-finished" : "")} key={item.key}>
       <i className={dotClass(item)}/>
       <span><b><button type="button" className="link-button" onClick={() => onOpen(item)}>{item.title}</button></b><small>{KIND_LABELS[item.kind].toUpperCase()} · {courseCode(item.courseId)} · <span className="origin-label">{originLabel(item.source)}</span>{item.kind === "deadline" ? " · " + item.stateText + (item.finished ? " ✓" : "") : ""}{item.series ? " · Repeats" + (item.overridden ? " (changed for this date)" : "") : ""}{item.invalidRange ? " · ends before it starts in Canvas" : ""}{item.adjusted ? " · your adjustment" + (item.adjustmentOutdated ? " (Canvas changed since)" : "") : ""}</small>{item.notes && <small>{item.notes}</small>}</span>
-      <span className="calendar-time">{itemTime(item, timeZone)}</span>
+      {item.kind === "deadline" && <StatusFor id={item.assignmentId} compact/>}<span className="calendar-time">{itemTime(item, timeZone)}</span>
       {item.editPath === "assignment" && item.assignmentId && <NavLink className="icon-action" aria-label={"Edit " + item.title + " through its assignment"} to={"/assignments/" + item.assignmentId}><Pencil size={13}/></NavLink>}
       {item.editPath !== "assignment" && <button className="icon-action" aria-label={(item.editPath === "adjust" ? "Adjust " : "Edit ") + item.title} onClick={() => onEdit(item)}><Pencil size={13}/></button>}
       {(canDelete(item) || (item.series && item.editPath === "direct")) && <button className="icon-action" aria-label={(item.series ? "Skip " : "Delete ") + item.title} onClick={() => onDelete(item)}><Trash2 size={13}/></button>}
@@ -293,6 +294,7 @@ function ItemDetail({ item, timeZone, view, onEdit, onDelete, expanded = false }
   return <article className={"cal-detail kind-" + item.kind + (item.finished ? " is-finished" : "")}>
     <div className="cal-detail-head"><i aria-hidden="true"/><div><b>{item.title}</b><small>{KIND_LABELS[item.kind]} · {course?.code ?? "Personal"} · <span className="origin-label">{originLabel(item.source)}</span>{item.source === "canvas" ? (item.adjusted ? " · adjusted for you" : " · read-only in Canvas") : ""}</small></div></div>
     <p className="cal-detail-time">{itemTime(item, timeZone)}{!item.allDay && !item.point && dateKeyOf(item.start, timeZone) !== dateKeyOf(item.end - 1, timeZone) ? " (ends the next day or later)" : ""}{eventZone && !item.allDay ? " · " + formatTime(item.start, eventZone) + " in " + eventZone : ""}</p>
+    {item.kind === "deadline" && <StatusFor id={item.assignmentId}/>}
     {item.kind === "deadline" && <p className="editor-hint">Official due date from the assignment · {item.stateText}{item.finished ? " ✓" : ""}. A personal target, if any, is shown separately as “Your target”. {item.source === "canvas" ? "Canvas sets the official due date; open the assignment to set your own target date and notes." : "Open the assignment to change its due date, target and notes."}</p>}
     {item.kind === "target" && <p className="editor-hint">Your own planning target. The official due date is unchanged.</p>}
     {item.series && <p className="editor-hint"><Repeat size={11}/> Part of a repeating series{item.overridden ? "; this date was changed on its own" : ""}.</p>}

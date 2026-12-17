@@ -10,16 +10,30 @@ import { groupAssignmentsForPlanning, matchesStatusFacets, sortAssignments, type
 import { useAcademic, type AssignmentSaveInput } from "../academic-context";
 
 /** Quick views over the classified coursework (5.0.6.3 §5). Each is a status set or a date rule; never a guess. */
+/** Status views (the Status menu). Each is a set of statuses or a date rule from the shared classification; never a guess. */
 export const QUICK_VIEWS = [
-  { id: "all", label: "All" }, { id: "attention", label: "Missing or overdue" }, { id: "missing", label: "Missing" }, { id: "overdue", label: "Overdue" },
-  { id: "today", label: "Due today" }, { id: "week", label: "This week" }, { id: "upcoming", label: "Upcoming" }, { id: "undated", label: "No due date" },
-  { id: "submitted", label: "Awaiting grade" }, { id: "graded", label: "Graded" }, { id: "completed", label: "Done (your mark)" }, { id: "updated", label: "Recently updated" },
+  { id: "all", label: "All statuses" }, { id: "attention", label: "Missing or Overdue" }, { id: "missing", label: "Missing" }, { id: "overdue", label: "Overdue" },
+  { id: "today", label: "Due Today" }, { id: "soon", label: "Due Soon" }, { id: "week", label: "Due This Week" }, { id: "upcoming", label: "Upcoming" }, { id: "undated", label: "No Due Date" },
+  { id: "submitted", label: "Submitted · Awaiting Grade" }, { id: "graded", label: "Graded" }, { id: "completed", label: "Done (yours)" }, { id: "updated", label: "Recently Updated" },
 ] as const;
 export type QuickView = typeof QUICK_VIEWS[number]["id"];
 const QUICK_STATUSES: Partial<Record<QuickView, CourseworkStatus[]>> = {
-  attention: ["missing", "overdue"], missing: ["missing"], overdue: ["overdue"], today: ["due-today"], upcoming: ["due-today", "upcoming"],
+  attention: ["missing", "overdue"], missing: ["missing"], overdue: ["overdue"], today: ["due-today"], soon: ["due-soon"], upcoming: ["due-today", "due-soon", "upcoming"],
   undated: ["undated"], submitted: ["submitted"], graded: ["graded"], completed: ["completed"],
 };
+/**
+ * Saved views (5.0.6.4 §3): the combinations a student actually needs, one tap each. A view sets the range, the status
+ * and a sort; every other filter is cleared, so the result is exactly what the name says.
+ */
+export const SAVED_VIEWS = [
+  { id: "attention", label: "Needs Attention", range: "current", quick: "attention", sort: "urgent" },
+  { id: "missing-period", label: "Missing This Marking Period", range: "period", quick: "missing", sort: "missing-first" },
+  { id: "missing-all", label: "All Missing Work", range: "current", quick: "missing", sort: "missing-first" },
+  { id: "week", label: "Due This Week", range: "current", quick: "week", sort: "due" },
+  { id: "awaiting", label: "Awaiting Grading", range: "current", quick: "submitted", sort: "due-desc" },
+  { id: "everything", label: "All Current Work", range: "current", quick: "all", sort: "due" },
+] as const;
+export type SavedView = typeof SAVED_VIEWS[number];
 export type SortChoice = AssignmentSortMode | Exclude<CourseworkSort, "due-asc" | "updated" | "priority">;
 export type GroupChoice = "planning" | Exclude<CourseworkGrouping, "none">;
 /** "current" = all current work, "period" = the current marking period, "period:<id>" = one period. */
@@ -135,9 +149,17 @@ export function useAssignmentsModel(courseId?: string) {
   if (source !== "all") active.push({ id: "source", label: source === "canvas" ? "Canvas only" : "Your own only", clear: () => set("source")("all") });
   if (dueFrom || dueTo) active.push({ id: "due", label: `Due ${dueFrom || "…"} – ${dueTo || "…"}`, clear: () => setState(current => ({ ...current, dueFrom: "", dueTo: "" })) });
   const clearAll = () => setState(current => ({ ...current, query: "", quick: "all", course: "all", personal: "all", official: "all", source: "all", dueFrom: "", dueTo: "" }));
+  const cleared = !query && personal === "all" && official === "all" && source === "all" && !dueFrom && !dueTo && (courseId !== undefined || state.course === "all");
+  const viewRange = (view: SavedView): RangeChoice => view.range === "period" && !period.resolved.current ? "current" : view.range;
+  const applyView = (view: SavedView) => setState(current => ({ ...current, query: "", personal: "all", official: "all", source: "all", dueFrom: "", dueTo: "", course: courseId ?? "all", range: viewRange(view), quick: view.quick, sort: view.sort }));
+  const activeView = cleared ? SAVED_VIEWS.find(view => viewRange(view) === range && view.quick === quick && view.sort === sort)?.id ?? null : null;
+  /** Which courses the shown missing/overdue work comes from (the course strip; one tap filters to that course). */
+  const flaggedStatuses = quick === "missing" || quick === "overdue" || quick === "attention" ? QUICK_STATUSES[quick]! : null;
+  const byCourse = flaggedStatuses && !courseId ? [...scopedItems.filter(item => flaggedStatuses.includes(item.status)).reduce((map, item) => map.set(item.assignment.courseId, (map.get(item.assignment.courseId) ?? 0) + 1), new Map<string, number>())]
+    .map(([id, total]) => ({ id, total, code: snapshot.courses.find(c => c.id === id)?.code ?? "Personal" })).sort((a, b) => b.total - a.total || a.code.localeCompare(b.code)) : [];
   return {
     snapshot, scoped, scopedItems, filtered, filteredItems, groups, sections, summary, lifecycles, editing, editor, editorCourses, courseOptions, activeIds, inactiveCourses, scopedToCourse: Boolean(courseId),
-    filters: { query, personal, official, course, sort, view, includeArchived, groupBy, range, quick, source, dueFrom, dueTo }, active, clearAll,
+    filters: { query, personal, official, course, sort, view, includeArchived, groupBy, range, quick, source, dueFrom, dueTo }, active, clearAll, applyView, activeView, byCourse,
     resolved: period.resolved, window: period.window, byId: period.byId,
     setQuery: set("query"), setPersonal: set("personal"), setOfficial: set("official"), setCourse: set("course"), setSort: set("sort"), setView: set("view"),
     setIncludeArchived: set("includeArchived"), setGroupBy: set("groupBy"), setRange: set("range"), setQuick: set("quick"), setSource: set("source"),

@@ -137,6 +137,14 @@
     {
       "version": "5.0.6.3",
       "fingerprint": "sha256:d0258c9f7b44a1a44104c2990c7b0a0c724abe6c67236c396b3e58d4bfcd7c63",
+      "frozen": true,
+      "recorded": "2026-12-17",
+      "note": "",
+      "frozenOn": "2026-12-17"
+    },
+    {
+      "version": "5.0.6.4",
+      "fingerprint": "sha256:f54b97279f1044a844b4903ba07ada25f2ec993c4f3b343780e5ea0da3b8ed65",
       "frozen": false,
       "recorded": "2026-12-17",
       "note": ""

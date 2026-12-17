@@ -22,16 +22,25 @@ import { courseState } from "./course-lifecycle";
 import type { ProviderViewIndex } from "./academic-projection";
 import { addDays, daysBetween, localDateOf, periodOfDate, type MarkingPeriod, type ResolvedCalendar } from "./marking-periods";
 
-export type CourseworkStatus = "missing" | "overdue" | "due-today" | "upcoming" | "undated" | "submitted" | "graded" | "completed" | "excused";
+export type CourseworkStatus = "missing" | "overdue" | "due-today" | "due-soon" | "upcoming" | "undated" | "submitted" | "graded" | "completed" | "excused";
 export type CourseworkScope = "current" | "historical" | "inactive-course";
 /** Where the status comes from: Canvas's own submission record, the student's mark, or NORTHSTAR's reading of dates. */
 export type CourseworkCertainty = "canvas" | "personal" | "inferred";
 
+/** One vocabulary everywhere (5.0.6.4). "Overdue" is never "Missing": only Canvas or the student marks work missing. */
 export const STATUS_LABELS: Record<CourseworkStatus, string> = {
-  missing: "Missing", overdue: "Overdue", "due-today": "Due today", upcoming: "Upcoming", undated: "No due date",
-  submitted: "Submitted · awaiting grade", graded: "Graded", completed: "Done (your mark)", excused: "Excused",
+  missing: "Missing", overdue: "Overdue", "due-today": "Due Today", "due-soon": "Due Soon", upcoming: "Upcoming", undated: "No Due Date",
+  submitted: "Submitted", graded: "Graded", completed: "Done", excused: "Excused",
 };
-export const OPEN_STATUSES: readonly CourseworkStatus[] = ["missing", "overdue", "due-today", "upcoming", "undated"];
+export const OPEN_STATUSES: readonly CourseworkStatus[] = ["missing", "overdue", "due-today", "due-soon", "upcoming", "undated"];
+/** Open work due within this many days after today is "Due Soon". */
+export const DUE_SOON_DAYS = 3;
+/** Who the status comes from, shown with every status: Canvas's record, the student's own mark, or NORTHSTAR's reading of the due date. */
+export function statusSource(item: Pick<CourseworkItem, "status" | "certainty">): "Canvas" | "Demo" | "Yours" | "Due date" {
+  if (item.certainty === "personal") return "Yours";
+  if (item.certainty === "canvas") return "Canvas";
+  return item.status === "submitted" || item.status === "graded" ? "Demo" : "Due date";
+}
 
 /** Provider facts for one assignment (from the projection index); all optional, demo and personal work have none. */
 export interface CourseworkFacts {
@@ -45,6 +54,10 @@ export interface CourseworkFacts {
   updatedAt?: string | null;
   termStartsAt?: string | null;
   termEndsAt?: string | null;
+  /** Canvas's last due-date change seen by NORTHSTAR (from the provider history), with the previous and new values. */
+  dueChange?: { at: string; from: string | null; to: string | null } | null;
+  /** Canvas no longer returns the assignment (unpublished, removed or hidden from the student); kept, never deleted. */
+  unavailable?: boolean;
 }
 
 export interface CourseworkContext {
@@ -102,7 +115,7 @@ export function classifyAssignment(assignment: AcademicAssignment, ctx: Coursewo
   else if (lifecycle.markedMissing) { status = "missing"; certainty = "personal"; }
   else if (!assignment.dueAt || !dueDate) status = "undated";
   else if (Date.parse(assignment.dueAt) < ctx.now) status = "overdue";
-  else status = dueDate === today ? "due-today" : "upcoming";
+  else status = dueDate === today ? "due-today" : daysBetween(today, dueDate) <= DUE_SOON_DAYS ? "due-soon" : "upcoming";
   if (lifecycle.providerSource === "demo" && (status === "graded" || status === "submitted")) certainty = "inferred";
 
   const termEnd = facts.termEndsAt ? localDateOf(facts.termEndsAt, ctx.timeZone) : null;
@@ -129,7 +142,11 @@ export function factsFromIndex(index: Pick<ProviderViewIndex, "assignments" | "c
     if (!detail) continue;
     const submission = detail.submission?.fields;
     const term = index.courses.get(assignment.courseId)?.term?.fields;
+    const change = [...detail.history].reverse().find(entry => entry.kind === "changed" && entry.fields.includes("dueAt"));
+    const dueDetail = change?.detail?.dueAt as { from?: unknown; to?: unknown } | undefined;
     facts.set(assignment.id, {
+      dueChange: change ? { at: change.at, from: typeof dueDetail?.from === "string" ? dueDetail.from : null, to: typeof dueDetail?.to === "string" ? dueDetail.to : null } : null,
+      unavailable: detail.record.lifecycle !== "active",
       missing: submission?.missing ?? null, excused: submission?.excused ?? null, late: submission?.late ?? null,
       submittedAt: submission?.submittedAt ?? null, publishedAt: detail.record.fields.unlockAt,
       updatedAt: detail.record.fields.providerUpdatedAt, termStartsAt: term?.startAt ?? null, termEndsAt: term?.endAt ?? null,
@@ -190,12 +207,12 @@ export function matchesFilter(item: CourseworkItem, filter: CourseworkFilter): b
   return true;
 }
 
-export type CourseworkSort = "due-asc" | "due-desc" | "updated" | "published" | "course" | "title" | "missing-first" | "status" | "period" | "priority";
+export type CourseworkSort = "urgent" | "due-asc" | "due-desc" | "updated" | "published" | "course" | "title" | "missing-first" | "status" | "period" | "priority";
 export const SORT_LABELS: Record<CourseworkSort, string> = {
   "due-asc": "Due date: soonest first", "due-desc": "Due date: latest first", updated: "Recently updated", published: "Recently published",
-  course: "Course", title: "Title", "missing-first": "Missing and overdue first", status: "Status", period: "Marking period", priority: "Priority",
+  course: "Course", title: "Title", "missing-first": "Oldest missing first", urgent: "Most urgent", status: "Status", period: "Marking period", priority: "Priority",
 };
-const STATUS_RANK: Record<CourseworkStatus, number> = { missing: 0, overdue: 1, "due-today": 2, upcoming: 3, undated: 4, submitted: 5, completed: 6, graded: 7, excused: 8 };
+const STATUS_RANK: Record<CourseworkStatus, number> = { missing: 0, overdue: 1, "due-today": 2, "due-soon": 3, upcoming: 4, undated: 5, submitted: 6, completed: 7, graded: 8, excused: 9 };
 const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 const dueKey = (item: CourseworkItem) => item.assignment.dueAt ? Date.parse(item.assignment.dueAt) : Number.POSITIVE_INFINITY;
 const stamp = (value: string | null | undefined) => (value ? Date.parse(value) : 0) || 0;
@@ -209,6 +226,8 @@ export function sortCoursework(items: readonly CourseworkItem[], sort: Coursewor
     published: (a, b) => stamp(b.facts.publishedAt) - stamp(a.facts.publishedAt) || byDue(a, b),
     course: (a, b) => (a.course?.code ?? "").localeCompare(b.course?.code ?? "") || byDue(a, b),
     title: (a, b) => a.assignment.title.localeCompare(b.assignment.title),
+    // Most urgent: missing, overdue (oldest first), due today, due soon, upcoming, undated, then finished work.
+    urgent: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || byDue(a, b),
     "missing-first": (a, b) => Math.min(STATUS_RANK[a.status], 2) - Math.min(STATUS_RANK[b.status], 2) || byDue(a, b),
     status: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || byDue(a, b),
     period: (a, b) => (a.period?.startsOn ?? "9999").localeCompare(b.period?.startsOn ?? "9999") || byDue(a, b),
@@ -255,6 +274,7 @@ export interface CourseworkSummary {
   missing: number;
   overdue: number;
   dueToday: number;
+  dueSoon: number;
   dueThisWeek: number;
   upcoming: number;
   submitted: number;
@@ -275,8 +295,9 @@ export function summarizeCoursework(items: readonly CourseworkItem[], today: str
     missing: count(item => item.status === "missing"),
     overdue: count(item => item.status === "overdue"),
     dueToday: count(item => item.status === "due-today"),
+    dueSoon: count(item => item.status === "due-soon"),
     dueThisWeek: count(item => isOpen(item) && item.dueDate !== null && item.dueDate >= today && item.dueDate <= weekEnd),
-    upcoming: count(item => item.status === "upcoming" || item.status === "due-today"),
+    upcoming: count(item => item.status === "upcoming" || item.status === "due-soon" || item.status === "due-today"),
     submitted: count(item => item.status === "submitted"),
     graded: count(item => item.status === "graded"),
     completed: count(item => item.status === "completed"),

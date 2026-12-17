@@ -59,16 +59,17 @@ export function findCourse(ctx: WidgetContext, id: string) { return ctx.fullView
 
 // ---- Assignments ------------------------------------------------------------------------------------------------------
 export interface WorkRow { id: string; title: string; courseCode: string; dueAt: string | null; state: string; flag: "missing" | "overdue" | "today" | "high" | "next"; source: RecordSource; targetAt: string | null }
-function flagOf(item: AcademicAssignment, now: number, timeZone: string): WorkRow["flag"] {
-  if (selectAssignmentLifecycle(item).markedMissing) return "missing";
-  if (isPastDue(item, now)) return "overdue";
+function flagOf(item: AcademicAssignment, now: number, timeZone: string, classified?: CourseworkItem): WorkRow["flag"] {
+  // 5.0.6.4: with the shared classification, Canvas's own missing flag counts as missing too; past due alone stays overdue.
+  if (classified?.status === "missing" || selectAssignmentLifecycle(item).markedMissing) return "missing";
+  if (classified ? classified.status === "overdue" : isPastDue(item, now)) return "overdue";
   if (item.dueAt && dateKeyOf(Date.parse(item.dueAt), timeZone) === dateKeyOf(now, timeZone)) return "today";
   if (item.priority === "urgent" || item.priority === "high") return "high";
   return "next";
 }
 const RANK: Record<WorkRow["flag"], number> = { missing: 0, overdue: 1, today: 2, high: 3, next: 4 };
 function toRow(ctx: WidgetContext, item: AcademicAssignment): WorkRow {
-  return { id: item.id, title: item.title, courseCode: ctx.fullView.courses.find(course => course.id === item.courseId)?.code ?? "Course", dueAt: item.dueAt, state: assignmentStateText(item), flag: flagOf(item, ctx.now, ctx.timeZone), source: item.source, targetAt: item.personalTargetAt ?? null };
+  return { id: item.id, title: item.title, courseCode: ctx.fullView.courses.find(course => course.id === item.courseId)?.code ?? "Course", dueAt: item.dueAt, state: assignmentStateText(item), flag: flagOf(item, ctx.now, ctx.timeZone, ctx.coursework?.find(entry => entry.assignment.id === item.id)), source: item.source, targetAt: item.personalTargetAt ?? null };
 }
 /** The established priority rank (5.0.0 contract): missing → overdue → due today → urgent/high → in progress → due date. */
 export function priorityQueue(ctx: WidgetContext, course: string, limit: number): WorkRow[] {
@@ -102,6 +103,19 @@ export function courseworkStatus(ctx: WidgetContext) {
 function currentItems(ctx: WidgetContext): CourseworkItem[] {
   const ids = new Set(ctx.view.assignments.map(item => item.id));
   return (ctx.coursework ?? []).filter(item => item.scope === "current" && ids.has(item.assignment.id));
+}
+
+/**
+ * Marking-period progress (5.0.6.4): the current period's dated work only (work due in another period, undated work and
+ * history never count), split into finished (submitted, graded, done by you, excused), missing, overdue and still open.
+ */
+export function periodWork(ctx: WidgetContext) {
+  const current = ctx.period?.current;
+  if (!current) return null;
+  const items = currentItems(ctx).filter(item => item.period?.id === current.id);
+  const count = (...statuses: CourseworkItem["status"][]) => items.filter(item => statuses.includes(item.status)).length;
+  const finished = count("submitted", "graded", "completed", "excused");
+  return { total: items.length, finished, missing: count("missing"), overdue: count("overdue"), open: count("due-today", "due-soon", "upcoming"), percent: items.length ? Math.round((finished / items.length) * 100) : null };
 }
 
 /**
