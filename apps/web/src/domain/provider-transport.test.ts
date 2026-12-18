@@ -61,7 +61,7 @@ describe("owner sign-in calls", () => {
     expect(result.message).toMatch(/^The passphrase is not correct\. This server received its passphrase from GitHub on Dec 1[78], 2026, .+; a passphrase changed in GitHub after that works only after the deployment runs again\.$/);
     const unknown = server({ "/api/northstar/v1/owner/login": { status: 401, body: error("unauthorized", "The passphrase is not correct") },
       "/api/northstar/v1/owner/session": { status: 200, body: { configured: true, authenticated: false, passphraseSetAt: null } } });
-    expect((await unknown.client.ownerLogin("x")).message).toBe("The passphrase is not correct.");
+    expect((await unknown.client.ownerLogin("x")).message).toBe("The passphrase is not correct"); // unchanged without a marker
   });
 
   it("logout posts and reports success", async () => {

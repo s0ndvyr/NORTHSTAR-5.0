@@ -117,4 +117,5 @@ a.cw-stat{text-decoration:none}
 .topbar{position:relative;z-index:30;gap:12px}
 .top-actions{min-width:0}.top-actions>*{flex:none;white-space:nowrap}
 .top-actions .preview-state{flex:0 1 auto;min-width:0;max-width:30vw;overflow:hidden;text-overflow:ellipsis}
-.crumb{white-space:nowrap}
+.topbar .crumb{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:900px){.top-actions .preview-state{max-width:16vw}}
