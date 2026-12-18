@@ -153,9 +153,10 @@
     {
       "version": "5.0.6.5",
       "fingerprint": "sha256:672e70782242834c34180abb016e65f69c33eb04fc6979f7ad2f5b644942425e",
-      "frozen": false,
+      "frozen": true,
       "recorded": "2026-12-18",
-      "note": ""
+      "note": "",
+      "frozenOn": "2026-12-18"
     }
   ]
 }

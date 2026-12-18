@@ -128,6 +128,27 @@ No permission prompt is involved. The card is a normal Dashboard Studio card (ca
 
 Physical iPad verification (the Canvas app hand-off, the Home Screen app, VoiceOver) has **not** been performed.
 
+### 7.1 Stability found during qualification
+
+Two journeys intermittently waited the full 30 s (J90 in this milestone's first two qualifications; J110 once in
+5.0.6.4's). J90 reproduced at 2 of 16 runs under parallel load **on the 5.0.6.4 baseline too**. Cause: a card menu closed
+itself on a scroll event whenever its button had moved more than 2 px, and right after a layout switch the card is still
+finishing its entrance animation, so the menu shut as it opened (slow devices can hit this). Menus now close only when
+the page has actually scrolled. The academic-period clock also stopped re-rendering the whole app on every focus event
+(state changes only when the minute changes; the context value is memoized). After both, J90 and J110 passed 24/24 under
+the same load.
+
+### 7.2 Qualification record
+
+| Run | Commit | Result |
+|---|---|---|
+| Local `qualify.sh` | `756345d` | Failed: J100 (the sign-in hint added a period to the server message without an install time) and 20 px overflow on the Canvas page at 768 px. Fixed in `cf393c9` |
+| Local `qualify.sh` | `cf393c9` | Failed: J90 and J110 timeouts (see 7.1). Fixed in `85a8e35` |
+| Local `qualify.sh` (26 steps) | **`85a8e35`** | **ALL STEPS PASSED**, exit 0. Vitest 753/753; Worker 114/114; browser default 170 / 2 skipped, CSP 171 / 1 skipped, gate closed 168 / 4 skipped; Worker journeys 12/12 |
+
+Bundle at `85a8e35`: JavaScript 971.76 / 990 KiB raw, 287.52 / 294 KiB gzip; CSS 136.18 / 140 KiB raw, 24.21 / 30 KiB gzip;
+total gzip 311.73 / 320 KiB (D-5065-01).
+
 ## 8. Known limitations
 
 - The Canvas Student app's handling of `canvas-student://` links is documented by Instructure's app behaviour, not by a
