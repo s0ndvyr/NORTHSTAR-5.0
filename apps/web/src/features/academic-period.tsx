@@ -45,7 +45,9 @@ const studentTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptio
 function useNow(intervalMs = 60_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const tick = () => setNow(Date.now());
+    // 5.0.6.5: state changes only when the minute changes. A focus or visibility event within the same minute no longer
+    // re-renders the whole app (that replaced open menus under a click: journeys J90/J110 under load).
+    const tick = () => setNow(previous => { const next = Date.now(); return Math.floor(next / 60_000) === Math.floor(previous / 60_000) ? previous : next; });
     const timer = window.setInterval(tick, intervalMs);
     const onVisible = () => { if (document.visibilityState === "visible") tick(); };
     document.addEventListener("visibilitychange", onVisible);
@@ -97,8 +99,9 @@ export function useAcademicPeriodState(view: AcademicSnapshot, index: Pick<Provi
     return [...terms.values()].sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? ""));
   }, [index]);
 
-  return {
+  // One stable value per real change, so consumers re-render only when the calendar, the minute or the data change.
+  return useMemo(() => ({
     calendar: load.calendar, loadStatus: load.status, problems: load.problems, resolved, now, timeZone,
     window: classified.window, coursework: classified.items, byId: classified.byId, canvasTerms, save,
-  };
+  }), [load, resolved, now, timeZone, classified, canvasTerms, save]);
 }

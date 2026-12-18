@@ -44,14 +44,17 @@ export function MenuButton({ label, menuLabel, className, children, entries, tit
     if (!open) return;
     const outside = (event: PointerEvent) => { const target = event.target as Node; if (!menu.current?.contains(target) && !button.current?.contains(target)) close(false); };
     const away = () => close(false);
-    // Close on scroll only when the button has really moved: a scroll event that arrives just after opening (the end of
-    // a momentum scroll on iPad, or bringing the button into view) must not shut the menu that was just opened.
-    const anchor = button.current?.getBoundingClientRect();
-    const scrolled = () => { const now = button.current?.getBoundingClientRect(); if (!anchor || !now || Math.abs(now.top - anchor.top) > 2 || Math.abs(now.left - anchor.left) > 2) close(false); };
+    // Close on scroll only when the page has really scrolled. A scroll event just after opening (the end of a momentum
+    // scroll on iPad, or bringing the button into view) must not shut the menu, and neither may the button's own small
+    // movement while its card is still finishing its entrance animation after a layout switch (5.0.6.5: measuring the
+    // button's position closed the menu under a slow device or a busy test machine; J90).
+    const main = document.querySelector("main");
+    const start = main ? { top: main.scrollTop, left: main.scrollLeft } : null;
+    const scrolled = () => { if (!main || !start || Math.abs(main.scrollTop - start.top) > 2 || Math.abs(main.scrollLeft - start.left) > 2) close(false); };
     window.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", away);
-    document.querySelector("main")?.addEventListener("scroll", scrolled, { passive: true });
-    return () => { window.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", away); document.querySelector("main")?.removeEventListener("scroll", scrolled); };
+    main?.addEventListener("scroll", scrolled, { passive: true });
+    return () => { window.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", away); main?.removeEventListener("scroll", scrolled); };
   }, [open, close]);
 
   const onButtonKey = (event: ReactKeyboardEvent) => {
