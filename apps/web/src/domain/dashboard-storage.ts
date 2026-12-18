@@ -87,3 +87,37 @@ export function discardUnreadableDashboardText(): boolean {
   try { store.removeItem(DASHBOARD_UNREADABLE_KEY); return true; } catch { return false; }
 }
 function safeGet(store: Storage, key: string): string | null { try { return store.getItem(key); } catch { return null; } }
+
+// ---- 5.0.6.5 card library preferences (inventory §19) -----------------------------------------------------------------
+/**
+ * localStorage `northstar-5-card-library-v1`: the student's favorite cards and the cards added most recently, so the
+ * library can show them first. Card types only (never layout or academic data); unknown types are dropped when read,
+ * so a card removed in a later build never breaks the library. Losing this key loses only the shortcuts.
+ */
+export const CARD_LIBRARY_KEY = "northstar-5-card-library-v1";
+export interface CardLibraryPrefs { favorites: string[]; recent: string[] }
+const LIBRARY_LIMITS = { favorites: 40, recent: 8 } as const;
+
+export function parseCardLibrary(raw: unknown, known: (type: string) => boolean): CardLibraryPrefs {
+  const list = (value: unknown, max: number) => Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && known(item)))].slice(0, max) : [];
+  const value = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  return { favorites: list(value.favorites, LIBRARY_LIMITS.favorites), recent: list(value.recent, LIBRARY_LIMITS.recent) };
+}
+
+export function loadCardLibrary(known: (type: string) => boolean): CardLibraryPrefs {
+  const store = storage();
+  let text: string | null = null;
+  try { text = store ? store.getItem(CARD_LIBRARY_KEY) : null; } catch { text = null; }
+  try { return parseCardLibrary(text ? JSON.parse(text) : null, known); } catch { return { favorites: [], recent: [] }; }
+}
+
+/** Saves the shortcuts; false when browser storage refused (the library still works for this visit). */
+export function saveCardLibrary(prefs: CardLibraryPrefs): boolean {
+  const store = storage();
+  if (!store) return false;
+  try { store.setItem(CARD_LIBRARY_KEY, JSON.stringify({ favorites: prefs.favorites.slice(0, LIBRARY_LIMITS.favorites), recent: prefs.recent.slice(0, LIBRARY_LIMITS.recent) })); return true; } catch { return false; }
+}
+
+/** The card just added goes to the front of the recent list (no duplicates). */
+export const withRecent = (prefs: CardLibraryPrefs, type: string): CardLibraryPrefs => ({ ...prefs, recent: [type, ...prefs.recent.filter(item => item !== type)].slice(0, LIBRARY_LIMITS.recent) });
+export const toggleFavorite = (prefs: CardLibraryPrefs, type: string): CardLibraryPrefs => ({ ...prefs, favorites: prefs.favorites.includes(type) ? prefs.favorites.filter(item => item !== type) : [...prefs.favorites, type] });

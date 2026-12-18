@@ -10,21 +10,21 @@ const within = { javascriptRawKiB: 650, javascriptGzipKiB: 195, cssRawKiB: 96, c
 
 describe("bundle budget (qualification step)", () => {
   it("uses exactly the approved limits", () => {
-    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 975, javascriptGzipKiB: 288, cssRawKiB: 135, cssGzipKiB: 30, totalGzipKiB: 320 });
+    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 990, javascriptGzipKiB: 294, cssRawKiB: 140, cssGzipKiB: 30, totalGzipKiB: 320 });
   });
 
   it("passes within every limit and exactly at each limit", () => {
     expect(evaluateBundleBudget(within).passed).toBe(true);
-    expect(evaluateBundleBudget({ javascriptRawKiB: 975, javascriptGzipKiB: 288, cssRawKiB: 135, cssGzipKiB: 28 })).toMatchObject({ passed: true, failures: [] });
-    expect(evaluateBundleBudget({ javascriptRawKiB: 975, javascriptGzipKiB: 286, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
-    // D-5064-03: 288 + 30 = 318 is within the combined limit (320), so every part at its limit passes.
-    expect(evaluateBundleBudget({ javascriptRawKiB: 975, javascriptGzipKiB: 288, cssRawKiB: 135, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
+    expect(evaluateBundleBudget({ javascriptRawKiB: 990, javascriptGzipKiB: 290, cssRawKiB: 140, cssGzipKiB: 30 })).toMatchObject({ passed: true, failures: [] });
+    expect(evaluateBundleBudget({ javascriptRawKiB: 990, javascriptGzipKiB: 294, cssRawKiB: 140, cssGzipKiB: 26 })).toMatchObject({ passed: true, failures: [] });
+    // D-5065-01: at 294 + 30 = 324 the unchanged combined limit (320) binds.
+    expect(evaluateBundleBudget({ javascriptRawKiB: 990, javascriptGzipKiB: 294, cssRawKiB: 140, cssGzipKiB: 30 }).failures).toEqual(["Total gzip"]);
   });
 
   it.each([
-    ["JavaScript raw", { javascriptRawKiB: 975.01 }],
-    ["JavaScript gzip", { javascriptGzipKiB: 288.01 }],
-    ["CSS raw", { cssRawKiB: 135.01 }],
+    ["JavaScript raw", { javascriptRawKiB: 990.01 }],
+    ["JavaScript gzip", { javascriptGzipKiB: 294.01 }],
+    ["CSS raw", { cssRawKiB: 140.01 }],
     ["CSS gzip", { cssGzipKiB: 30.01 }],
   ])("fails when %s exceeds its limit", (label, change) => {
     const result = evaluateBundleBudget({ ...within, ...change });
@@ -33,8 +33,7 @@ describe("bundle budget (qualification step)", () => {
   });
 
   it("enforces the combined JavaScript + CSS gzip limit as its own rule", () => {
-    // With today's values (288 + 30 = 318 <= 320) the combined limit cannot fail while both parts pass (recorded for the owner,
-    // D-5064-03). The rule itself is proven with a tighter combined limit.
+    // The combined limit is also proven on its own with a tighter value (D-5065-01: at today's values it binds first).
     expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }).rows.at(-1)).toEqual(["Total gzip", 278, 320]);
     expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }, { ...BUNDLE_BUDGETS, totalGzipKiB: 277 }).failures).toEqual(["Total gzip"]);
     expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 72 }, { ...BUNDLE_BUDGETS, cssGzipKiB: Number.POSITIVE_INFINITY }).failures).toEqual(["Total gzip"]);
@@ -46,7 +45,7 @@ describe("bundle budget (qualification step)", () => {
   });
 
   it("the Vite per-chunk warning threshold equals the JavaScript raw budget (no contradictory warning)", () => {
-    expect(VITE_CHUNK_WARNING_KB).toBe(998); // floor(975 KiB × 1024 / 1000), D-5064-03
+    expect(VITE_CHUNK_WARNING_KB).toBe(1013); // floor(990 KiB × 1024 / 1000), D-5065-01
     expect(VITE_CHUNK_WARNING_KB * 1000).toBeLessThanOrEqual(BUNDLE_BUDGETS.javascriptRawKiB * 1024);
     expect((VITE_CHUNK_WARNING_KB + 1) * 1000).toBeGreaterThan(BUNDLE_BUDGETS.javascriptRawKiB * 1024);
   });
@@ -59,10 +58,10 @@ describe("bundle budget (qualification step)", () => {
       writeFileSync(join(dir, "app.css"), "a{}");
       writeFileSync(join(dir, "app.js"), "x".repeat(1024));
       expect(run()).toBe(0);
-      // 976 KiB of incompressible-enough JavaScript: raw exceeds 975 KiB.
+      // 991 KiB of incompressible-enough JavaScript: raw exceeds 990 KiB.
       let text = ""; let seed = 7;
-      while (text.length < 976 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
-      writeFileSync(join(dir, "app.js"), text.slice(0, 976 * 1024));
+      while (text.length < 991 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
+      writeFileSync(join(dir, "app.js"), text.slice(0, 991 * 1024));
       expect(run()).toBe(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

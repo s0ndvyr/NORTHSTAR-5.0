@@ -91,8 +91,8 @@ test("J149 course tabs: the course header stays in place, only the tab panel ent
   // Same <main> element (not re-mounted): the header did not re-enter.
   await expect(page.locator("main#main-content")).toHaveAttribute("data-marker", "same-page");
   // The tab panel entered with the shared animation and a real offset.
-  const panel = await page.locator(".course-tab-panel").evaluate(element => ({ name: getComputedStyle(element).animationName, y: getComputedStyle(element).getPropertyValue("--ns-enter-y").trim() }));
-  expect(panel).toEqual({ name: "ns-enter", y: "6px" });
+  // Polled: under load the panel can be replaced between locating and reading it (a detached node reads as empty styles).
+  await expect.poll(() => page.locator(".course-tab-panel").evaluate(element => ({ name: getComputedStyle(element).animationName, y: getComputedStyle(element).getPropertyValue("--ns-enter-y").trim() }))).toEqual({ name: "ns-enter", y: "6px" });
   // The pill moved under "Grades" and matches its box.
   const placed = await tabs.evaluate(element => { const active = element.querySelector(".active"); return { x: parseFloat(element.style.getPropertyValue("--seg-x")), w: parseFloat(element.style.getPropertyValue("--seg-w")), left: active.offsetLeft, width: active.offsetWidth }; });
   expect(placed.x).toBe(placed.left);

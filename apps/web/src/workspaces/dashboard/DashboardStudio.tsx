@@ -208,12 +208,12 @@ export function DashboardStudio({ view, fullView }: { view: AcademicSnapshot; fu
 
     <p className="footnote dash-footnote">{index.connected ? (index.mode === "simulated" ? "Simulated provider connected (not Canvas)" : "Canvas connected · read-only") + " · last sync " + (index.lastSuccessfulSync ? new Date(index.lastSuccessfulSync).toLocaleString() : "not yet") + (index.openConflicts.length ? " · " + index.openConflicts.length + " item(s) to review" : "") : source ? source.label.charAt(0) + source.label.slice(1).toLowerCase() + (source.hidesLocalDemo ? "" : " · no Canvas connection") : "No Canvas connection"} · Cards show live workspace data; layouts and personal changes save in this browser only.</p>
 
-    {sheet?.kind === "add" && <CardPicker target={{ kind: "add" }} layout={layout} columns={columns} onClose={finishPicker}
+    {sheet?.kind === "add" && <CardPicker target={{ kind: "add" }} layout={layout} columns={columns} ctx={ctx} onClose={finishPicker}
       onAdd={(type, size) => {
         let added: string | null = null;
         if (editLayout(current => { const next = addWidget(current, type, nowIso(), newId, size); added = next === current ? null : next.widgets.at(-1)!.id; return next; })) { recentlyAdded.current = added; say(cardName(type) + " added at the end of your dashboard."); }
       }} onReplace={() => undefined}/>}
-    {sheet?.kind === "replace" && sheetInstance && <CardPicker target={{ kind: "replace", instance: sheetInstance, title: titleOf(sheetInstance) }} layout={layout} columns={columns} onClose={closeSheet}
+    {sheet?.kind === "replace" && sheetInstance && <CardPicker target={{ kind: "replace", instance: sheetInstance, title: titleOf(sheetInstance) }} layout={layout} columns={columns} ctx={ctx} onClose={closeSheet}
       onAdd={() => undefined} onReplace={type => {
         const position = layout.widgets.findIndex(item => item.id === sheetInstance.id);
         if (editLayout(current => replaceWidget(current, sheetInstance.id, type, nowIso(), newId, columns))) {

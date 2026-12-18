@@ -538,3 +538,22 @@ invents dates and never writes to Canvas. Owner module: `src/domain/academic-cal
 | Backup | The unreadable copy above; academic data, the provider store, the dashboard store and Canvas records are untouched |
 | Rollback | 5.0.6.2 and older ignore both keys; the app works identically without them |
 | Authorization | Owner decision D-5064-02 (5.0.6.3 authorization) |
+
+
+## 19. Application 5.0.6.5 (milestone 5.0.6.4.1) persistence — card library shortcuts (2026-12-18)
+
+Owner directive 5.0.6.4.1 §4 (favorites and recently used cards in the card library). Owner module:
+`src/domain/dashboard-storage.ts` (the Dashboard Studio persistence owner). Docs: docs/5.0.6/QUALITY-OF-LIFE-5.0.6.5.md.
+
+| Storage | Name | Read | Write | Delete | Contents |
+|---|---|---|---|---|---|
+| localStorage | `northstar-5-card-library-v1` | `loadCardLibrary` (validated by `parseCardLibrary`: known card types only, no duplicates, at most 40 favorites and 8 recent; anything unreadable reads as empty) | `saveCardLibrary` when a favorite is toggled or a card is added | None | `{ favorites: string[], recent: string[] }` card type names only. No layout, academic or Canvas data |
+
+**Need, backup and rollback**
+
+| | |
+|---|---|
+| Need | Directive §4: favorites and recently used cards |
+| Backup | Not needed: losing the key loses only the two shortcut lists; layouts and their cards are in `northstar-5-dashboard-v1`, unchanged |
+| Rollback | 5.0.6.4 and older ignore the key |
+| Authorization | Owner directive 5.0.6.4.1 (2026-12-18) |

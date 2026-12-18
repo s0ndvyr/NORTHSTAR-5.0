@@ -121,6 +121,7 @@ describe("5.0.6.3 coursework classification", () => {
     expect(items.filter(item => inRange(item, { kind: "current-period" }, calendar)).map(item => item.assignment.id)).toEqual(["2", "3"]); // open future work stays visible
     expect(items.filter(item => inRange(item, { kind: "period", periodId: "mp1" }, calendar)).map(item => item.assignment.id)).toEqual(["1"]);
     expect(items.filter(item => inRange(item, { kind: "current-year" }, calendar))).toHaveLength(3);
+    expect(items.filter(item => inRange(item, { kind: "previous-periods" }, calendar)).map(item => item.assignment.id)).toEqual(["1"]); // MP1 ended; 2018 is History
   });
   it("without marking periods the current term, or else a 120-day window, defines current work (marked inferred)", () => {
     const none = context({}, []);

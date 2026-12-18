@@ -33,6 +33,7 @@ import { scopeToActiveCourses } from "./domain/course-lifecycle";
 import { scopeToCurrentWork } from "./domain/coursework";
 import { AcademicPeriodContext, useAcademicPeriodState } from "./features/academic-period";
 import { StatusFor } from "./features/StatusBadge";
+import { PeriodIndicator } from "./features/PeriodIndicator";
 // 5.0.6.1: screens are features with a model hook and a view; the shell publishes state and actions once.
 import { AcademicContext, useAcademic, type AcademicContextValue, type AssignmentSaveInput } from "./features/academic-context";
 import { AppearanceProvider, useAppearance } from "./features/appearance/AppearanceProvider";
@@ -87,7 +88,7 @@ function DataSourceBadge({ kind }: { kind: WorkspaceKind }) {
 
 function Topbar({ pathname, onOpenPalette, onToggleNotifications, notificationCount, kind }: { pathname: string; onOpenPalette:()=>void; onToggleNotifications:()=>void; notificationCount:number; kind:WorkspaceKind }) {
   const title = pathname.startsWith("/assignments/") ? "Assignment" : pathname.startsWith("/courses/") ? "Course" : pathname.startsWith("/settings/developer") ? "Developer Console" : pathname === "/" ? "Overview" : pathname.slice(1).replace(/^./, c => c.toUpperCase());
-  return <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{title}</b></div><div className="top-actions"><ConnectivityIndicator/><SyncStatusIndicator index={useProjectionIndex()}/><DataSourceBadge kind={kind}/><span className="demo-state preview-state">{buildBadgeLabel(BUILD_INFO)}</span><button type="button" className="quick command-trigger" onClick={onOpenPalette} aria-label="Open command palette"><Search size={13}/> Search / Go <kbd>⌘ K</kbd></button><button type="button" className="notification-trigger" onClick={onToggleNotifications} aria-label={notificationCount?(`Open notifications, ${notificationCount} items`):"Open notifications"}><Bell size={15}/>{notificationCount>0&&<i>{notificationCount>9?"9+":notificationCount}</i>}</button></div></header>;
+  return <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{title}</b></div><div className="top-actions"><PeriodIndicator/><ConnectivityIndicator/><SyncStatusIndicator index={useProjectionIndex()}/><DataSourceBadge kind={kind}/><span className="demo-state preview-state">{buildBadgeLabel(BUILD_INFO)}</span><button type="button" className="quick command-trigger" onClick={onOpenPalette} aria-label="Open command palette"><Search size={13}/> Search / Go <kbd>⌘ K</kbd></button><button type="button" className="notification-trigger" onClick={onToggleNotifications} aria-label={notificationCount?(`Open notifications, ${notificationCount} items`):"Open notifications"}><Bell size={15}/>{notificationCount>0&&<i>{notificationCount>9?"9+":notificationCount}</i>}</button></div></header>;
 }
 
 function CommandPalette({ snapshot, onClose, onNavigate }: { snapshot:AcademicSnapshot; onClose:()=>void; onNavigate:(path:string)=>void }) {

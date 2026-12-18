@@ -37,7 +37,7 @@ export type SavedView = typeof SAVED_VIEWS[number];
 export type SortChoice = AssignmentSortMode | Exclude<CourseworkSort, "due-asc" | "updated" | "priority">;
 export type GroupChoice = "planning" | Exclude<CourseworkGrouping, "none">;
 /** "current" = all current work, "period" = the current marking period, "period:<id>" = one period. */
-export type RangeChoice = "current" | "period" | `period:${string}` | "history" | "all";
+export type RangeChoice = "current" | "period" | "previous" | `period:${string}` | "history" | "all";
 
 interface QueueState { query: string; personal: PersonalFacet; official: OfficialFacet; course: string; sort: SortChoice; view: "grouped" | "list"; groupBy: GroupChoice; includeArchived: boolean; range: RangeChoice; quick: QuickView; source: "all" | "canvas" | "personal"; dueFrom: string; dueTo: string }
 /**
@@ -50,7 +50,7 @@ export const lastQueue: { ids: string[]; href: string; label: string } = { ids: 
 export function rangeOf(choice: RangeChoice): CourseworkRange {
   if (choice === "period") return { kind: "current-period" };
   if (choice.startsWith("period:")) return { kind: "period", periodId: choice.slice(7) };
-  return choice === "history" ? { kind: "history" } : choice === "all" ? { kind: "all" } : { kind: "current-year" };
+  return choice === "history" ? { kind: "history" } : choice === "all" ? { kind: "all" } : choice === "previous" ? { kind: "previous-periods" } : { kind: "current-year" };
 }
 
 /**

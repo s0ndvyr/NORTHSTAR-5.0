@@ -167,7 +167,7 @@ export const needsActionNow = (item: CourseworkItem) => item.scope === "current"
 // ---- Scopes, filters, sorting and grouping (shared by the Assignments page and course workspaces) --------------------
 
 /** Which work a view covers: the current marking period, a named period, the whole current academic window, or everything. */
-export type CourseworkRange = { kind: "current-period" } | { kind: "period"; periodId: string } | { kind: "current-year" } | { kind: "history" } | { kind: "all" };
+export type CourseworkRange = { kind: "current-period" } | { kind: "period"; periodId: string } | { kind: "previous-periods" } | { kind: "current-year" } | { kind: "history" } | { kind: "all" };
 
 export function inRange(item: CourseworkItem, range: CourseworkRange, calendar: ResolvedCalendar): boolean {
   switch (range.kind) {
@@ -175,6 +175,8 @@ export function inRange(item: CourseworkItem, range: CourseworkRange, calendar: 
     case "history": return item.scope !== "current";
     case "current-year": return item.scope === "current";
     case "period": return item.period?.id === range.periodId;
+    // 5.0.6.5: this school year's marking periods that have ended (never earlier years: those are History).
+    case "previous-periods": return item.scope === "current" && item.period !== null && calendar.periods.some(period => period.id === item.period!.id && period.status === "completed");
     case "current-period":
       // Without a current period (none set up, or between periods), the current academic window is used instead.
       if (!calendar.current) return item.scope === "current";

@@ -11,6 +11,7 @@ import {
 import type { ListItem } from "../../domain/dashboard-widgets";
 import { safeExternalUrl } from "../../domain/external-links";
 import { ServicesCard } from "./ServicesCard";
+import { DeviceCard } from "./DeviceCard";
 import { formatLocalDate } from "../../domain/coursework";
 import { StatusBadge } from "../../features/StatusBadge";
 
@@ -238,6 +239,7 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
     return <div className="dash-metric"><b>{metric.value}</b><small>{({ "open-work": "open assignments", attention: "need attention", deadlines: "deadlines", events: "events", "study-due": "study items due", resources: "resources" } as Record<string, string>)[str(config.source)] ?? "items"}{config.source === "deadlines" || config.source === "events" ? " in " + ({ "1": "today", "7": "7 days", "14": "14 days", "30": "30 days" } as Record<string, string>)[str(config.window, "7")] : ""}</small></div>;
   },
   services: ({ ctx }) => <ServicesCard ctx={ctx}/>,
+  device: () => <DeviceCard/>,
   "exam-prep": ({ ctx, config, showSources }) => {
     const exams = examReadiness(ctx, num(config.limit, 3));
     if (!exams.length) return <Empty>No upcoming exams. In the calendar, set an event's type to Exam to track it here.</Empty>;

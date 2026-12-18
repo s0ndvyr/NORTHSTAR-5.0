@@ -209,3 +209,32 @@ test("J164 Canvas facts drive the classification: Canvas's missing flag, late-bu
   await expect(freshness).toContainText(/Canvas data is current/, { timeout: 30_000 });
   await expect(freshness.getByRole("button", { name: "Refresh now" })).toBeEnabled({ timeout: 30_000 });
 });
+
+// 5.0.6.5 (J169): the two official destinations. Simulated Canvas; the Canvas app itself is not available here, so on
+// the emulated iPad the fallback message is what proves the app hand-off was attempted and not silently lost.
+test("J169 Open in NORTHSTAR goes to the Canvas app (the same course and assignment), Open in Browser to the official page; no link is ever invented", async ({ page }) => {
+  await connect(page);
+  await page.goto("/assignments");
+  await page.goto(await page.locator(".assignment-row h3 a", { hasText: "Lab Report 3: Enzyme Kinetics" }).getAttribute("href"));
+  const actions = page.getByRole("group", { name: "Open the official assignment: Lab Report 3: Enzyme Kinetics" });
+  const browserHref = await actions.getByRole("link", { name: "Open in Browser" }).getAttribute("href");
+  expect(browserHref).toMatch(/^https:\/\/[^/]+\/courses\/\d+\/assignments\/1000000000000000201$/);
+  await expect(actions.getByRole("link", { name: /^Open in NORTHSTAR/ })).toHaveAttribute("href", browserHref); // desktop: the browser
+  // The same page as an iPad: the primary action becomes the Canvas app deep link to the same host and path.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "userAgent", { get: () => "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" }));
+  await page.reload();
+  const app = actions.getByRole("link", { name: /^Open in NORTHSTAR \(the Canvas app\)/ });
+  await expect(app).toHaveAttribute("href", browserHref.replace(/^https:\/\//, "canvas-student://"));
+  await expect(actions.getByRole("link", { name: "Open in Browser" })).toHaveAttribute("href", browserHref);
+  await app.click();
+  await expect(page.locator(".launch-fallback")).toContainText("The Canvas app did not open", { timeout: 5000 });
+  // A Google document from the official instructions opens through its own link in both actions.
+  await page.goto("/assignments");
+  await page.goto(await page.locator(".assignment-row h3 a", { hasText: "Timeline Draft" }).getAttribute("href"));
+  const timeline = page.getByRole("group", { name: "Open the official assignment: Timeline Draft" });
+  await expect(timeline.getByRole("link", { name: /^Open in NORTHSTAR/ })).toHaveAttribute("href", "https://docs.google.com/document/d/simulated-timeline-template/edit");
+  // Rows carry the same pair; a personal assignment has no official page and shows no invented link.
+  await page.goto("/assignments");
+  await expect(page.locator(".assignment-row", { hasText: "Map Exercise" }).getByRole("link", { name: "Open in Browser" })).toHaveAttribute("href", /^https:\/\//);
+  expect(await page.locator("a[href^='canvas-student://']").evaluateAll(links => links.every(link => /^canvas-student:\/\/[^/]+\/courses\/\d+\/assignments\/\d+/.test(link.getAttribute("href"))))).toBe(true);
+});

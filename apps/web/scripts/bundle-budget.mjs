@@ -14,10 +14,13 @@
 // 2026-12-17 (5.0.6.3, D-5064-03): JavaScript raw 925 -> 975, gzip 272 -> 288, combined gzip 300 -> 320 for the
 // academic organization phase (marking periods, Assignments overhaul, coursework widgets). CSS 135 / 30 unchanged.
 // Route splitting with service-worker precaching (audit D-4) remains the planned long-term answer.
+// 2026-12-18 (5.0.6.5, milestone 5.0.6.4.1, D-5065-01): JavaScript raw 975 -> 990, gzip 288 -> 294, CSS raw 135 -> 140
+// for per-widget artwork, widget favorites/recents, the Device widget, assignment launch actions and the top-bar marking
+// period. CSS gzip 30 and combined gzip 320 are unchanged (294 + 30 = 324 > 320, so the combined limit binds again).
 export const BUNDLE_BUDGETS = Object.freeze({
-  javascriptRawKiB: 975,
-  javascriptGzipKiB: 288,
-  cssRawKiB: 135,
+  javascriptRawKiB: 990,
+  javascriptGzipKiB: 294,
+  cssRawKiB: 140,
   cssGzipKiB: 30,
   totalGzipKiB: 320,
 });

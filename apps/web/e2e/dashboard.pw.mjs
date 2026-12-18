@@ -74,7 +74,7 @@ test("J79 card library: search, categories, previews, sizes and data sources; se
   await expect(library).toContainText("No cards match");
   await page.getByLabel("Search cards").fill("note");
   const noteCard = library.locator(".dash-lib-card", { hasText: "Note" }).first();
-  await expect(noteCard.locator(".dash-preview")).toBeVisible();
+  await expect(noteCard.getByRole("img", { name: "Note card illustration" })).toBeVisible(); // 5.0.6.5: each card has its own drawing
   await noteCard.getByLabel("Size for Note").selectOption("small");
   // Adding keeps the library open, so several cards can be added in a row; it reports what was added.
   await page.getByRole("button", { name: "Add Note" }).click();
