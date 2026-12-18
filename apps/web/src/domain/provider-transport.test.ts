@@ -53,6 +53,17 @@ describe("owner sign-in calls", () => {
     expect(await refused.client.ownerLogin("x")).toEqual({ ok: false, message: "Too many failed sign-in attempts. Try again later." });
   });
 
+  it("5.0.6.5: a wrong passphrase says when the server last received its passphrase from GitHub (never anything secret)", async () => {
+    const wrong = server({ "/api/northstar/v1/owner/login": { status: 401, body: error("unauthorized", "The passphrase is not correct") },
+      "/api/northstar/v1/owner/session": { status: 200, body: { configured: true, authenticated: false, passphraseSetAt: "2026-12-18T00:08:11Z" } } });
+    const result = await wrong.client.ownerLogin("not it at all");
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/^The passphrase is not correct\. This server received its passphrase from GitHub on Dec 1[78], 2026, .+; a passphrase changed in GitHub after that works only after the deployment runs again\.$/);
+    const unknown = server({ "/api/northstar/v1/owner/login": { status: 401, body: error("unauthorized", "The passphrase is not correct") },
+      "/api/northstar/v1/owner/session": { status: 200, body: { configured: true, authenticated: false, passphraseSetAt: null } } });
+    expect((await unknown.client.ownerLogin("x")).message).toBe("The passphrase is not correct.");
+  });
+
   it("logout posts and reports success", async () => {
     const { client, calls } = server({ "/api/northstar/v1/owner/logout": { status: 200, body: { authenticated: false } } });
     expect(await client.ownerLogout()).toBe(true);

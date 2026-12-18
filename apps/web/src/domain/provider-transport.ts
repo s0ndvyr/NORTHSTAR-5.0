@@ -262,7 +262,14 @@ export function createBffClient(fetcher: FetchLike = (input, init) => fetch(inpu
         const response = await call(fetcher, "/owner/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passphrase }) });
         if (response.ok) return { ok: true, message: "Signed in to this NORTHSTAR server." };
         const message = errorOf(await json(response)).message;
-        return { ok: false, message: typeof message === "string" ? message.slice(0, 200) : "Sign-in did not succeed (status " + response.status + ")." };
+        const base = typeof message === "string" ? message.slice(0, 200) : "Sign-in did not succeed (status " + response.status + ").";
+        if (response.status !== 401) return { ok: false, message: base };
+        // 5.0.6.5: a passphrase changed in GitHub reaches this server only when its deployment runs again. Say when the
+        // server last received one, so a pending change is recognisable (the time is not secret; nothing else is shown).
+        let setAt: unknown = null;
+        try { setAt = (await json(await call(fetcher, "/owner/session")) as { passphraseSetAt?: unknown } | undefined)?.passphraseSetAt; } catch { /* the hint is optional */ }
+        const when = typeof setAt === "string" && Number.isFinite(Date.parse(setAt)) ? new Date(setAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+        return { ok: false, message: base + (when ? ". This server received its passphrase from GitHub on " + when + "; a passphrase changed in GitHub after that works only after the deployment runs again." : ".") };
       } catch { return { ok: false, message: "The NORTHSTAR server could not be reached." }; }
     },
     /** 5.0.5.7: the owner-only server snapshot (GET /owner/diagnostics). Reads only. */

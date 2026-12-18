@@ -56,6 +56,16 @@ describe("preview workflow (.github/workflows/northstar-preview-deploy.yml)", ()
     expect(workflow).not.toMatch(/claude\/northstar-5-0-1-impl-re525z/);
   });
 
+  it("5.0.6.5: an empty secret listing never replaces the session secret or the credential key of an existing preview database", () => {
+    const step = workflow.slice(workflow.indexOf("name: Preview secrets"), workflow.indexOf("name: Owner sign-in"));
+    expect(step).toMatch(/for attempt in 1 2 3 4/);
+    expect(step).toMatch(/if \[ -z "\$names" \] && \[ "\$\{PREVIEW_DB_ACTION:-\}" != "created" \]; then/);
+    expect(step.indexOf("exit 1")).toBeLessThan(step.indexOf('wanted="NORTHSTAR_BFF_SECRET"'));
+    const owner = workflow.slice(workflow.indexOf("name: Owner sign-in"), workflow.indexOf("name: Live checks"));
+    expect(owner).toMatch(/secret put NORTHSTAR_OWNER_PASSPHRASE_SET_AT/);
+    expect(owner).not.toMatch(/echo "\$NORTHSTAR_OWNER_PASSPHRASE|echo "\$hash/); // neither the passphrase nor its hash is printed
+  });
+
   it("never names the production Worker, database or address in a command, and every wrangler call uses the checked preview configuration", () => {
     const commands = workflow.split("\n").filter(line => !/^\s*#/.test(line) && !/^\s*echo /.test(line) && !/name:/.test(line));
     for (const line of commands) {
@@ -64,7 +74,7 @@ describe("preview workflow (.github/workflows/northstar-preview-deploy.yml)", ()
     }
     const wrangler = workflow.match(/wrangler [^\n|]+/g) ?? [];
     const allowed = [/^wrangler d1 list --json/, /^wrangler d1 create northstar-preview/, /^wrangler d1 migrations (apply|list) DB --remote -c "\$CONFIG"/,
-      /^wrangler deploy -c "\$CONFIG" --message /, /^wrangler secret list -c "\$CONFIG" --format json/, /^wrangler secret put "\$name" -c "\$CONFIG"/, /^wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH -c "\$CONFIG"/];
+      /^wrangler deploy -c "\$CONFIG" --message /, /^wrangler secret list -c "\$CONFIG" --format json/, /^wrangler secret put "\$name" -c "\$CONFIG"/, /^wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_SET_AT -c "\$CONFIG"\s*$/, /^wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH -c "\$CONFIG"/];
     expect(wrangler.length).toBeGreaterThanOrEqual(7);
     for (const call of wrangler) expect(allowed.some(pattern => pattern.test(call)), call).toBe(true);
     expect(workflow).not.toMatch(/d1 execute|wrangler delete|secret delete|d1 delete|d1 time-travel/);

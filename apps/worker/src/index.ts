@@ -9,7 +9,7 @@ import { workerNameOf, type WorkerEnv } from "./env";
 import { isTraceId } from "../../web/src/domain/diagnostics";
 import type { SafeLogEvent } from "../../web/server/bff/config";
 import { failure, json, readCookie, trustedAppRequest, withSecurityHeaders } from "./http";
-import { createOwnerSession, CREDENTIAL_REAUTH_SECONDS, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, verifyPassphrase } from "./owner-auth";
+import { createOwnerSession, CREDENTIAL_REAUTH_SECONDS, deleteOwnerSession, OWNER_COOKIE, OWNER_SESSION_SECONDS, ownerCookie, ownerSession, parsePassphraseHash, passphraseSetAt, verifyPassphrase } from "./owner-auth";
 import { apiRule, countOf, credentialRule, hit, loginRules, pruneRateLimits, release, retryAfter, take } from "./rate-limit";
 
 /**
@@ -109,7 +109,7 @@ async function ownerRoute(request: Request, env: WorkerEnv, path: string, method
 
   if (path === "/session" && method === "GET") {
     const owner = await ownerSession(env.DB, readCookie(request, OWNER_COOKIE), now);
-    return json({ worker: workerNameOf(env), version: APP_VERSION, configured: stored !== null, authenticated: owner !== null, expiresAt: owner ? new Date(owner.expiresAt).toISOString() : null });
+    return json({ worker: workerNameOf(env), version: APP_VERSION, configured: stored !== null, authenticated: owner !== null, expiresAt: owner ? new Date(owner.expiresAt).toISOString() : null, passphraseSetAt: passphraseSetAt(env.NORTHSTAR_OWNER_PASSPHRASE_SET_AT) });
   }
 
   if (path === "/login" && method === "POST") {

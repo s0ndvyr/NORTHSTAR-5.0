@@ -188,7 +188,21 @@ jobs:
           CONFIG: ${{ steps.guard.outputs.config }}
           KEY_NAME: ${{ steps.guard.outputs.credential_key }}
         run: |
-          names="$(npx wrangler secret list -c "$CONFIG" --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))')"
+          # 5.0.6.5: run 50141785253 got an empty listing right after its deploy and replaced NORTHSTAR_BFF_SECRET and the
+          # credential key, which signs everyone out and makes a stored Canvas token unreadable. An empty listing is
+          # retried, and for an existing preview database it is never taken as "missing": the deployment stops instead.
+          list_names() { npx wrangler secret list -c "$CONFIG" --format json | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>console.log(JSON.parse(t.slice(t.indexOf("["),t.lastIndexOf("]")+1)).map(s=>s.name).join(" ")))'; }
+          names=""
+          for attempt in 1 2 3 4; do
+            names="$(list_names || true)"
+            [ -n "$names" ] && break
+            echo "The Worker's secret list came back empty (attempt $attempt); asking again."
+            sleep 10
+          done
+          if [ -z "$names" ] && [ "${PREVIEW_DB_ACTION:-}" != "created" ]; then
+            echo "::error title=Secrets not replaced::Cloudflare returned an empty secret list for northstar-preview, whose database already exists. Creating new secrets now would sign you out and make a saved Canvas token unreadable, so nothing was changed. Re-run this deployment."
+            exit 1
+          fi
           wanted="NORTHSTAR_BFF_SECRET"
           if [ -n "$KEY_NAME" ]; then
             [[ "$KEY_NAME" =~ ^NORTHSTAR_CREDENTIAL_KEY_G[1-9][0-9]?$ ]] || { echo "::error title=Deployment refused::Unexpected credential key name."; exit 1; }
@@ -203,6 +217,7 @@ jobs:
             echo "$name created on northstar-preview (random, not displayed)."
           done
       - name: Owner sign-in (only when the environment secret NORTHSTAR_OWNER_PASSPHRASE is present)
+        id: owner
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -219,11 +234,16 @@ jobs:
           [[ "$hash" == pbkdf2-sha256\$* ]] || { echo "::error title=Owner passphrase not set::The passphrase could not be hashed."; exit 1; }
           printf '%s' "$hash" | npx wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_HASH -c "$CONFIG"
           unset hash
-          echo "NORTHSTAR_OWNER_PASSPHRASE_HASH set on northstar-preview (hash only)."
+          # 5.0.6.5: when this hash was installed (not secret). The sign-in screen shows it, so a passphrase changed in
+          # GitHub after this deployment is recognisable: it takes effect only when this workflow runs again.
+          set_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf '%s' "$set_at" | npx wrangler secret put NORTHSTAR_OWNER_PASSPHRASE_SET_AT -c "$CONFIG"
+          echo "set_at=$set_at" >> "$GITHUB_OUTPUT"
+          echo "NORTHSTAR_OWNER_PASSPHRASE_HASH set on northstar-preview (hash only), installed at $set_at."
       - name: Live checks of the preview
         id: live
         working-directory: apps/worker
-        run: node scripts/live-check.mjs "$NORTHSTAR_URL" "$APP_VERSION" --json "$REPORT/live.json" --wait 180 --worker northstar-preview --shell ../web/dist/index.html
+        run: node scripts/live-check.mjs "$NORTHSTAR_URL" "$APP_VERSION" --json "$REPORT/live.json" --wait 180 --worker northstar-preview --shell ../web/dist/index.html --passphrase-set-at "${{ steps.owner.outputs.set_at }}"
       - name: Confirm that no other Worker changed (northstar-505 included)
         if: always() && steps.deploy.outcome != 'skipped'
         working-directory: apps/worker

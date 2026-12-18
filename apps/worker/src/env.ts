@@ -6,6 +6,8 @@
 export interface WorkerEnv extends Env {
   /** PBKDF2-SHA-256 hash of the owner passphrase (`npm run owner:hash`). Missing: owner login is impossible. */
   NORTHSTAR_OWNER_PASSPHRASE_HASH?: string;
+  /** 5.0.6.5: when the deploy workflow installed the hash (ISO time, not secret); shown so a pending GitHub change is visible. */
+  NORTHSTAR_OWNER_PASSPHRASE_SET_AT?: string;
   /** 32+ random bytes, base64url. Seals Canvas tokens, signs cursors, keys the audit client HMAC. */
   NORTHSTAR_BFF_SECRET?: string;
   /** The school-issued developer key secret. Only after NSX-027 authorization. */

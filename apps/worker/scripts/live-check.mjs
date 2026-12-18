@@ -22,6 +22,8 @@ const option = name => { const at = args.indexOf(name); if (at === -1) return un
 const jsonFile = option("--json");
 const waitSeconds = Number(option("--wait") ?? "0");
 const shellFile = option("--shell");
+// 5.0.6.5: the install time the workflow just wrote beside the passphrase hash; the Worker must report exactly it.
+const passphraseSetAt = option("--passphrase-set-at") || null;
 const SCRIPT_TAG = /<script[^>]+src="(\/[^"]+\.js)"/;
 const deployedScript = shellFile ? SCRIPT_TAG.exec(readFileSync(shellFile, "utf8"))?.[1] ?? null : null;
 if (shellFile && !deployedScript) throw new Error("no script tag in " + shellFile);
@@ -87,8 +89,15 @@ check("A-2i", "PWA manifest served", manifest.status === 200 && typeof m?.name =
 const deep = await get(base + "/assignments");
 check("A-3", "deep link served by the single-page app", deep.status === 200 && /<title>NORTHSTAR/.test(await deep.text()), deep.status);
 
-const session = await get(API + "/owner/session", app);
-const s = await jsonOf(session);
+let session = await get(API + "/owner/session", app);
+let s = await jsonOf(session);
+// A secret change also rolls out over a few seconds: wait (within the deadline) for the marker this deployment wrote.
+while (passphraseSetAt && s?.passphraseSetAt !== passphraseSetAt && Date.now() < deadline) {
+  await new Promise(resolve => setTimeout(resolve, 5000));
+  session = await get(API + "/owner/session", app);
+  s = await jsonOf(session);
+}
+if (passphraseSetAt) check("A-4h", "the passphrase installed by this deployment is the one the Worker uses", s?.passphraseSetAt === passphraseSetAt, (s?.passphraseSetAt ?? "none") + " (installed " + passphraseSetAt + ")");
 check("A-4a", "owner session readable, signed out", session.status === 200 && s?.authenticated === false, JSON.stringify(s));
 for (const path of ["/ai/status", "/connection", "/owner/audit", "/provider/read?resource=courses"]) {
   const r = await get(API + path, app);

@@ -39,8 +39,25 @@ export async function derivePassphrase(passphrase: string, salt: Uint8Array, ite
   return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256));
 }
 
+/**
+ * 5.0.6.5: the same normalization when the hash is made (scripts/hash-passphrase.mjs) and when the owner signs in:
+ * Unicode NFC and no surrounding whitespace. A value pasted into GitHub with a trailing newline or space, or typed with a
+ * different Unicode form, no longer produces a hash the sign-in field can never match.
+ */
+export const normalizePassphrase = (passphrase: string) => passphrase.normalize("NFC").trim();
+
 export async function verifyPassphrase(passphrase: string, stored: PassphraseHash): Promise<boolean> {
-  return constantTimeEqual(await derivePassphrase(passphrase, stored.salt, stored.iterations), stored.hash);
+  const normalized = normalizePassphrase(passphrase);
+  if (constantTimeEqual(await derivePassphrase(normalized, stored.salt, stored.iterations), stored.hash)) return true;
+  // A hash installed before 5.0.6.5 was made from the exact text; accept that exact text too (only when it differs,
+  // so the normal case costs one derivation).
+  return normalized !== passphrase && constantTimeEqual(await derivePassphrase(passphrase, stored.salt, stored.iterations), stored.hash);
+}
+
+/** When the deploy workflow last installed the hash (`<ISO time>`), from the non-secret marker it writes beside it. */
+export function passphraseSetAt(marker: string | undefined): string | null {
+  const value = marker?.trim() ?? "";
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value) ? value : null;
 }
 
 export function ownerCookie(value: string, maxAge: number, secure: boolean): string {
