@@ -50,6 +50,7 @@
   --ns-mat-nav-mark: inset 0 1px 0 rgb(255 255 255 / .34),inset 0 0 0 1px rgb(255 255 255 / .14);
   --ns-radius-lg: 28px;
   --ns-radius-xl: 34px;
+  --ns-display-weight: 500;
   color-scheme: dark;
 }
 /* Liquid Glass without backdrop-filter (older engines, some reduced-transparency modes): the layers turn nearly opaque
@@ -79,3 +80,7 @@
 /* Settings preview: floating rail and a capsule bar. */
 [data-theme="glass"].world-preview .wp-rail{inset:6px auto 6px 6px;border-radius:16px}
 [data-theme="glass"].world-preview .wp-card{border-radius:16px}
+/* Motion character (fluid: the longest glides, liquid layers settling). Only when the person has not asked for reduced motion (guard NS-UX-002). */
+@media (prefers-reduced-motion: no-preference){
+  [data-theme="glass"]{--ns-motion-fast:.18s;--ns-motion-base:.26s;--ns-motion-slow:.46s}
+}

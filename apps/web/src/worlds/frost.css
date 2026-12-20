@@ -84,3 +84,7 @@
 /* Settings preview: docked white rail and banded cards. */
 [data-theme="frost"].world-preview .wp-rail{inset:0 auto 0 0;width:20%;border-width:0 1px 0 0;border-radius:0}
 [data-theme="frost"].world-preview .wp-card{border-radius:6px;box-shadow:inset 0 9px 0 rgb(var(--ns-surface-raised))}
+/* Motion character (crisp and immediate: the quickest responses of any world). Only when the person has not asked for reduced motion (guard NS-UX-002). */
+@media (prefers-reduced-motion: no-preference){
+  [data-theme="frost"]{--ns-motion-fast:.1s;--ns-motion-base:.16s;--ns-motion-slow:.24s}
+}

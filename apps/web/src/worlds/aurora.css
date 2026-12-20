@@ -43,6 +43,7 @@
   --ns-mat-nav-mark: inset 0 0 0 1px rgb(var(--ns-accent) / .26);
   --ns-mat-accent-fill: linear-gradient(120deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)) 50%,rgb(150 124 255));
   --ns-radius-lg: 22px;
+  --ns-display-tracking: -.045em;
   color-scheme: dark;
 }
 
@@ -60,3 +61,7 @@
 [data-theme="aurora"] .dash-body>.dash-empty:only-child::before{border-radius:50% 50% 0 0;height:18px;background:linear-gradient(90deg,rgb(40 220 160 / .7),rgb(150 124 255 / .7));box-shadow:0 0 18px rgb(40 220 160 / .4)}
 /* Settings preview: no rail panel. */
 [data-theme="aurora"].world-preview .wp-rail{border-color:transparent;background:none;backdrop-filter:none;box-shadow:inset 3px 0 0 rgb(40 220 160 / .5)}
+/* Motion character (a gentle sway: soft, unhurried transitions). Only when the person has not asked for reduced motion (guard NS-UX-002). */
+@media (prefers-reduced-motion: no-preference){
+  [data-theme="aurora"]{--ns-motion-fast:.15s;--ns-motion-base:.24s;--ns-motion-slow:.38s}
+}

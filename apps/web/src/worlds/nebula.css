@@ -43,6 +43,8 @@
   --ns-mat-nav: linear-gradient(120deg,rgb(var(--ns-accent) / .3),rgb(236 72 153 / .13));
   --ns-mat-nav-mark: inset 0 0 0 1px rgb(var(--ns-accent) / .3),0 0 20px -6px rgb(var(--ns-accent) / .6);
   --ns-mat-accent-fill: linear-gradient(120deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)) 55%,rgb(238 150 214));
+  --ns-display-weight: 500;
+  --ns-display-tracking: -.02em;
   color-scheme: dark;
 }
 
@@ -74,3 +76,7 @@
 /* Settings preview: the same capsule rail. */
 [data-theme="nebula"].world-preview .wp-rail{inset:10px auto 10px 8px;width:11%;border-radius:999px}
 [data-theme="nebula"].world-preview .wp-card{border-radius:14px}
+/* Motion character (weightless drift: slightly longer, softer movement). Only when the person has not asked for reduced motion (guard NS-UX-002). */
+@media (prefers-reduced-motion: no-preference){
+  [data-theme="nebula"]{--ns-motion-fast:.16s;--ns-motion-base:.24s;--ns-motion-slow:.38s}
+}

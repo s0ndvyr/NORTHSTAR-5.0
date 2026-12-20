@@ -74,3 +74,7 @@
 /* Settings preview: the docked rail and square cards. */
 [data-theme="ember"].world-preview .wp-rail{inset:0 auto 0 0;width:21%;border-width:0 1px 0 0;border-radius:0}
 [data-theme="ember"].world-preview .wp-card{border-radius:3px}
+/* Motion character (calm and unhurried, like turning a page). Only when the person has not asked for reduced motion (guard NS-UX-002). */
+@media (prefers-reduced-motion: no-preference){
+  [data-theme="ember"]{--ns-motion-fast:.16s;--ns-motion-base:.26s;--ns-motion-slow:.4s}
+}

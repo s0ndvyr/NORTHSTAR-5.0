@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EASE_OUT, MOTION } from "../domain/motion";
-import { springCurve } from "./motion-hooks";
+import { motionMs, springCurve } from "./motion-hooks";
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -25,7 +25,7 @@ export function Count({ value }: { value: number }) {
     node.animate(reducedMotion()
       ? [{ opacity: 0.4 }, { opacity: 1 }]
       : [{ translate: `0 ${value > before ? 0.4 : -0.4}em`, opacity: 0 }, { translate: "0 0", opacity: 1 }],
-    { duration: reducedMotion() ? MOTION.reduced : MOTION.slow, easing: reducedMotion() ? EASE_OUT : springCurve() });
+    { duration: reducedMotion() ? MOTION.reduced : motionMs("slow"), easing: reducedMotion() ? EASE_OUT : springCurve() });
   }, [value]);
 
   useEffect(() => {

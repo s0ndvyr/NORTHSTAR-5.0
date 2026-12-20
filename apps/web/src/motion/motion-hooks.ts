@@ -25,6 +25,17 @@ export function installMotion(root: HTMLElement = document.documentElement): voi
   if (supportsLinearEasing()) root.style.setProperty("--ns-ease-spring", SNAPPY.easing);
 }
 
+/**
+ * 5.0.6.8: the active Theme World's timing (--ns-motion-fast/base/slow; a world may change them, only when motion is not
+ * reduced), so script-driven glides move with the same character as the world's CSS transitions. Falls back to MOTION.
+ */
+export function motionMs(kind: "fast" | "base" | "slow"): number {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return MOTION[kind];
+  const value = getComputedStyle(document.documentElement).getPropertyValue("--ns-motion-" + kind).trim();
+  const ms = value.endsWith("ms") ? parseFloat(value) : value.endsWith("s") ? parseFloat(value) * 1000 : Number.NaN;
+  return Number.isFinite(ms) && ms > 0 && ms <= 1000 ? ms : MOTION[kind];
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -101,8 +112,8 @@ export function useFlip(container: RefObject<HTMLElement | null>, itemSelector: 
       const changedSize = resized(before, after);
       if (!offset && !changedSize) continue;
       const animation = reduce || !offset
-        ? element.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: reduce ? MOTION.reduced : MOTION.base, easing: EASE_OUT })
-        : element.animate([{ translate: `${offset.x}px ${offset.y}px`, opacity: changedSize ? 0.7 : 1 }, { translate: "0px 0px", opacity: 1 }], { duration: MOTION.slow, easing: springCurve() });
+        ? element.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: reduce ? MOTION.reduced : motionMs("base"), easing: EASE_OUT })
+        : element.animate([{ translate: `${offset.x}px ${offset.y}px`, opacity: changedSize ? 0.7 : 1 }, { translate: "0px 0px", opacity: 1 }], { duration: motionMs("slow"), easing: springCurve() });
       animation.id = FLIP_ID;
     }
     boxes.current = next;
@@ -131,7 +142,7 @@ export function glideBack(element: HTMLElement, from: DOMRect): void {
   if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return;
   const animation = prefersReducedMotion()
     ? element.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: MOTION.reduced, easing: EASE_OUT })
-    : element.animate([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], { duration: MOTION.slow, easing: springCurve() });
+    : element.animate([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], { duration: motionMs("slow"), easing: springCurve() });
   animation.id = FLIP_ID;
 }
 
