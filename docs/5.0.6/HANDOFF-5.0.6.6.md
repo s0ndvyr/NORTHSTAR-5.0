@@ -43,6 +43,7 @@ AI and paid inference remain deferred.
 | Local `qualify.sh` (28 steps) | `cdcd7a3` (5.0.6.6) | All steps passed, exit 0 |
 | GitHub run [50604399176](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/50604399176) | `dd4be96` (5.0.6.6) | **Failed**, in all three browser passes. J156: document overflow 3 px, a real defect. Calendar agenda journey: a strict-mode match, depending on time of day (test fragility). Deploy skipped. Fixed in 5.0.6.7 (D-5066-03) |
 | Local `qualify.sh` (28 steps) | **`7d3b5a1` (5.0.6.7)** | **ALL STEPS PASSED**, exit 0. Vitest 753/753; Worker 114/114 and journeys 12/12; browser 175 passed / 2 skipped, CSP 176 / 1, gate closed 173 / 4. Bundle: JavaScript 973.89 raw / 288.23 gzip; CSS 136.61 / 25.23; total gzip 313.46 KiB |
+| GitHub run [50609512459](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/50609512459) | **`087a8e7` (5.0.6.7, frozen)** | **Qualification passed**: 26/26; browser 175 passed / 2 skipped, CSP 176 / 1, gate closed 173 / 4; Worker journeys 12/12. Approval check passed. **Deploy to northstar-preview is waiting for the owner's approval** |
 
 Details of the 5.0.6.6 run (5.0.6.7 matches it except where noted in the table):
 - Vitest: 753/753.
@@ -81,7 +82,7 @@ After approval it deploys only the `northstar-preview` Worker and its own D1 dat
 
 Production (`northstar-505`, 5.0.5.6) is never touched by this workflow.
 
-URL after approval: https://northstar-preview.s0ndvyr.workers.dev. The run link and its result are in the final report.
+URL after approval: https://northstar-preview.s0ndvyr.workers.dev. Before approval (2026-12-20): production reports `northstar-505` 5.0.5.6, and the preview still reports 5.0.6.5.
 
 ## 5. Physical iPad verification (not performed; owner checklist)
 
