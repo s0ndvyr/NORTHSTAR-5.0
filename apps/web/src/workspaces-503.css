@@ -4,8 +4,8 @@
 /* ---- Shared ---------------------------------------------------------------------------------------------------- */
 .link-button{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:rgb(var(--ns-border-subtle) / .5);text-underline-offset:2px}
 .link-button:hover{text-decoration-color:rgb(var(--ns-accent))}
-.segmented{display:flex;gap:6px;padding:4px;margin-bottom:13px;border:1px solid var(--line);border-radius:8px;width:max-content;max-width:100%;overflow-x:auto}
-.segmented button{display:flex;align-items:center;gap:8px;min-height:34px;padding:8px 12px;border:0;border-radius:6px;background:transparent;color:rgb(var(--ns-text-secondary));font-size:10px;cursor:pointer;white-space:nowrap}
+.segmented{display:flex;gap:6px;padding:4px;margin-bottom:13px;border:1px solid var(--line);width:max-content;max-width:100%;overflow-x:auto}
+.segmented button{display:flex;align-items:center;gap:8px;min-height:34px;padding:8px 12px;border:0;background:transparent;color:rgb(var(--ns-text-secondary));font-size:10px;cursor:pointer;white-space:nowrap}
 .segmented button span{font:9px var(--mono);color:rgb(var(--ns-text-secondary))}
 .segmented button.active{background:rgb(var(--ns-accent) / .14);color:rgb(var(--ns-text-primary))}
 .cal-check{display:inline-flex;align-items:center;gap:7px;min-height:34px;font-size:10px;color:rgb(var(--ns-text-secondary));cursor:pointer}
@@ -15,7 +15,7 @@
 /* Sheet dialog: side sheet on wide screens, bottom sheet on narrow screens. */
 .sheet-layer{position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end}
 .sheet-backdrop{position:absolute;inset:0;background:rgb(var(--ns-surface-app) / .5)}
-.sheet{position:relative;width:min(460px,100%);height:100%;overflow:auto;border-radius:0;background:rgb(var(--ns-surface-panel));padding:20px;animation:ns-enter var(--ns-motion-base) var(--ns-ease-out);--ns-enter-x:24px}.sheet{padding-top:calc(20px + var(--sa-t));padding-bottom:calc(20px + var(--sa-b))}
+.sheet{position:relative;width:min(460px,100%);height:100%;overflow:auto;border-radius:0;padding:20px;animation:ns-enter var(--ns-motion-base) var(--ns-ease-out);--ns-enter-x:24px}.sheet{padding-top:calc(20px + var(--sa-t));padding-bottom:calc(20px + var(--sa-b))}
 .sheet h2{font:600 18px var(--display);margin:6px 0 0;color:rgb(var(--ns-text-primary))}
 .sheet h2:focus{outline:none}
 @media(max-width:740px){.sheet-layer{align-items:flex-end}.sheet{height:auto;max-height:86dvh;border-radius:14px 14px 0 0;--ns-enter-x:0px;--ns-enter-y:24px}}
@@ -202,7 +202,7 @@
 
 .library-item .resource-actions{display:flex;gap:6px;margin:0;padding:0;border:0}
 /* 5.0.6.1 course workspace, course organization and Settings groups: existing design language, role tokens only */
-.segmented a{display:flex;align-items:center;min-height:34px;padding:8px 12px;border-radius:6px;color:rgb(var(--ns-text-secondary));font-size:10px;text-decoration:none;white-space:nowrap}.segmented a.active{background:rgb(var(--ns-accent) / .14);color:rgb(var(--ns-text-primary))}
+.segmented a{display:flex;align-items:center;min-height:34px;padding:8px 12px;color:rgb(var(--ns-text-secondary));font-size:10px;text-decoration:none;white-space:nowrap}.segmented a.active{background:rgb(var(--ns-accent) / .14);color:rgb(var(--ns-text-primary))}
 .course-toolbar,.course-tab-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:13px}.course-tab-actions{justify-content:flex-end}.course-toolbar .segmented{margin:0}
 .course-look{display:flex;flex-wrap:wrap;gap:12px}.course-look label{display:grid;gap:5px;font-size:11px}
 .icon-action.active,.quiet-action.active{border-color:rgb(var(--ns-accent) / .6);color:rgb(var(--ns-text-accent))}
