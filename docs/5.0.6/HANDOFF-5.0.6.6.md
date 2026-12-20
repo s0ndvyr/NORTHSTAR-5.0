@@ -42,9 +42,9 @@ AI and paid inference remain deferred.
 | Local `qualify.sh` (first attempt) | `cdcd7a3` | Interrupted by a container restart during the CSP browser pass. Not a test failure; re-run |
 | Local `qualify.sh` (28 steps) | `cdcd7a3` (5.0.6.6) | All steps passed, exit 0 |
 | GitHub run [50604399176](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/50604399176) | `dd4be96` (5.0.6.6) | **Failed**, in all three browser passes. J156: document overflow 3 px, a real defect. Calendar agenda journey: a strict-mode match, depending on time of day (test fragility). Deploy skipped. Fixed in 5.0.6.7 (D-5066-03) |
-| Local `qualify.sh` (28 steps) | 5.0.6.7 | QUALIFY_57 |
+| Local `qualify.sh` (28 steps) | **`7d3b5a1` (5.0.6.7)** | **ALL STEPS PASSED**, exit 0. Vitest 753/753; Worker 114/114 and journeys 12/12; browser 175 passed / 2 skipped, CSP 176 / 1, gate closed 173 / 4. Bundle: JavaScript 973.89 raw / 288.23 gzip; CSS 136.61 / 25.23; total gzip 313.46 KiB |
 
-Details of the passing run:
+Details of the 5.0.6.6 run (5.0.6.7 matches it except where noted in the table):
 - Vitest: 753/753.
 - Worker: 114/114, plus 12/12 Worker journeys.
 - Browser passes:
