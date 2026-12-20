@@ -35,14 +35,14 @@ guard failed.
 
 | | 5.0.6.5 (`16e5c6d`) | 5.0.6.6 | Budget |
 | --- | --- | --- | --- |
-| JavaScript raw | 971.76 KiB | 974.17 KiB (+2.4) | 990 |
-| JavaScript gzip | 287.52 KiB | 288.27 KiB (+0.75) | 294 |
-| CSS raw | 136.18 KiB | 136.56 KiB (+0.38) | 140 |
-| CSS gzip | 24.22 KiB | 25.23 KiB (+1.0) | 30 |
-| Total gzip | 311.73 KiB | 313.50 KiB (+1.8) | 320 |
+| JavaScript raw | 971.76 KiB | 973.89 KiB (+2.1) | 990 |
+| JavaScript gzip | 287.52 KiB | 288.23 KiB (+0.71) | 294 |
+| CSS raw | 136.18 KiB | 136.59 KiB (+0.41) | 140 |
+| CSS gzip | 24.21 KiB | 25.22 KiB (+1.0) | 30 |
+| Total gzip | 311.73 KiB | 313.45 KiB (+1.7) | 320 |
 
 How CSS moved: 136.18 → 133.42 (dead declarations) → 138.75 (world materials) → 133.66 (aliases and dead selectors)
-→ 136.56 (motion, glance row and polish). The world system cost about 5.3 KiB raw, almost all of it paid for by the
+→ 136.59 (motion, glance row and polish; final, at `cdcd7a3`). The world system cost about 5.3 KiB raw, almost all of it paid for by the
 cleanup. No images or fonts were added. Every backdrop is a CSS gradient, and offline behaviour is unchanged.
 
 ## 3. Rendering (A/B, same machine)
