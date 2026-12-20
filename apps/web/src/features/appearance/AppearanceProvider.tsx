@@ -1,3 +1,4 @@
+import { loadWorldStyles, loadWorldStylesWithin } from "./world-styles";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -69,13 +70,14 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Layout effect: <html> (the page behind the app) changes world in the same frame as .app.
-  useLayoutEffect(() => { document.documentElement.dataset.theme = store.theme; }, [store.theme]);
+  // A world chosen in another tab arrives here without going through setTheme: fetch its stylesheet too.
+  useLayoutEffect(() => { document.documentElement.dataset.theme = store.theme; void loadWorldStyles(store.theme); }, [store.theme]);
 
   const api = useMemo<AppearanceApi>(() => ({
     store, status, message, theme: store.theme,
     // Changing world uses a View Transition where supported (Safari 18, Chromium), never with reduced motion: given a
     // point, the new world is revealed in a circle growing from it (5.0.6.6); otherwise the two worlds cross-fade.
-    setTheme: (theme, from) => {
+    setTheme: (theme, from) => { void loadWorldStylesWithin(theme, 2500).then(() => {
       const run = () => apply(current => setTheme(current, theme));
       const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<unknown> } };
       if (typeof doc.startViewTransition !== "function" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { run(); return; }
@@ -87,7 +89,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
         root.classList.add("world-reveal");
       }
       doc.startViewTransition(() => flushSync(run)).finished.finally(() => root.classList.remove("world-reveal"));
-    },
+    }); },
     course: id => store.courses[id] ?? {},
     setPinned: (id, pinned) => apply(current => setCoursePinned(current, id, pinned)),
     setColour: (id, colour) => apply(current => setCourseColour(current, id, colour)),

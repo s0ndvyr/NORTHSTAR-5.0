@@ -80,16 +80,20 @@ for (const owner of ["src/domain/academic-repository.ts", "src/domain/assignment
   }
 }
 
-// NS-UX-001 / U-7: src/tokens.css is the single authoritative colour source. Other stylesheets and inline styles may not
-// contain colour literals, and every --ns-* token they use must be defined there.
+// NS-UX-001 / U-7: colour lives only in src/tokens.css and, since 5.0.6.8 (D-5068-02), in the Theme World files
+// src/worlds/<id>.css. Other stylesheets and inline styles may not contain colour literals, and every --ns-* token they use
+// must be defined in one of those files.
 const tokens = read(join(APP, "src/tokens.css"));
-const defined = new Set([...tokens.matchAll(/(--ns-[a-z0-9-]+)\s*:/g)].map(match => match[1]));
+const isWorldFile = path => /[\\/]src[\\/]worlds[\\/][a-z]+\.css$/.test(path);
+const isColourSource = path => path.endsWith("tokens.css") || isWorldFile(path);
+const worldFiles = walk(join(APP, "src")).filter(isWorldFile);
+const defined = new Set([tokens, ...worldFiles.map(read)].flatMap(text => [...text.matchAll(/(--ns-[a-z0-9-]+)\s*:/g)].map(match => match[1])));
 const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\brgba?\(\s*\d|\bhsla?\(\s*\d/;
-for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !path.endsWith("tokens.css"))) {
+for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !isColourSource(path))) {
   const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
   const declarations = text.replace(/[^{}]+\{/g, "{");
   const literal = declarations.match(COLOUR_LITERAL);
-  if (literal) fail("NS-UX-001 colour literal outside src/tokens.css", file, literal[0]);
+  if (literal) fail("NS-UX-001 colour literal outside src/tokens.css and src/worlds/", file, literal[0]);
   for (const match of text.matchAll(/var\((--ns-[a-z0-9-]+)\)/g)) if (!defined.has(match[1])) fail("NS-UX-001 undefined design token", file, match[1]);
 }
 // NS-UX-001 (5.0.6.6): every custom property a stylesheet reads without a fallback is defined, in a stylesheet or by the
@@ -107,30 +111,49 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css")))
   const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   if (text.includes("!important")) fail("NS-UX-001 !important outside the reduced-motion rule", file, "!important");
 }
-// NS-UX-002 (Experience Transformation, docs/5.0.6/DESIGN-LANGUAGE.md): Theme Worlds are token blocks only. Component
-// stylesheets may not contain theme- or world-specific rules ([data-theme] selectors), and every world block in
-// tokens.css must define exactly the colour roles that :root defines, so a world can never fall back to Midnight colours.
-for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !path.endsWith("tokens.css"))) {
+// NS-UX-002 (Experience Transformation, docs/5.0.6/DESIGN-LANGUAGE.md; 5.0.6.8 D-5068-02): a Theme World is one file,
+// src/worlds/<id>.css, holding its token block and its own shell. Shared stylesheets may not contain world-specific rules
+// ([data-theme] selectors). In a world file every selector is scoped to that world, its keyframes are named ns-<id>-*,
+// and it may change motion timing only under prefers-reduced-motion: no-preference (reduced motion always wins). Every
+// world's token block defines exactly the colour roles that :root defines, so a world never falls back to Midnight colours.
+for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") && !isColourSource(path))) {
   const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
-  if (/\[data-theme/.test(text)) fail("NS-UX-002 theme-specific rule outside src/tokens.css (worlds are token blocks)", file, "[data-theme]");
+  if (/\[data-theme/.test(text)) fail("NS-UX-002 world-specific rule outside src/worlds/ (each world is its own file)", file, "[data-theme]");
 }
 const ROLE = /--ns-(?:surface|text|accent|border|line|shadow|focus|nav|overlay|state|chart)[a-z0-9-]*(?=\s*:)/g;
 const rootBlock = tokens.match(/:root\{([\s\S]*?)\n\}/)?.[1] ?? "";
 const rootRoles = new Set(rootBlock.match(ROLE) ?? []);
 if (rootRoles.size < 20) fail("NS-UX-002 :root defines too few colour roles", "src/tokens.css", String(rootRoles.size));
-// Every world in the registry (src/domain/worlds.ts) has its token block, and every light world gets the light course
-// shades (WCAG 1.4.11 on light surfaces). Midnight is :root.
+if (/\[data-theme="[a-z]+"\]/.test(tokens.replace(/\/\*[\s\S]*?\*\//g, ""))) fail("NS-UX-002 a world block in src/tokens.css (worlds live in src/worlds/<id>.css)", "src/tokens.css", "[data-theme=");
+// Every world in the registry (src/domain/worlds.ts) other than Midnight (the base, :root) has its file, is loaded by
+// the world loader, and every light world gets the light course shades (WCAG 1.4.11 on light surfaces).
 const worldsSource = read(join(APP, "src/domain/worlds.ts"));
-for (const [, id, scheme] of worldsSource.matchAll(/\{ id: "([a-z]+)", name: "[^"]+", tagline: "[^"]*", scheme: "(dark|light)"/g)) {
-  if (id !== "midnight" && !tokens.includes(`[data-theme="${id}"]{`)) fail("NS-UX-002 world has no token block", "src/tokens.css", id);
-  if (scheme === "light" && !new RegExp(`\\[data-theme="${id}"\\][^{]*\\{\\s*/\\* 5\\.0\\.6\\.2: same-hue course shades|\\[data-theme="${id}"\\]\\{\\s*/\\* 5\\.0\\.6\\.2: same-hue course shades`).test(tokens)) fail("NS-UX-002 light world without the light course shades", "src/tokens.css", id);
-}
-for (const match of tokens.matchAll(/\[data-theme="([a-z]+)"\]\{([\s\S]*?)\n\}/g)) {
-  const roles = new Set(match[2].match(ROLE) ?? []);
-  if (roles.size === 0) continue; // a supplementary block (e.g. course shades), not a world definition
+const loaderSource = read(join(APP, "src/features/appearance/world-styles.ts"));
+const registered = [...worldsSource.matchAll(/\{ id: "([a-z]+)", name: "[^"]+", tagline: "[^"]*", scheme: "(dark|light)"/g)].map(match => ({ id: match[1], scheme: match[2] }));
+for (const file of worldFiles) if (!registered.some(world => file.endsWith("/" + world.id + ".css") && world.id !== "midnight")) fail("NS-UX-002 world file without a registered world", file, "src/domain/worlds.ts");
+for (const { id, scheme } of registered) {
+  if (id === "midnight") continue;
+  const file = join(APP, "src/worlds", id + ".css");
+  if (!worldFiles.includes(file)) { fail("NS-UX-002 world has no file", "src/worlds/" + id + ".css", id); continue; }
+  if (!loaderSource.includes(`from "../../worlds/${id}.css?url"`)) fail("NS-UX-002 world not loaded by the world loader", "src/features/appearance/world-styles.ts", id);
+  const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+  if (scheme === "light" && !/same-hue course shades/.test(read(file))) fail("NS-UX-002 light world without the light course shades", file, id);
+  const keyframes = [...text.matchAll(/@keyframes\s+([A-Za-z0-9_-]+)/g)].map(match => match[1]);
+  for (const name of keyframes) if (!name.startsWith("ns-" + id + "-")) fail("NS-UX-002 world keyframes must be named ns-" + id + "-*", file, name);
+  const outsideKeyframes = text.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+  for (const [, prelude] of outsideKeyframes.matchAll(/([^{}]+)\{/g)) {
+    const head = prelude.trim();
+    if (head.startsWith("@")) continue;
+    for (const selector of head.split(",")) if (!new RegExp(`^(?::root|html)?\\[data-theme="${id}"\\]`).test(selector.trim())) fail("NS-UX-002 selector not scoped to its world", file, selector.trim());
+  }
+  const motionFree = text.replace(/@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+  const motion = motionFree.match(/--ns-(?:motion|press|ease)-[a-z-]*\s*:/);
+  if (motion) fail("NS-UX-002 world changes motion outside prefers-reduced-motion: no-preference", file, motion[0]);
+  const block = text.match(new RegExp(`\\[data-theme="${id}"\\]\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
+  const roles = new Set(block.match(ROLE) ?? []);
   const missing = [...rootRoles].filter(role => !roles.has(role));
   const extra = [...roles].filter(role => !rootRoles.has(role));
-  if (missing.length || extra.length) fail("NS-UX-002 world " + match[1] + " must define exactly the :root colour roles", "src/tokens.css", [...missing.map(r => "missing " + r), ...extra.map(r => "unknown " + r)].join(", "));
+  if (missing.length || extra.length) fail("NS-UX-002 world " + id + " must define exactly the :root colour roles in its first block", file, [...missing.map(r => "missing " + r), ...extra.map(r => "unknown " + r)].join(", "));
 }
 
 for (const file of productionFiles.filter(path => path.endsWith(".tsx"))) {

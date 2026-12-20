@@ -1,0 +1,46 @@
+/* NORTHSTAR Theme World "aurora": loaded on demand (src/features/appearance/world-styles.ts; D-5068-02). Its token block defines
+   every colour role (guard NS-UX-002), then its own shell and components. Every selector is scoped to [data-theme="aurora"]. */
+[data-theme="aurora"]{
+  --ns-surface-app: 5 14 18;
+  --ns-surface-panel: 9 26 30;
+  --ns-surface-raised: 14 38 42;
+  --ns-surface-strong: 110 150 146;
+  --ns-surface-highlight: 200 255 236;
+  --ns-text-strong: 238 255 249;
+  --ns-text-primary: 216 244 236;
+  --ns-text-secondary: 182 220 210;
+  --ns-text-muted: 140 184 174;
+  --ns-text-accent: 124 236 192;
+  --ns-text-on-accent: 4 30 24;
+  --ns-text-on-bright: 4 24 20;
+  --ns-accent: 100 226 176;
+  --ns-accent-bright: 150 245 205;
+  --ns-accent-deep: 18 92 80;
+  --ns-border-subtle: 170 240 220;
+  --ns-line-accent: 90 210 170;
+  --ns-line-highlight: 230 255 245;
+  --ns-shadow-base: 0 0 0;
+  --ns-shadow-glow: 80 230 170;
+  --ns-focus-ring: 150 245 205;
+  --ns-nav-active-text: 230 255 246;
+  --ns-overlay-scrim: 2 8 10;
+  --ns-overlay-opacity: 0.7;
+  --ns-state-danger: 255 164 164;
+  --ns-state-success: 150 240 190;
+  --ns-state-warning: 240 216 144;
+  --ns-state-info: 164 216 255;
+  --ns-state-neutral: 192 216 210;
+  --ns-chart-1: 100 226 176;
+  --ns-chart-2: 160 140 255;
+  --ns-chart-3: 60 180 160;
+  --ns-chart-4: 190 250 220;
+  --ns-ambient-1: rgb(20 196 140 / .36);
+  --ns-ambient-2: rgb(140 90 255 / .24);
+  /* Polar night: curtains of green, teal and violet light near the top; each card carries a thin aurora edge. */
+  --ns-mat-backdrop: radial-gradient(72% 13% at 34% 10%,rgb(40 220 160 / .4),transparent 72%),radial-gradient(60% 11% at 62% 18%,rgb(140 90 255 / .32),transparent 72%),radial-gradient(54% 10% at 20% 24%,rgb(60 200 220 / .2),transparent 72%),radial-gradient(70% 40% at 30% 0%,var(--ns-ambient-1),transparent 70%),radial-gradient(50% 34% at 86% 6%,var(--ns-ambient-2),transparent 70%);
+  --ns-mat-card: linear-gradient(90deg,rgb(40 220 160 / .7),rgb(140 90 255 / .7)) top/100% 1px no-repeat,linear-gradient(165deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));
+  --ns-mat-nav: linear-gradient(120deg,rgb(var(--ns-accent) / .22),rgb(140 90 255 / .16));
+  --ns-mat-nav-mark: inset 0 0 0 1px rgb(var(--ns-accent) / .26);
+  --ns-mat-accent-fill: linear-gradient(120deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)) 50%,rgb(150 124 255));
+  color-scheme: dark;
+}

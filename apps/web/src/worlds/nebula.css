@@ -1,0 +1,47 @@
+/* NORTHSTAR Theme World "nebula": loaded on demand (src/features/appearance/world-styles.ts; D-5068-02). Its token block defines
+   every colour role (guard NS-UX-002), then its own shell and components. Every selector is scoped to [data-theme="nebula"]. */
+[data-theme="nebula"]{
+  --ns-surface-app: 10 7 22;
+  --ns-surface-panel: 19 13 38;
+  --ns-surface-raised: 29 20 55;
+  --ns-surface-strong: 120 104 160;
+  --ns-surface-highlight: 220 205 255;
+  --ns-text-strong: 246 242 255;
+  --ns-text-primary: 230 222 252;
+  --ns-text-secondary: 200 188 232;
+  --ns-text-muted: 168 154 208;
+  --ns-text-accent: 210 184 255;
+  --ns-text-on-accent: 24 10 44;
+  --ns-text-on-bright: 20 8 36;
+  --ns-accent: 190 150 255;
+  --ns-accent-bright: 214 186 255;
+  --ns-accent-deep: 74 42 136;
+  --ns-border-subtle: 196 178 240;
+  --ns-line-accent: 150 112 230;
+  --ns-line-highlight: 255 255 255;
+  --ns-shadow-base: 0 0 0;
+  --ns-shadow-glow: 170 120 255;
+  --ns-focus-ring: 214 186 255;
+  --ns-nav-active-text: 244 234 255;
+  --ns-overlay-scrim: 6 2 16;
+  --ns-overlay-opacity: 0.7;
+  --ns-state-danger: 255 164 180;
+  --ns-state-success: 150 226 196;
+  --ns-state-warning: 246 204 146;
+  --ns-state-info: 180 204 255;
+  --ns-state-neutral: 200 192 224;
+  --ns-chart-1: 186 150 255;
+  --ns-chart-2: 236 150 220;
+  --ns-chart-3: 130 110 210;
+  --ns-chart-4: 220 196 255;
+  --ns-ambient-1: rgb(124 58 237 / .5);
+  --ns-ambient-2: rgb(236 72 153 / .16);
+  --ns-blur: 20px;
+  /* Cosmic depth: a fixed starfield over violet and magenta clouds; cards keep a violet underglow. */
+  --ns-mat-backdrop: radial-gradient(1.3px 1.3px at 24px 36px,rgb(255 255 255 / .75),transparent) 0 0/230px 230px,radial-gradient(1px 1px at 130px 88px,rgb(226 208 255 / .6),transparent) 0 0/230px 230px,radial-gradient(1.6px 1.6px at 196px 172px,rgb(255 255 255 / .55),transparent) 0 0/230px 230px,radial-gradient(1px 1px at 64px 300px,rgb(255 214 246 / .5),transparent) 0 0/350px 350px,radial-gradient(1.2px 1.2px at 280px 140px,rgb(255 255 255 / .45),transparent) 0 0/350px 350px,radial-gradient(60% 52% at 16% 8%,var(--ns-ambient-1),transparent 70%),radial-gradient(48% 46% at 90% 28%,var(--ns-ambient-2),transparent 70%),radial-gradient(72% 56% at 58% 112%,rgb(76 40 180 / .34),transparent 70%);
+  --ns-mat-card: linear-gradient(162deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)) 62%,rgb(44 20 86 / var(--ns-panel-alpha)));
+  --ns-mat-nav: linear-gradient(120deg,rgb(var(--ns-accent) / .3),rgb(236 72 153 / .13));
+  --ns-mat-nav-mark: inset 0 0 0 1px rgb(var(--ns-accent) / .3),0 0 20px -6px rgb(var(--ns-accent) / .6);
+  --ns-mat-accent-fill: linear-gradient(120deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)) 55%,rgb(238 150 214));
+  color-scheme: dark;
+}

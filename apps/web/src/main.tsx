@@ -7,6 +7,7 @@ import { installInstrumentation, recordServiceWorkerRegistration } from "./diagn
 import { DiagnosticErrorBoundary, NavigationRecorder } from "./diagnostics/DiagnosticErrorBoundary";
 import { installMotion } from "./motion/motion-hooks";
 import { loadAppearance } from "./domain/appearance-store";
+import { loadWorldStylesWithin } from "./features/appearance/world-styles";
 import "./tokens.css";
 import "./styles.css";
 import "./workspaces.css";
@@ -20,15 +21,17 @@ import "./design.css";
 installInstrumentation();
 // 5.0.6.2 motion foundation: a sampled damped spring for --ns-ease-spring where CSS linear() exists.
 installMotion();
-// Theme World on <html> before the first paint, so the page behind the app never flashes the default world.
-document.documentElement.dataset.theme = loadAppearance().store.theme;
+// Theme World on <html> before the first paint, so the page behind the app never flashes the default world. A world
+// other than Midnight is its own stylesheet (D-5068-02): the first render waits for it, but never more than 1.5 s.
+const startWorld = loadAppearance().store.theme;
+document.documentElement.dataset.theme = startWorld;
 
 // Preview identity in the browser tab (Safari tab bar on iPad): never mistaken for production.
 document.title = `NORTHSTAR ${BUILD_INFO.version} · Preview ${shortCommit(BUILD_INFO)}`;
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+void loadWorldStylesWithin(startWorld, 1500).then(() => ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode><BrowserRouter><NavigationRecorder /><DiagnosticErrorBoundary area="app" fallback={() => <div className="render-failure app-failure" role="alert"><h1>NORTHSTAR could not start this page.</h1><p>The problem was recorded without any of your data. Your saved data is unchanged.</p><button type="button" className="primary-action" onClick={() => window.location.reload()}>Reload NORTHSTAR</button> <a className="quiet-action" href="/settings/developer?section=errors">Open the Error Center</a></div>}><App /></DiagnosticErrorBoundary></BrowserRouter></React.StrictMode>,
-);
+));
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {

@@ -1,0 +1,51 @@
+/* NORTHSTAR Theme World "ember": loaded on demand (src/features/appearance/world-styles.ts; D-5068-02). Its token block defines
+   every colour role (guard NS-UX-002), then its own shell and components. Every selector is scoped to [data-theme="ember"]. */
+[data-theme="ember"]{
+  --ns-surface-app: 16 8 6;
+  --ns-surface-panel: 30 15 11;
+  --ns-surface-raised: 45 23 16;
+  --ns-surface-strong: 150 112 92;
+  --ns-surface-highlight: 255 226 200;
+  --ns-text-strong: 255 246 238;
+  --ns-text-primary: 248 230 216;
+  --ns-text-secondary: 230 204 186;
+  --ns-text-muted: 202 168 146;
+  --ns-text-accent: 255 188 128;
+  --ns-text-on-accent: 40 14 4;
+  --ns-text-on-bright: 36 12 4;
+  --ns-accent: 255 150 84;
+  --ns-accent-bright: 255 184 120;
+  --ns-accent-deep: 120 44 18;
+  --ns-border-subtle: 255 200 170;
+  --ns-line-accent: 240 130 70;
+  --ns-line-highlight: 255 240 225;
+  --ns-shadow-base: 0 0 0;
+  --ns-shadow-glow: 255 120 60;
+  --ns-focus-ring: 255 184 120;
+  --ns-nav-active-text: 255 236 220;
+  --ns-overlay-scrim: 12 4 2;
+  --ns-overlay-opacity: 0.7;
+  --ns-state-danger: 255 158 146;
+  --ns-state-success: 176 222 164;
+  --ns-state-warning: 255 210 128;
+  --ns-state-info: 200 212 255;
+  --ns-state-neutral: 216 198 186;
+  --ns-chart-1: 255 150 84;
+  --ns-chart-2: 255 204 120;
+  --ns-chart-3: 214 96 62;
+  --ns-chart-4: 255 222 172;
+  --ns-ambient-1: rgb(214 72 18 / .5);
+  --ns-ambient-2: rgb(255 168 54 / .14);
+  --ns-radius-lg: 18px;
+  --ns-radius-xl: 22px;
+  /* Firelit horizon: heat rises from below a warm black canvas; an editorial serif and an ember bar on the selection. */
+  --ns-mat-backdrop: radial-gradient(120% 56% at 50% 118%,var(--ns-ambient-1),transparent 70%),radial-gradient(60% 40% at 12% 106%,var(--ns-ambient-2),transparent 70%),radial-gradient(70% 38% at 82% -12%,rgb(120 40 10 / .26),transparent 70%);
+  --ns-mat-card: linear-gradient(180deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));
+  --ns-mat-card-rim: inset 0 1px 0 rgb(255 190 120 / .08);
+  --ns-mat-nav: linear-gradient(90deg,rgb(var(--ns-accent) / .2),rgb(var(--ns-accent) / .03));
+  --ns-mat-nav-mark: inset 3px 0 0 rgb(var(--ns-accent));
+  --ns-mat-accent-fill: linear-gradient(135deg,rgb(255 196 120),rgb(var(--ns-accent)));
+  --ns-display-font: ui-serif,'New York',Georgia,serif;
+  --ns-display-tracking: -.015em;
+  color-scheme: dark;
+}

@@ -1,0 +1,65 @@
+/* NORTHSTAR Theme World "frost": loaded on demand (src/features/appearance/world-styles.ts; D-5068-02). Its token block defines
+   every colour role (guard NS-UX-002), then its own shell and components. Every selector is scoped to [data-theme="frost"]. */
+[data-theme="frost"]{
+  --ns-surface-app: 233 241 249;
+  --ns-surface-panel: 250 253 255;
+  --ns-surface-raised: 236 244 251;
+  --ns-surface-strong: 120 146 172;
+  --ns-surface-highlight: 255 255 255;
+  --ns-text-strong: 10 30 50;
+  --ns-text-primary: 18 42 66;
+  --ns-text-secondary: 30 56 84;
+  --ns-text-muted: 60 84 112;
+  --ns-text-accent: 20 96 164;
+  --ns-text-on-accent: 6 34 58;
+  --ns-text-on-bright: 6 30 52;
+  --ns-accent: 92 170 225;
+  --ns-accent-bright: 150 210 245;
+  --ns-accent-deep: 30 90 150;
+  --ns-border-subtle: 40 80 120;
+  --ns-line-accent: 60 140 200;
+  --ns-line-highlight: 255 255 255;
+  --ns-shadow-base: 30 60 100;
+  --ns-shadow-glow: 90 170 225;
+  --ns-focus-ring: 30 110 180;
+  --ns-nav-active-text: 14 60 100;
+  --ns-overlay-scrim: 30 50 80;
+  --ns-overlay-opacity: 0.3;
+  --ns-state-danger: 160 40 30;
+  --ns-state-success: 24 104 72;
+  --ns-state-warning: 116 80 18;
+  --ns-state-info: 18 90 164;
+  --ns-state-neutral: 60 82 108;
+  --ns-chart-1: 60 150 210;
+  --ns-chart-2: 110 190 235;
+  --ns-chart-3: 40 110 170;
+  --ns-chart-4: 150 210 245;
+  --ns-ambient-1: rgb(140 208 255 / .55);
+  --ns-ambient-2: rgb(196 228 255 / .7);
+  --ns-panel-alpha: .86;
+  --ns-blur: 22px;
+  --ns-panel-sheen: .9;
+  --ns-panel-edge: .12;
+  --ns-radius-lg: 16px;
+  --ns-radius-xl: 22px;
+  /* Frost: a cold, bright sky with crisp white cards, a solid blue selection and confident type. */
+  --ns-mat-backdrop: linear-gradient(180deg,rgb(214 236 255 / .9),transparent 46%),radial-gradient(60% 50% at 86% 0%,var(--ns-ambient-1),transparent 70%),radial-gradient(70% 60% at 0% 100%,var(--ns-ambient-2),transparent 70%);
+  --ns-mat-card: linear-gradient(180deg,rgb(255 255 255 / .97),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));
+  --ns-mat-card-rim: inset 0 1px 0 rgb(255 255 255);
+  --ns-elevation: 0 1px 2px rgb(30 70 120 / .06),0 14px 30px -20px rgb(40 90 150 / .4);
+  --ns-mat-nav: linear-gradient(rgb(var(--ns-accent) / .17),rgb(var(--ns-accent) / .17));
+  --ns-mat-nav-mark: inset 0 0 0 1px rgb(var(--ns-accent) / .42);
+  --ns-mat-tint: linear-gradient(145deg,rgb(var(--ns-accent) / .2),rgb(var(--ns-surface-panel) / .8));
+  --ns-mat-accent-fill: linear-gradient(180deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)));
+  --ns-display-weight: 700;
+  color-scheme: light;
+}
+[data-theme="frost"]{
+  /* 5.0.6.2: same-hue course shades for light surfaces (>= 3.6:1 on #f4f7fb and #fff; Midnight shades measured 2.0-3.4:1 there). */
+  --ns-course-blue: 58 128 227;
+  --ns-course-violet: 140 107 228;
+  --ns-course-teal: 45 143 138;
+  --ns-course-amber: 169 119 31;
+  --ns-course-rose: 220 78 117;
+  --ns-course-slate: 111 131 159;
+}

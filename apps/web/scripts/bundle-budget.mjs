@@ -17,13 +17,21 @@
 // 2026-12-18 (5.0.6.5, milestone 5.0.6.4.1, D-5065-01): JavaScript raw 975 -> 990, gzip 288 -> 294, CSS raw 135 -> 140
 // for per-widget artwork, widget favorites/recents, the Device widget, assignment launch actions and the top-bar marking
 // period. CSS gzip 30 and combined gzip 320 are unchanged (294 + 30 = 324 > 320, so the combined limit binds again).
+// 2026-12-20 (5.0.6.8, D-5068-02, resolves audit D-4 for Theme Worlds): each Theme World other than Midnight is its own
+// stylesheet, fetched only when chosen. CSS is now measured as a FIRST LOAD: the base stylesheet(s) plus the LARGEST
+// world (the worst case of a first visit in that world); every world file also has its own limit (12 KiB raw). Total
+// gzip is JavaScript plus that first-load CSS. All other limits are unchanged.
 export const BUNDLE_BUDGETS = Object.freeze({
   javascriptRawKiB: 990,
   javascriptGzipKiB: 294,
   cssRawKiB: 140,
   cssGzipKiB: 30,
   totalGzipKiB: 320,
+  worldCssRawKiB: 12,
 });
+
+/** A Theme World stylesheet as Vite names it (src/worlds/<id>.css; Midnight is the base design and has none). */
+export const WORLD_STYLESHEET = /^(nebula|ember|glass|frost|aurora|light)-[A-Za-z0-9_-]+\.css$/;
 
 /** Vite's chunkSizeWarningLimit is in kB (1000 bytes) per chunk; a single chunk may use the whole JavaScript budget. */
 export const VITE_CHUNK_WARNING_KB = Math.floor((BUNDLE_BUDGETS.javascriptRawKiB * 1024) / 1000);
@@ -39,6 +47,7 @@ export function evaluateBundleBudget(measured, budgets = BUNDLE_BUDGETS) {
     ["CSS raw", measured.cssRawKiB, budgets.cssRawKiB],
     ["CSS gzip", measured.cssGzipKiB, budgets.cssGzipKiB],
     ["Total gzip", measured.javascriptGzipKiB + measured.cssGzipKiB, budgets.totalGzipKiB],
+    ["Largest world CSS raw", measured.worldCssRawKiB ?? 0, budgets.worldCssRawKiB],
   ];
   const failures = rows.filter(([, actual, budget]) => !Number.isFinite(actual) || actual < 0 || actual > budget).map(([label]) => label);
   return { rows, failures, passed: failures.length === 0 };

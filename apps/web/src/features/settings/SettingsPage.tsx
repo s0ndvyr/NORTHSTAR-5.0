@@ -1,4 +1,5 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { loadAllWorldStyles } from "../appearance/world-styles";
 import { NavLink } from "react-router-dom";
 import { ArrowUpRight, Check, Download, RotateCcw, Upload } from "lucide-react";
 import { WORLDS } from "../../domain/worlds";
@@ -59,6 +60,8 @@ export function SettingsPage() {
   const m = useSettingsModel();
   const appearance = useAppearance();
   const theme = appearance.theme;
+  // The world gallery renders every world live, so it needs every world's stylesheet (fetched once, then cached).
+  useEffect(() => { void loadAllWorldStyles(); }, []);
   return <div className="content workspace-page"><div className="page-intro"><div className="eyebrow"><i/> PERSONALIZE & PROTECT</div><h1>Settings<em>.</em></h1><p>Manage this browser’s academic workspace and protect your local work.</p></div>
     <nav className="segmented settings-nav" aria-label="Settings sections">{SETTINGS_GROUPS.map(group => <a key={group.id} href={"#settings-" + group.id}>{group.label}</a>)}</nav>
     <Group id="appearance" label="Appearance and Worlds">

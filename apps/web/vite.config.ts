@@ -9,6 +9,7 @@ import { forwardedOrigin, parseDevBackend } from "./server/dev-backend";
 import { BFF_BASE_PATH } from "./src/domain/bff-contract";
 import { VITE_CHUNK_WARNING_KB } from "./scripts/bundle-budget.mjs";
 import { assertAppVersion } from "./scripts/app-version.mjs";
+import { WORLD_IDS } from "./src/domain/worlds";
 
 /**
  * Preview identity (src/domain/build-info.ts). Read once when the build or the dev server starts: Cloudflare Pages and
@@ -35,6 +36,29 @@ function northstarCsp(): Plugin {
     name: "northstar-csp",
     apply: "build",
     transformIndexHtml: html => (process.env.NORTHSTAR_CSP === "enforce" ? injectCspMeta(html, serializeCsp(northstarCspDirectives())) : html),
+  };
+}
+
+/**
+ * 5.0.6.8 (D-5068-02): Theme World stylesheets load on demand (src/features/appearance/world-styles.ts). Each built world
+ * file is listed in index.html with an inert rel, so browsers never fetch it until it is chosen, while the service
+ * worker (public/sw.js), which precaches and pins every stylesheet index.html names, keeps all worlds available offline.
+ */
+function northstarWorldAssets(): Plugin {
+  const worldFile = new RegExp("^assets/(" + WORLD_IDS.join("|") + ")-[A-Za-z0-9_-]+\\.css$");
+  return {
+    name: "northstar-world-assets",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html, context) => {
+        const links = Object.keys(context.bundle ?? {}).sort().flatMap(fileName => {
+          const world = worldFile.exec(fileName)?.[1];
+          return world ? [`<link rel="x-northstar-world" data-world="${world}" href="/${fileName}">`] : [];
+        });
+        return links.length ? html.replace("</head>", "    " + links.join("\n    ") + "\n  </head>") : html;
+      },
+    },
   };
 }
 
@@ -71,7 +95,7 @@ function northstarDevBackend(): Plugin {
 
 export default defineConfig({
   // The BFF is mounted on dev/preview only when NORTHSTAR_BFF is set (server/vite-plugin.ts); builds never contain it.
-  plugins: [react(), northstarCsp(), northstarBffPlugin(process.env), northstarDevBackend()],
+  plugins: [react(), northstarCsp(), northstarWorldAssets(), northstarBffPlugin(process.env), northstarDevBackend()],
   // Root base: BrowserRouter routes are absolute, so a relative base never supported sub-path hosting, and it made the
   // built index.html request ./assets/... from deep links such as /assignments/:id (blank page; SW registered at the wrong path).
   base: "/",

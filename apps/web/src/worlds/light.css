@@ -1,0 +1,57 @@
+/* NORTHSTAR Theme World "light": loaded on demand (src/features/appearance/world-styles.ts; D-5068-02). Its token block defines
+   every colour role (guard NS-UX-002), then its own shell and components. Every selector is scoped to [data-theme="light"]. */
+[data-theme="light"]{
+  --ns-surface-app: 244 247 251;
+  --ns-surface-panel: 255 255 255;
+  --ns-surface-raised: 240 243 250;
+  --ns-surface-strong: 120 138 165;
+  --ns-surface-highlight: 255 255 255;
+  --ns-text-strong: 15 26 44;
+  --ns-text-primary: 29 43 64;
+  --ns-text-secondary: 32 52 78;
+  --ns-text-muted: 78 96 122;
+  --ns-text-accent: 40 98 184;
+  --ns-text-on-accent: 16 27 45;
+  --ns-text-on-bright: 10 20 34;
+  --ns-accent: 99 137 189;
+  --ns-accent-bright: 158 188 227;
+  --ns-accent-deep: 40 69 110;
+  --ns-border-subtle: 46 69 100;
+  --ns-line-accent: 59 101 160;
+  --ns-line-highlight: 255 255 255;
+  --ns-shadow-base: 0 0 0;
+  --ns-shadow-glow: 99 137 189;
+  --ns-focus-ring: 88 114 155;
+  --ns-nav-active-text: 35 69 109;
+  --ns-overlay-scrim: 26 39 58;
+  --ns-overlay-opacity: 0.35;
+  --ns-state-danger: 168 52 30;
+  --ns-state-success: 36 104 68;
+  --ns-state-warning: 120 86 28;
+  --ns-state-info: 24 92 184;
+  --ns-state-neutral: 70 90 118;
+  --ns-chart-1: 136 169 216;
+  --ns-chart-2: 142 175 226;
+  --ns-chart-3: 104 139 185;
+  --ns-chart-4: 169 198 238;
+  --ns-ambient-1: rgb(150 190 240 / .4);
+  --ns-ambient-2: rgb(196 214 240 / .35);
+  --ns-panel-sheen: .8;
+  /* Classic: a plain canvas, solid white cards on a soft shadow, a flat selection. */
+  --ns-mat-backdrop: linear-gradient(180deg,rgb(var(--ns-surface-raised)),transparent 34%);
+  --ns-mat-card: linear-gradient(rgb(var(--ns-surface-panel)),rgb(var(--ns-surface-panel)));
+  --ns-elevation: 0 1px 2px rgb(20 40 70 / .06),0 10px 26px -18px rgb(20 40 70 / .22);
+  --ns-mat-nav: linear-gradient(rgb(var(--ns-accent) / .15),rgb(var(--ns-accent) / .15));
+  --ns-mat-nav-mark: 0 0 0 0 transparent;
+  --ns-mat-tint: linear-gradient(145deg,rgb(var(--ns-accent) / .2),rgb(var(--ns-surface-panel) / .8));
+  color-scheme: light;
+}
+[data-theme="light"]{
+  /* 5.0.6.2: same-hue course shades for light surfaces (>= 3.6:1 on #f4f7fb and #fff; Midnight shades measured 2.0-3.4:1 there). */
+  --ns-course-blue: 58 128 227;
+  --ns-course-violet: 140 107 228;
+  --ns-course-teal: 45 143 138;
+  --ns-course-amber: 169 119 31;
+  --ns-course-rose: 220 78 117;
+  --ns-course-slate: 111 131 159;
+}

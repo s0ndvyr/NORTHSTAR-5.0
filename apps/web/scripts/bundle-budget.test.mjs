@@ -4,13 +4,13 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUNDLE_BUDGETS, VITE_CHUNK_WARNING_KB, evaluateBundleBudget } from "./bundle-budget.mjs";
+import { BUNDLE_BUDGETS, VITE_CHUNK_WARNING_KB, WORLD_STYLESHEET, evaluateBundleBudget } from "./bundle-budget.mjs";
 
 const within = { javascriptRawKiB: 650, javascriptGzipKiB: 195, cssRawKiB: 96, cssGzipKiB: 18 };
 
 describe("bundle budget (qualification step)", () => {
   it("uses exactly the approved limits", () => {
-    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 990, javascriptGzipKiB: 294, cssRawKiB: 140, cssGzipKiB: 30, totalGzipKiB: 320 });
+    expect(BUNDLE_BUDGETS).toEqual({ javascriptRawKiB: 990, javascriptGzipKiB: 294, cssRawKiB: 140, cssGzipKiB: 30, totalGzipKiB: 320, worldCssRawKiB: 12 });
   });
 
   it("passes within every limit and exactly at each limit", () => {
@@ -26,6 +26,7 @@ describe("bundle budget (qualification step)", () => {
     ["JavaScript gzip", { javascriptGzipKiB: 294.01 }],
     ["CSS raw", { cssRawKiB: 140.01 }],
     ["CSS gzip", { cssGzipKiB: 30.01 }],
+    ["Largest world CSS raw", { worldCssRawKiB: 12.01 }],
   ])("fails when %s exceeds its limit", (label, change) => {
     const result = evaluateBundleBudget({ ...within, ...change });
     expect(result.passed).toBe(false);
@@ -34,9 +35,15 @@ describe("bundle budget (qualification step)", () => {
 
   it("enforces the combined JavaScript + CSS gzip limit as its own rule", () => {
     // The combined limit is also proven on its own with a tighter value (D-5065-01: at today's values it binds first).
-    expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }).rows.at(-1)).toEqual(["Total gzip", 278, 320]);
+    expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }).rows.find(row => row[0] === "Total gzip")).toEqual(["Total gzip", 278, 320]);
     expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 29 }, { ...BUNDLE_BUDGETS, totalGzipKiB: 277 }).failures).toEqual(["Total gzip"]);
     expect(evaluateBundleBudget({ ...within, javascriptGzipKiB: 249, cssGzipKiB: 72 }, { ...BUNDLE_BUDGETS, cssGzipKiB: Number.POSITIVE_INFINITY }).failures).toEqual(["Total gzip"]);
+  });
+
+  it("names exactly the Theme Worlds other than Midnight as world stylesheets (D-5068-02)", async () => {
+    const { WORLD_IDS } = await import("../src/domain/worlds");
+    for (const id of WORLD_IDS) expect(WORLD_STYLESHEET.test(id + "-Hash_12.css"), id).toBe(id !== "midnight");
+    expect(WORLD_STYLESHEET.test("index-Hash_12.css")).toBe(false);
   });
 
   it("never passes a broken measurement", () => {
@@ -62,6 +69,12 @@ describe("bundle budget (qualification step)", () => {
       let text = ""; let seed = 7;
       while (text.length < 991 * 1024) { seed = (seed * 1103515245 + 12345) >>> 0; text += seed.toString(36); }
       writeFileSync(join(dir, "app.js"), text.slice(0, 991 * 1024));
+      expect(run()).toBe(1);
+      // D-5068-02: a world stylesheet over its own 12 KiB limit fails even though the base CSS is tiny.
+      writeFileSync(join(dir, "app.js"), "x".repeat(1024));
+      writeFileSync(join(dir, "nebula-AbC123.css"), "a{}".repeat(3 * 1024));
+      expect(run()).toBe(0);
+      writeFileSync(join(dir, "nebula-AbC123.css"), "a{}".repeat(5 * 1024));
       expect(run()).toBe(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
