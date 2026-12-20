@@ -1,4 +1,6 @@
-# Handoff — application 5.0.6.6 (owner initiative 5.0.6.5, Theme Worlds, Visual Evolution & Interaction Engine)
+# Handoff — application 5.0.6.7 (owner initiative 5.0.6.5, Theme Worlds, Visual Evolution & Interaction Engine)
+
+The initiative was built as 5.0.6.6 and is delivered as **5.0.6.7** (D-5066-03): one fix found by GitHub qualification. The file name keeps 5.0.6.6, which the other documents link to.
 
 Branch `development/5.0.6.5-theme-worlds-motion`, started from `16e5c6d` (5.0.6.5, frozen). The decision records are
 D-5066-01 (5.0.6.4.1 closure) and D-5066-02 (identity). Budgets are unchanged (D-5065-01).
@@ -30,14 +32,17 @@ AI and paid inference remain deferred.
 | `eb412f3` | Per-world text aliases; undefined-property guard and fixes |
 | `f06d8b5` | Motion engine, glance row, page polish, journeys J170–J174 |
 | `cdcd7a3` | `!important` cleanup and guard; docs; performance evidence; preview branch trigger |
-| (freeze commit) | Ledger freeze and this qualification record |
+| `dd4be96` | 5.0.6.6 frozen after local qualification (never deployed) |
+| (5.0.6.7 commits) | `.main` overflow clip (J156); J172 document-scroll regression; calendar journey locator; version 5.0.6.7; then the freeze and this record |
 
 ## 3. Qualification
 
 | Run | Commit | Result |
 | --- | --- | --- |
 | Local `qualify.sh` (first attempt) | `cdcd7a3` | Interrupted by a container restart during the CSP browser pass. Not a test failure; re-run |
-| Local `qualify.sh` (28 steps) | **`cdcd7a3`** | **ALL STEPS PASSED**, exit 0 |
+| Local `qualify.sh` (28 steps) | `cdcd7a3` (5.0.6.6) | All steps passed, exit 0 |
+| GitHub run [50604399176](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/50604399176) | `dd4be96` (5.0.6.6) | **Failed**, in all three browser passes. J156: document overflow 3 px, a real defect. Calendar agenda journey: a strict-mode match, depending on time of day (test fragility). Deploy skipped. Fixed in 5.0.6.7 (D-5066-03) |
+| Local `qualify.sh` (28 steps) | 5.0.6.7 | QUALIFY_57 |
 
 Details of the passing run:
 - Vitest: 753/753.

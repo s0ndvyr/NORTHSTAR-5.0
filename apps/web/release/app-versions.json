@@ -165,6 +165,13 @@
       "recorded": "2026-12-20",
       "note": "",
       "frozenOn": "2026-12-20"
+    },
+    {
+      "version": "5.0.6.7",
+      "fingerprint": "sha256:87dc45db7b45cb8f8c0a8561d799ff83cea84ee196fcf36fc3a15f405b58a292",
+      "frozen": false,
+      "recorded": "2026-12-20",
+      "note": ""
     }
   ]
 }

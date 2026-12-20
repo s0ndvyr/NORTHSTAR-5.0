@@ -31,6 +31,8 @@ guard failed.
 
 **Colour literals.** None outside tokens.css (guard).
 
+**Page overflow (5.0.6.7).** `.main` now has `overflow: clip`. `.scroll` is the only scroller. Without the clip, the page-entry animation, which starts the page 7 px lower, could leave the document itself scrollable by 2–7 px while the navigation mark glided (Chromium kept the stale overflow). This was found by GitHub qualification (J156) and reproduced locally. J172 now asserts it can't happen, and fails without the fix.
+
 ## 2. Bundle sizes (budgets D-5065-01, unchanged)
 
 | | 5.0.6.5 (`16e5c6d`) | 5.0.6.6 | Budget |

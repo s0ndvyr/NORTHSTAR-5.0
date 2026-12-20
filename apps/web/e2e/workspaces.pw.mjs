@@ -68,13 +68,15 @@ test("creates and edits the connected calendar agenda", async ({ page }) => {
   await page.getByLabel("Event title").fill(title);
   await page.getByLabel("Notes").fill("Verify calendar persistence and edit workflow.");
   await page.getByRole("button", { name: "Save event" }).click();
-  await expect(page.getByText(title)).toBeVisible();
+  // Scoped to the agenda: when the new block overlaps a demo class (it is created at the current time of day), the
+  // conflicts panel rightly names it too (GitHub run 50604399176 ran at 09:05 UTC, during the demo seminar).
+  await expect(page.getByLabel("Agenda view").getByRole("button", { name: title, exact: true })).toBeVisible();
   await expect(page.locator(".calendar-item").filter({ hasText: title }).locator(".origin-label")).toHaveText("PERSONAL");
 
   await page.getByRole("button", { name: "Edit " + title }).click();
   await page.getByLabel("Event title").fill("Updated browser qualification study block");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Updated browser qualification study block")).toBeVisible();
+  await expect(page.getByLabel("Agenda view").getByRole("button", { name: "Updated browser qualification study block", exact: true })).toBeVisible();
 });
 
 test("creates a course and exposes its course hub", async ({ page }) => {

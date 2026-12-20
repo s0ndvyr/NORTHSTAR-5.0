@@ -64,6 +64,10 @@ test("J171 Settings previews draw each world's own materials, and choosing one r
 });
 
 test("J172 the navigation selection is one mark that glides to the chosen item; Settings, outside the list, draws its own", async ({ page }) => {
+  const documentOverflow = () => page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight);
+  await page.goto("/assignments");
+  await page.waitForTimeout(1500);
+  expect(await documentOverflow(), "after the first page enters").toBeLessThanOrEqual(0);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(nav).toHaveClass(/has-indicator/);
@@ -82,6 +86,13 @@ test("J172 the navigation selection is one mark that glides to the chosen item; 
   await expect.poll(async () => { const m = await markOver("Calendar"); return m.y === m.top; }).toBe(true);
   const moving = await page.evaluate(() => getComputedStyle(document.querySelector(".sidebar nav"), "::before").transitionProperty);
   expect(moving).toContain("translate");
+  // 5.0.6.7: the glide runs while the new page enters (translated); that must never leave the document itself scrollable
+  // (GitHub run 50604399176, J156: 3-7 px of stale overflow until .main clipped its content).
+  for (const name of ["Study Lab", "Courses", "Assignments", "Overview"]) {
+    await nav.getByRole("link", { name: new RegExp("^" + name) }).click();
+    await page.waitForTimeout(900);
+    expect(await documentOverflow(), name).toBeLessThanOrEqual(0);
+  }
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(nav).not.toHaveClass(/has-indicator/);
   await expect(page.locator(".side-bottom .nav-link.active")).toHaveCSS("box-shadow", /inset/);
