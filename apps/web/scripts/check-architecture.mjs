@@ -120,6 +120,16 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
   if (/\[data-theme/.test(text)) fail("NS-UX-002 world-specific rule outside src/worlds/ (each world is its own file)", file, "[data-theme]");
 }
+/** Splits a selector list at its top-level commas only (a comma inside :where(...) or :is(...) does not split it). */
+function topLevelSelectors(list) {
+  const parts = []; let depth = 0, start = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === "(") depth++;
+    else if (list[i] === ")") depth--;
+    else if (list[i] === "," && depth === 0) { parts.push(list.slice(start, i)); start = i + 1; }
+  }
+  return [...parts, list.slice(start)];
+}
 const ROLE = /--ns-(?:surface|text|accent|border|line|shadow|focus|nav|overlay|state|chart)[a-z0-9-]*(?=\s*:)/g;
 const rootBlock = tokens.match(/:root\{([\s\S]*?)\n\}/)?.[1] ?? "";
 const rootRoles = new Set(rootBlock.match(ROLE) ?? []);
@@ -144,7 +154,7 @@ for (const { id, scheme } of registered) {
   for (const [, prelude] of outsideKeyframes.matchAll(/([^{}]+)\{/g)) {
     const head = prelude.trim();
     if (head.startsWith("@")) continue;
-    for (const selector of head.split(",")) if (!new RegExp(`^(?::root|html)?\\[data-theme="${id}"\\]`).test(selector.trim())) fail("NS-UX-002 selector not scoped to its world", file, selector.trim());
+    for (const selector of topLevelSelectors(head)) if (!new RegExp(`^(?::root|html)?\\[data-theme="${id}"\\]`).test(selector.trim())) fail("NS-UX-002 selector not scoped to its world", file, selector.trim());
   }
   const motionFree = text.replace(/@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   const motion = motionFree.match(/--ns-(?:motion|press|ease)-[a-z-]*\s*:/);

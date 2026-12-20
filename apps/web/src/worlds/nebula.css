@@ -45,3 +45,32 @@
   --ns-mat-accent-fill: linear-gradient(120deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)) 55%,rgb(238 150 214));
   color-scheme: dark;
 }
+
+/* ---- Shell: "Orbit". A slim floating capsule of round icon stations with captions; selection is a glowing orbit. ---- */
+@media (min-width:741px){
+  [data-theme="nebula"]{--side-w:112px}
+  [data-theme="nebula"] .sidebar{padding:18px 8px 14px;border-radius:56px}
+  [data-theme="nebula"] .brand{justify-content:center;padding:0 0 16px}
+  [data-theme="nebula"] .brand b,[data-theme="nebula"] .brand small,[data-theme="nebula"] .semester .side-label,[data-theme="nebula"] .semester>small span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  [data-theme="nebula"] .side-label,[data-theme="nebula"] .profile span:nth-child(2),[data-theme="nebula"] .profile>i{display:none}
+  [data-theme="nebula"] .nav-link{position:relative;flex-direction:column;justify-content:center;gap:5px;min-height:52px;padding:6px 2px;font-size:9.5px;text-align:center}
+  [data-theme="nebula"] .nav-link svg{width:19px;height:19px}
+  [data-theme="nebula"] .nav-link .count{position:absolute;top:4px;right:12px}
+  [data-theme="nebula"] .semester{display:block;margin:0 0 12px;padding:10px 6px;text-align:center}
+  [data-theme="nebula"] .semester strong{margin:0 0 8px;font-size:11px}
+  [data-theme="nebula"] .semester>small{justify-content:center;margin-top:6px}
+  [data-theme="nebula"] .profile{justify-content:center;padding-inline:0}
+}
+[data-theme="nebula"] .nav-link,[data-theme="nebula"] .sidebar nav.has-indicator::before{border-radius:30px}
+[data-theme="nebula"] .brand-mark{box-shadow:0 0 18px rgb(var(--ns-accent) / .7)}
+[data-theme="nebula"] .topbar{border-bottom-color:transparent;background:none}
+/* Components: glowing panels, constellation markers on card titles, luminous badges and bars. */
+[data-theme="nebula"] :where(.dash-card,.panel){box-shadow:var(--ns-mat-card-rim),inset 0 0 0 1px rgb(var(--ns-accent) / .05),0 0 44px -24px rgb(var(--ns-accent) / .6)}
+[data-theme="nebula"] :where(.dash-card-head h2)::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-radius:50%;background:rgb(var(--ns-accent));box-shadow:0 0 9px rgb(var(--ns-accent));vertical-align:middle}
+[data-theme="nebula"] :where(.cw-status){box-shadow:0 0 14px -5px rgb(var(--st) / .8)}
+[data-theme="nebula"] :where(.bar i,.dash-bar i,.progress i){background:linear-gradient(90deg,rgb(var(--ns-accent)),rgb(238 150 214));box-shadow:0 0 10px rgb(var(--ns-accent) / .55)}
+[data-theme="nebula"] :where(.glance-chip){border-radius:999px;box-shadow:0 0 18px -8px rgb(var(--ns-accent) / .6)}
+[data-theme="nebula"] .dash-body>.dash-empty:only-child::before{background:radial-gradient(circle,rgb(255 255 255 / .9) 0 1.5px,rgb(var(--ns-accent) / .35) 2px,transparent 68%);box-shadow:0 0 22px rgb(var(--ns-accent) / .45)}
+/* Settings preview: the same capsule rail. */
+[data-theme="nebula"].world-preview .wp-rail{inset:10px auto 10px 8px;width:11%;border-radius:999px}
+[data-theme="nebula"].world-preview .wp-card{border-radius:14px}

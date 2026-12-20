@@ -1,6 +1,7 @@
 import { test, expect } from "./fixtures.mjs";
 
-// Application 5.0.6.6 (initiative "5.0.6.5 Theme Worlds, Visual Evolution & Interaction Engine") journeys J170–J174, demo
+// Application 5.0.6.6 (initiative "5.0.6.5 Theme Worlds, Visual Evolution & Interaction Engine") journeys J170–J174 and
+// 5.0.6.8 (unique Theme Worlds, D-5068-01/02) J170 (revised), J175 and J176; demo
 // workspace, real production build, iPad Pro 11 landscape. docs/5.0.6/THEME-WORLDS-5.0.6.6.md, MOTION-5.0.6.6.md.
 const WORLDS = ["midnight", "nebula", "ember", "glass", "frost", "aurora", "light"];
 
@@ -19,29 +20,103 @@ const materials = page => page.evaluate(() => {
   };
 });
 
-test("J170 every Theme World has its own materials (backdrop, rail, cards, selection, type) while the layout stays identical", async ({ page }) => {
+// 5.0.6.8 (D-5068-01): a world may have its own shell (rail, top bar, cards), but never different content or order.
+const structure = page => page.evaluate(() => ({
+  nav: [...document.querySelectorAll(".sidebar .nav-link")].map(link => link.getAttribute("href")),
+  cards: [...document.querySelectorAll(".dash-card .dash-card-head h2")].map(heading => heading.textContent),
+  glance: [...document.querySelectorAll(".dash-glance a")].map(link => link.getAttribute("href")),
+}));
+const shell = page => page.evaluate(() => {
+  const rail = document.querySelector(".sidebar").getBoundingClientRect(), bar = getComputedStyle(document.querySelector(".topbar"));
+  return { railX: Math.round(rail.x), railWidth: Math.round(rail.width), railBackground: getComputedStyle(document.querySelector(".sidebar")).backgroundImage, barRadius: bar.borderTopLeftRadius, cardRadius: getComputedStyle(document.querySelector(".dash-card")).borderTopLeftRadius };
+});
+const chooseWorld = async (page, world) => {
+  await page.evaluate(value => localStorage.setItem("northstar-theme", value), world);
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", world);
+  await expect(page.locator(".dash-card").first()).toBeVisible();
+};
+
+test("J170 every Theme World is its own NORTHSTAR (materials, shell, type) with the same content in the same order", async ({ page }) => {
+  await page.goto("/");
   const seen = {};
   for (const world of WORLDS) {
-    await page.evaluate(value => localStorage.setItem("northstar-theme", value), world).catch(() => null);
-    await page.goto("/");
-    await page.evaluate(value => localStorage.setItem("northstar-theme", value), world);
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", world);
-    await expect(page.locator(".dash-card").first()).toBeVisible();
+    await chooseWorld(page, world);
     const look = await materials(page);
-    for (const value of Object.values(look)) expect(value).not.toBe("");
-    // Academic geometry is world-independent: the rail, the greeting and the first card sit in the same place.
-    const boxes = await page.evaluate(() => [".sidebar", ".dash-head", ".dash-card"].map(selector => { const r = document.querySelector(selector).getBoundingClientRect(); return [Math.round(r.x), Math.round(r.width)]; }));
-    seen[world] = { look, boxes };
+    for (const key of ["backdrop", "card", "display", "mark"]) expect(look[key], world + " " + key).not.toBe("");
+    seen[world] = { look, shell: await shell(page), structure: await structure(page) };
   }
-  const backdrops = new Set(WORLDS.map(world => seen[world].look.backdrop));
-  expect(backdrops.size, "each world composes its own backdrop").toBe(WORLDS.length);
+  expect(new Set(WORLDS.map(world => seen[world].look.backdrop)).size, "each world composes its own backdrop").toBe(WORLDS.length);
   expect(new Set(WORLDS.map(world => seen[world].look.card)).size, "card materials").toBeGreaterThanOrEqual(6);
+  expect(new Set(WORLDS.map(world => JSON.stringify(seen[world].shell))).size, "each world has its own shell").toBe(WORLDS.length);
   expect(seen.ember.look.display, "Ember sets type in a serif").toMatch(/serif/);
-  expect(seen.ember.look.display).not.toBe(seen.midnight.look.display);
   expect(seen.ember.look.mark, "Ember marks the selection with a bar").toMatch(/inset 3px 0/);
   expect(seen.nebula.look.backdrop, "Nebula draws a starfield").toMatch(/1\.3px/);
-  for (const world of WORLDS) expect(seen[world].boxes, world + " keeps the layout").toEqual(seen.midnight.boxes);
+  expect(seen.nebula.shell.railWidth, "Nebula's orbit rail is slim").toBeLessThan(110);
+  for (const world of ["ember", "frost", "light"]) expect(seen[world].shell.railX, world + " docks its sidebar to the edge").toBe(0);
+  expect(seen.midnight.shell.railX, "Midnight's rail floats").toBe(12);
+  expect(parseFloat(seen.glass.shell.barRadius), "Liquid Glass floats a capsule top bar").toBeGreaterThan(20);
+  expect(seen.aurora.shell.railBackground, "Aurora has no rail panel").toBe("none");
+  for (const world of WORLDS) expect(seen[world].structure, world + " keeps the content and its order").toEqual(seen.midnight.structure);
+});
+
+// Every shell in both iPad orientations: nothing scrolls sideways, the document never scrolls, every navigation item and
+// the profile are on screen and at least 24 px (WCAG 2.5.8), on the busiest pages.
+for (const viewport of [{ label: "landscape", width: 1194, height: 834 }, { label: "portrait", width: 834, height: 1194 }]) {
+  test(`J176 ${viewport.label}: every world's shell fits the iPad, keeps targets usable and never scrolls the page itself`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const problems = [];
+    for (const world of WORLDS) {
+      await chooseWorld(page, world);
+      for (const route of ["/", "/assignments", "/courses/bio-112/overview", "/calendar", "/settings"]) {
+        await page.goto(route);
+        await page.locator(".sidebar .nav-link").first().waitFor();
+        await page.waitForTimeout(500);
+        const result = await page.evaluate(() => {
+          const root = document.documentElement, out = [];
+          if (root.scrollWidth > root.clientWidth) out.push("page scrolls sideways " + (root.scrollWidth - root.clientWidth) + "px");
+          if (root.scrollHeight > root.clientHeight) out.push("page scrolls " + (root.scrollHeight - root.clientHeight) + "px");
+          const scroll = document.querySelector(".scroll");
+          if (scroll && scroll.scrollWidth > scroll.clientWidth + 1) out.push("content scrolls sideways " + (scroll.scrollWidth - scroll.clientWidth) + "px");
+          for (const element of document.querySelectorAll(".sidebar .nav-link, .profile")) {
+            const box = element.getBoundingClientRect();
+            if (box.bottom > innerHeight + 0.5 || box.right > innerWidth + 0.5 || box.top < -0.5) out.push((element.textContent || element.className).trim().slice(0, 24) + " off screen");
+            if (element.matches(".nav-link") && (box.width < 24 || box.height < 24)) out.push((element.textContent || "").trim().slice(0, 24) + " under 24px");
+          }
+          return out;
+        });
+        for (const problem of result) problems.push(`${world} ${route}: ${problem}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
+test("J175 a world's stylesheet is fetched only when chosen, every world is listed for offline use, and switching works offline", async ({ page }) => {
+  const fetched = [];
+  page.on("request", request => { const name = new URL(request.url()).pathname.match(/^\/assets\/(nebula|ember|glass|frost|aurora|light)-/)?.[1]; if (name) fetched.push(name); });
+  await page.goto("/assignments");
+  await page.locator(".assignment-row").first().waitFor();
+  expect(fetched, "Midnight needs no world stylesheet").toEqual([]);
+  // Every world file is named in index.html with an inert rel (precached by the service worker, never fetched by the browser).
+  const listed = await page.evaluate(async () => [...new DOMParser().parseFromString(await (await fetch("/index.html")).text(), "text/html").querySelectorAll('link[rel="x-northstar-world"]')].map(link => link.dataset.world).sort());
+  expect(listed).toEqual(["aurora", "ember", "frost", "glass", "light", "nebula"]);
+  await chooseWorld(page, "nebula");
+  expect(fetched).toEqual(["nebula"]);
+  expect(await page.locator('link[rel="stylesheet"][data-world="nebula"]').count()).toBe(1);
+  // Offline: the service worker has every world, so choosing one still restyles the app.
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.context().setOffline(true);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Ember", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "ember");
+  await expect.poll(() => page.evaluate(() => Math.round(document.querySelector(".sidebar").getBoundingClientRect().x))).toBe(0);
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".dash-glance, .page-intro h1") ?? document.body).fontFamily)).toMatch(/serif/);
+  await page.context().setOffline(false);
 });
 
 test("J171 Settings previews draw each world's own materials, and choosing one reveals it from the card and persists", async ({ page }) => {

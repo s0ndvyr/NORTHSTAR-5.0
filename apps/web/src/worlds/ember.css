@@ -36,8 +36,6 @@
   --ns-chart-4: 255 222 172;
   --ns-ambient-1: rgb(214 72 18 / .5);
   --ns-ambient-2: rgb(255 168 54 / .14);
-  --ns-radius-lg: 18px;
-  --ns-radius-xl: 22px;
   /* Firelit horizon: heat rises from below a warm black canvas; an editorial serif and an ember bar on the selection. */
   --ns-mat-backdrop: radial-gradient(120% 56% at 50% 118%,var(--ns-ambient-1),transparent 70%),radial-gradient(60% 40% at 12% 106%,var(--ns-ambient-2),transparent 70%),radial-gradient(70% 38% at 82% -12%,rgb(120 40 10 / .26),transparent 70%);
   --ns-mat-card: linear-gradient(180deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));
@@ -47,5 +45,32 @@
   --ns-mat-accent-fill: linear-gradient(135deg,rgb(255 196 120),rgb(var(--ns-accent)));
   --ns-display-font: ui-serif,'New York',Georgia,serif;
   --ns-display-tracking: -.015em;
+  --ns-radius-sm: 3px;
+  --ns-radius-md: 5px;
+  --ns-radius-lg: 7px;
+  --ns-radius-xl: 9px;
+  --ns-radius-pill: 6px;
+  --ns-blur: 0px;
   color-scheme: dark;
 }
+
+/* ---- Shell: "Hearth". An editorial sidebar docked to the edge, square corners, serif headings ruled in amber. ---- */
+@media (min-width:741px){
+  [data-theme="ember"] .sidebar{inset:0 auto 0 0;width:calc(var(--side-w) + var(--sa-l));padding-top:calc(28px + var(--sa-t));padding-bottom:calc(16px + var(--sa-b));padding-left:calc(16px + var(--sa-l));border:0;border-right:1px solid rgb(var(--ns-border-subtle) / .14);border-radius:0;background:linear-gradient(180deg,rgb(var(--ns-surface-panel)),rgb(var(--ns-surface-app)));backdrop-filter:none;box-shadow:none}
+}
+@media (min-width:1101px){[data-theme="ember"]{--side-w:252px}}
+[data-theme="ember"] .brand b{font:600 18px var(--display);letter-spacing:.05em}
+[data-theme="ember"] .nav-link{font-size:13px;letter-spacing:.01em}
+[data-theme="ember"] .topbar{border-bottom:1px solid rgb(var(--ns-accent) / .16);background:rgb(var(--ns-surface-app) / .9);backdrop-filter:none}
+[data-theme="ember"] .page-intro h1 em{font-style:italic}
+/* Components: ruled card titles, small-caps badges, a thin amber progress line, a rule for an empty card. */
+[data-theme="ember"] :where(.dash-card-head){padding-bottom:9px;border-bottom:1px solid rgb(var(--ns-accent) / .2)}
+[data-theme="ember"] :where(.dash-card,.panel){box-shadow:var(--ns-mat-card-rim)}
+[data-theme="ember"] :where(.cw-status){border-radius:3px;letter-spacing:.02em}
+[data-theme="ember"] :where(.bar,.dash-bar){height:3px}
+[data-theme="ember"] :where(.bar i,.dash-bar i,.progress i){background:rgb(var(--ns-accent))}
+[data-theme="ember"] :where(.glance-chip){box-shadow:inset 3px 0 0 rgb(var(--tone,var(--ns-border-subtle)) / .7)}
+[data-theme="ember"] .dash-body>.dash-empty:only-child::before{width:34px;height:2px;border-radius:0;background:rgb(var(--ns-accent) / .7);box-shadow:none}
+/* Settings preview: the docked rail and square cards. */
+[data-theme="ember"].world-preview .wp-rail{inset:0 auto 0 0;width:21%;border-width:0 1px 0 0;border-radius:0}
+[data-theme="ember"].world-preview .wp-card{border-radius:3px}

@@ -42,5 +42,21 @@
   --ns-mat-nav: linear-gradient(120deg,rgb(var(--ns-accent) / .22),rgb(140 90 255 / .16));
   --ns-mat-nav-mark: inset 0 0 0 1px rgb(var(--ns-accent) / .26);
   --ns-mat-accent-fill: linear-gradient(120deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)) 50%,rgb(150 124 255));
+  --ns-radius-lg: 22px;
   color-scheme: dark;
 }
+
+/* ---- Shell: "Horizon". No rail panel and no bar: navigation and title float directly on the polar sky. ---- */
+@media (min-width:741px){
+  [data-theme="aurora"] .sidebar{border-color:transparent;background:none;backdrop-filter:none;box-shadow:none}
+  [data-theme="aurora"] .topbar{border-bottom-color:transparent;background:none;backdrop-filter:none}
+}
+[data-theme="aurora"] .brand b{color:var(--ink-accent)}
+/* Components: an aurora underline on card titles, aurora progress, gradient-edged glance chips. */
+[data-theme="aurora"] :where(.dash-card-head){padding-bottom:9px;background:linear-gradient(90deg,rgb(40 220 160),rgb(150 124 255)) left bottom / 36px 2px no-repeat}
+[data-theme="aurora"] :where(.bar i,.dash-bar i,.progress i){background:linear-gradient(90deg,rgb(40 220 160),rgb(60 200 220),rgb(150 124 255))}
+[data-theme="aurora"] :where(.glance-chip){background:linear-gradient(rgb(var(--ns-surface-panel) / .7),rgb(var(--ns-surface-panel) / .7)) padding-box,linear-gradient(90deg,rgb(40 220 160 / .6),rgb(150 124 255 / .6)) border-box;border-color:transparent}
+[data-theme="aurora"] :where(.glance-chip[class*=tone-]){background:rgb(var(--tone) / .12)}
+[data-theme="aurora"] .dash-body>.dash-empty:only-child::before{border-radius:50% 50% 0 0;height:18px;background:linear-gradient(90deg,rgb(40 220 160 / .7),rgb(150 124 255 / .7));box-shadow:0 0 18px rgb(40 220 160 / .4)}
+/* Settings preview: no rail panel. */
+[data-theme="aurora"].world-preview .wp-rail{border-color:transparent;background:none;backdrop-filter:none;box-shadow:inset 3px 0 0 rgb(40 220 160 / .5)}
