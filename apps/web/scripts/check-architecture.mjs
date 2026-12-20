@@ -101,6 +101,12 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   for (const file of productionFiles) for (const match of code(file).matchAll(/["'`](--[a-z0-9-]+)["'`]/g)) known.add(match[1]);
   for (const file of cssFiles) for (const match of read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/var\((--[a-z0-9-]+)\)/g)) if (!known.has(match[1])) fail("NS-UX-001 undefined custom property", file, match[1]);
 }
+// NS-UX-001 (5.0.6.6): !important only in the global reduced-motion rule, which must beat every component transition.
+// Anywhere else, raise specificity instead (CSS-AND-PERFORMANCE-5.0.6.6.md §1).
+for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css"))) {
+  const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+  if (text.includes("!important")) fail("NS-UX-001 !important outside the reduced-motion rule", file, "!important");
+}
 // NS-UX-002 (Experience Transformation, docs/5.0.6/DESIGN-LANGUAGE.md): Theme Worlds are token blocks only. Component
 // stylesheets may not contain theme- or world-specific rules ([data-theme] selectors), and every world block in
 // tokens.css must define exactly the colour roles that :root defines, so a world can never fall back to Midnight colours.

@@ -18,7 +18,7 @@
 .editor-grid input:focus,.editor-grid select:focus,.editor-grid textarea:focus{border-color:rgb(var(--ns-border-subtle));box-shadow:0 0 0 2px rgb(var(--ns-shadow-glow) / 0.122)}
 .editor-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px;padding-top:13px;border-top:1px solid var(--line)}
 .row-actions{display:flex;gap:5px}
-.personal-note{padding:7px 9px;margin-top:7px!important;border-left:2px solid rgb(var(--ns-border-subtle) / 0.4);background:rgb(var(--ns-accent) / 0.047);color:var(--ink-2)!important}
+.assignment-main .personal-note{padding:7px 9px;margin-top:7px;border-left:2px solid rgb(var(--ns-border-subtle) / 0.4);background:rgb(var(--ns-accent) / 0.047);color:var(--ink-2)}
 .calendar-layout,.study-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(220px,.75fr);gap:13px;align-items:start}
 .calendar-list{padding:4px 18px}
 .calendar-day{padding:15px 0;border-bottom:1px solid rgb(var(--ns-border-subtle) / 0.082)}

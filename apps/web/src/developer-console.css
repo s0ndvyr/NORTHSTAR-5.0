@@ -86,7 +86,7 @@
 .dc-toggle{display:flex;align-items:flex-start;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--dc-border);cursor:pointer}
 .dc-toggle input{width:24px;height:24px;flex:0 0 24px;margin-top:2px;accent-color:rgb(var(--ns-accent))}
 .dc-toggle span{display:grid;gap:3px}.dc-toggle b{font-size:13px;font-weight:500;color:var(--ink)}.dc-toggle small{font-size:11px;line-height:1.5;color:var(--ink-2)}
-.dc-danger{border-color:rgb(var(--ns-state-danger) / .5)!important}
+.quiet-action.dc-danger,.quiet-action.dc-danger:hover{border-color:rgb(var(--ns-state-danger) / .5)}
 .dc-export{display:grid;gap:12px}
 .dc-export-main{grid-template-columns:auto 1fr auto;align-items:center;gap:16px;border-color:rgb(var(--ns-accent) / .4)}
 .dc-export-main svg{color:var(--ink-accent)}
