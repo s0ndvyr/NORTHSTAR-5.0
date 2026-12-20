@@ -104,6 +104,13 @@
   --ns-mat-tint: linear-gradient(145deg,rgb(var(--ns-accent-deep) / .5),rgb(var(--ns-surface-panel) / .5));
   --ns-display-font: 'Manrope',sans-serif;
   --display: var(--ns-display-font);
+  /* Solid text colours and the hairline, as short aliases (the forms used most; alpha variants stay rgb(var(--role) / a)). */
+  --ink-strong: rgb(var(--ns-text-strong));
+  --ink: rgb(var(--ns-text-primary));
+  --ink-2: rgb(var(--ns-text-secondary));
+  --ink-accent: rgb(var(--ns-text-accent));
+  --muted: rgb(var(--ns-text-muted));
+  --line: rgb(var(--ns-border-subtle) / .11);
 }
 [data-theme="light"]{
   --ns-surface-app: 244 247 251;

@@ -92,6 +92,15 @@ for (const file of walk(join(APP, "src")).filter(path => path.endsWith(".css") &
   if (literal) fail("NS-UX-001 colour literal outside src/tokens.css", file, literal[0]);
   for (const match of text.matchAll(/var\((--ns-[a-z0-9-]+)\)/g)) if (!defined.has(match[1])) fail("NS-UX-001 undefined design token", file, match[1]);
 }
+// NS-UX-001 (5.0.6.6): every custom property a stylesheet reads without a fallback is defined, in a stylesheet or by the
+// application code (style properties set from TypeScript), so a renamed or misspelled alias (--ink, --line, --muted)
+// can never silently resolve to nothing.
+{
+  const cssFiles = walk(join(APP, "src")).filter(path => path.endsWith(".css"));
+  const known = new Set(cssFiles.flatMap(file => [...read(file).matchAll(/(--[a-z0-9-]+)\s*:/g)].map(match => match[1])));
+  for (const file of productionFiles) for (const match of code(file).matchAll(/["'`](--[a-z0-9-]+)["'`]/g)) known.add(match[1]);
+  for (const file of cssFiles) for (const match of read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/var\((--[a-z0-9-]+)\)/g)) if (!known.has(match[1])) fail("NS-UX-001 undefined custom property", file, match[1]);
+}
 // NS-UX-002 (Experience Transformation, docs/5.0.6/DESIGN-LANGUAGE.md): Theme Worlds are token blocks only. Component
 // stylesheets may not contain theme- or world-specific rules ([data-theme] selectors), and every world block in
 // tokens.css must define exactly the colour roles that :root defines, so a world can never fall back to Midnight colours.
