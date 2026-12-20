@@ -2,34 +2,34 @@
    primitives every screen is built from. Colours, materials, radius and light come only from tokens.css, so every
    Theme World restyles these by redefining tokens; nothing here is world-specific. */
 
-/* Canvas: two soft ambient lights over the world's app surface. */
-body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),transparent 70%),radial-gradient(900px 600px at 100% 100%,var(--ns-ambient-2),transparent 70%),rgb(var(--ns-surface-app));background-attachment:fixed}
+/* Canvas: the world's backdrop (ambient light, and stars, curtains or colour fields) over its app surface. */
+body{background:var(--ns-mat-backdrop),rgb(var(--ns-surface-app));background-attachment:fixed}
 
 /* Shell: a floating glass rail and a borderless top bar. */
 @media(min-width:741px){
-  .sidebar{inset:calc(12px + var(--sa-t)) auto calc(12px + var(--sa-b)) calc(12px + var(--sa-l));width:calc(var(--side-w) - 12px);padding-top:22px;padding-bottom:14px;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-xl);background:linear-gradient(180deg,rgb(var(--ns-surface-panel) / .82),rgb(var(--ns-surface-app) / .74));backdrop-filter:blur(var(--ns-blur)) saturate(1.2);box-shadow:inset 0 1px 0 rgb(var(--ns-line-highlight) / var(--ns-panel-sheen)),var(--ns-panel-shadow,none)}
+  .sidebar{inset:calc(12px + var(--sa-t)) auto calc(12px + var(--sa-b)) calc(12px + var(--sa-l));width:calc(var(--side-w) - 12px);padding-top:22px;padding-bottom:14px;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-xl);background:var(--ns-mat-rail);backdrop-filter:blur(var(--ns-blur)) saturate(1.2);box-shadow:var(--ns-mat-card-rim)}
 /* 5.0.6.4: page surfaces sit on the page; only overlays (menus, sheets, palette) float. A panel inside a panel is a section
-   of it, not a second card. A world that wants depth sets --ns-panel-shadow. */
+   of it, not a second card. A world that wants depth sets --ns-elevation. */
 .panel .panel,.panel .stat,.dash-card .stat{border-color:transparent;background:none;box-shadow:none}
 .dash-card .stat{border-radius:0;border-left-color:var(--line)}
 .dash-card .stat:first-child{border-left-color:transparent}
 }
-.topbar{border-bottom:1px solid rgb(var(--ns-border-subtle) / .06);background:rgb(var(--ns-surface-app) / .42);backdrop-filter:blur(var(--ns-blur)) saturate(1.2)}
+.topbar{border-bottom:1px solid rgb(var(--ns-border-subtle) / .06);background:var(--ns-mat-topbar);backdrop-filter:blur(var(--ns-blur)) saturate(1.2)}
 .nav-link{border-radius:var(--ns-radius-md);transition:background-color var(--ns-motion-fast),color var(--ns-motion-fast),scale var(--ns-motion-fast) var(--ns-ease-spring)}
-.nav-link.active{background:linear-gradient(135deg,rgb(var(--ns-accent) / .22),rgb(var(--ns-accent) / .07));color:rgb(var(--ns-nav-active-text));box-shadow:inset 0 0 0 1px rgb(var(--ns-accent) / .22),var(--ns-glow)}
+.nav-link.active{background:var(--ns-mat-nav);color:rgb(var(--ns-nav-active-text));box-shadow:var(--ns-mat-nav-mark),var(--ns-glow)}
 .nav-link.active svg{color:rgb(var(--ns-text-accent))}
 .semester,.profile{border-radius:var(--ns-radius-md)}
 .semester{border-color:rgb(var(--ns-border-subtle) / var(--ns-panel-edge))}
 
 /* Surfaces: one panel material for cards, widgets, stats, sheets and menus. */
-.stat,.panel,.dash-card{border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-lg);background:linear-gradient(165deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));box-shadow:inset 0 1px 0 rgb(var(--ns-line-highlight) / var(--ns-panel-sheen)),var(--ns-elevation)}
+.stat,.panel,.dash-card{border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));border-radius:var(--ns-radius-lg);background:var(--ns-mat-card);box-shadow:var(--ns-mat-card-rim),var(--ns-elevation)}
 .sheet{background:rgb(var(--ns-surface-panel));box-shadow:var(--ns-elevation)}
 @media(min-width:741px){.sheet{border-radius:var(--ns-radius-xl) 0 0 var(--ns-radius-xl)}}
 .ns-menu,.command-palette,.notification-panel{border-radius:var(--ns-radius-lg);background:rgb(var(--ns-surface-panel) / .96);backdrop-filter:blur(var(--ns-blur));box-shadow:var(--ns-elevation)}
 
 /* Controls: pill buttons, soft wells for inputs, round icon actions. */
 .primary-action,.quiet-action,.command-trigger{border-radius:var(--ns-radius-pill)}
-.primary-action{border:0;background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)));color:rgb(var(--ns-text-on-accent));box-shadow:var(--ns-glow);font-weight:600}
+.primary-action{border:0;background:var(--ns-mat-accent-fill);color:rgb(var(--ns-text-on-accent));box-shadow:var(--ns-glow);font-weight:600}
 .primary-action:hover{background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent-bright)));transform:none}
 .quiet-action{border-color:rgb(var(--ns-border-subtle) / .16);background:rgb(var(--ns-surface-raised) / .7);color:rgb(var(--ns-text-primary))}
 .icon-action,.notification-trigger{border-radius:var(--ns-radius-pill);border-color:rgb(var(--ns-border-subtle) / .16);background:rgb(var(--ns-surface-raised) / .7)}
@@ -61,11 +61,12 @@ body{background:radial-gradient(1100px 520px at 62% -8%,var(--ns-ambient-1),tran
 .world-card small{padding:0 4px;color:rgb(var(--ns-text-muted));font-size:10px;line-height:1.45}
 .world-name{display:flex;align-items:center;gap:6px;padding:4px 4px 0;font:600 13px var(--display);color:rgb(var(--ns-text-strong))}
 .world-name svg{color:rgb(var(--ns-text-accent))}
-.world-preview{position:relative;display:block;height:96px;overflow:hidden;border-radius:var(--ns-radius-md);background:radial-gradient(120% 90% at 70% -10%,var(--ns-ambient-1),transparent 70%),radial-gradient(90% 90% at 100% 100%,var(--ns-ambient-2),transparent 70%),rgb(var(--ns-surface-app));box-shadow:inset 0 0 0 1px rgb(var(--ns-border-subtle) / .14)}
-.world-preview i{position:absolute;display:block;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));background:linear-gradient(165deg,rgb(var(--ns-surface-raised) / var(--ns-panel-alpha)),rgb(var(--ns-surface-panel) / var(--ns-panel-alpha)));backdrop-filter:blur(8px)}
+.world-preview{position:relative;display:block;height:96px;overflow:hidden;border-radius:var(--ns-radius-md);background:var(--ns-mat-backdrop),rgb(var(--ns-surface-app));box-shadow:inset 0 0 0 1px rgb(var(--ns-border-subtle) / .14)}
+.world-preview i{position:absolute;display:block;border:1px solid rgb(var(--ns-border-subtle) / var(--ns-panel-edge));background:var(--ns-mat-card);box-shadow:var(--ns-mat-card-rim);backdrop-filter:blur(8px)}
 .wp-rail{inset:8px auto 8px 8px;width:18%;border-radius:10px}
+.world-preview i.wp-rail{background:var(--ns-mat-rail)}
 .wp-card{top:12px;left:28%;right:8px;height:42px;border-radius:10px;padding:9px}
 .wp-card-2{top:60px;height:26px;right:38%}
 .wp-card b{display:block;height:5px;width:62%;margin-bottom:6px;border-radius:3px;background:rgb(var(--ns-text-primary) / .8)}
 .wp-card b+b{width:40%;background:rgb(var(--ns-text-muted) / .8)}
-.wp-card em{position:absolute;right:9px;top:9px;width:22px;height:10px;border-radius:999px;background:linear-gradient(135deg,rgb(var(--ns-accent-bright)),rgb(var(--ns-accent)));box-shadow:0 0 10px rgb(var(--ns-shadow-glow) / .6)}
+.wp-card em{position:absolute;right:9px;top:9px;width:22px;height:10px;border-radius:999px;background:var(--ns-mat-accent-fill);box-shadow:0 0 10px rgb(var(--ns-shadow-glow) / .6)}
