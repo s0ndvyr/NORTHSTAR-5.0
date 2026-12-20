@@ -17,7 +17,8 @@ export interface AppearanceApi {
   /** The latest problem or save failure, in plain words ("" when none). */
   message: string;
   theme: ThemeId;
-  setTheme(theme: ThemeId): void;
+  /** `from`: a viewport point (the control that was used) where the new world is revealed from; otherwise a cross-fade. */
+  setTheme(theme: ThemeId, from?: { x: number; y: number }): void;
   course(id: string): CourseAppearance;
   setPinned(id: string, pinned: boolean): void;
   setColour(id: string, colour: CourseColour | null): void;
@@ -72,12 +73,20 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<AppearanceApi>(() => ({
     store, status, message, theme: store.theme,
-    // Changing world cross-fades where the browser supports View Transitions (Safari 18, Chromium); never with reduced motion.
-    setTheme: theme => {
+    // Changing world uses a View Transition where supported (Safari 18, Chromium), never with reduced motion: given a
+    // point, the new world is revealed in a circle growing from it (5.0.6.6); otherwise the two worlds cross-fade.
+    setTheme: (theme, from) => {
       const run = () => apply(current => setTheme(current, theme));
-      const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
-      if (typeof doc.startViewTransition === "function" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) doc.startViewTransition(() => flushSync(run));
-      else run();
+      const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<unknown> } };
+      if (typeof doc.startViewTransition !== "function" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { run(); return; }
+      const root = document.documentElement;
+      if (from) {
+        root.style.setProperty("--vt-x", from.x + "px");
+        root.style.setProperty("--vt-y", from.y + "px");
+        root.style.setProperty("--vt-r", Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y)) + "px");
+        root.classList.add("world-reveal");
+      }
+      doc.startViewTransition(() => flushSync(run)).finished.finally(() => root.classList.remove("world-reveal"));
     },
     course: id => store.courses[id] ?? {},
     setPinned: (id, pinned) => apply(current => setCoursePinned(current, id, pinned)),

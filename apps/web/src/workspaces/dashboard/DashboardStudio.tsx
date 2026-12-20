@@ -1,3 +1,5 @@
+import { Count } from "../../motion/Count";
+import { summarizeCoursework } from "../../domain/coursework";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { NavLink } from "react-router-dom";
 import { GripVertical, LayoutGrid, Library, MoreHorizontal, Plus, Redo2, Repeat2, Save, Settings2, SlidersHorizontal, Undo2 } from "lucide-react";
@@ -150,6 +152,7 @@ export function DashboardStudio({ view, fullView }: { view: AcademicSnapshot; fu
         <span className="eyebrow">{date.toUpperCase()}</span>
         <h1>{prefs.greeting ? greetingFor(now, timeZone) + "!" : "Dashboard"}</h1>
         <p className="dash-status-row"><NavLink className={"dash-fresh fresh-" + freshness} to="/integrations/canvas"><i aria-hidden="true"/>{freshnessText}</NavLink><DiagnosticsShortcut/></p>
+        <GlanceRow/>
       </div>
       <div className="dash-controls">
         <div className="dash-modes" role="group" aria-label="Dashboard mode">
@@ -469,3 +472,17 @@ const DashCard = memo(function DashCard({ instance, position, count, size, colum
     {editing && definition && definition.sizes.length > 1 && <span className="dash-resize" aria-hidden="true" onPointerDown={event => actions.begin(event, instance, "resize")}/>}
   </section>;
 });
+
+/**
+ * 5.0.6.6: the work that needs you, always under the greeting whatever the layout (missing work and deadlines are never
+ * buried below the fold). The counts come from the shared classification (current work only), the same numbers the
+ * Assignments page shows; each opens that Assignments view.
+ */
+function GlanceRow() {
+  const period = useAcademicPeriod();
+  const summary = useMemo(() => summarizeCoursework(period.coursework.filter(item => item.scope === "current"), period.resolved.today), [period.coursework, period.resolved.today]);
+  const chips = [["missing", summary.missing, "missing", "danger"], ["overdue", summary.overdue, "overdue", "warning"], ["today", summary.dueToday, "due today", "info"], ["week", summary.dueThisWeek, "due this week", "info"]] as const;
+  return <nav className="dash-glance" aria-label="Your work at a glance">
+    {chips.map(([view, value, label, tone]) => <NavLink key={view} to={"/assignments?view=" + view} className={"glance-chip" + (value ? " tone-" + tone : "")}><b><Count value={value}/></b>{label}</NavLink>)}
+  </nav>;
+}

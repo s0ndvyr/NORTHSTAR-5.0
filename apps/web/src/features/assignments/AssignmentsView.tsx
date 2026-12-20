@@ -1,3 +1,4 @@
+import { Count } from "../../motion/Count";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, RefreshCw, Download, Filter, Pencil, Plus, Save, Search, Trash2, Upload, X } from "lucide-react";
@@ -91,7 +92,7 @@ const RANGE_NOTE = { "marking-periods": "your marking periods", term: "your curr
 export function AssignmentQueue({ model }: { model: AssignmentsModel }) {
   const { snapshot, filters, groups, filtered, summary, resolved, byId } = model;
   const row = (a: AcademicAssignment) => <AssignmentRow key={a.id} a={a} item={byId.get(a.id)} snapshot={snapshot} onStatus={model.setStatus} onEdit={model.setEditor} onDelete={model.remove}/>;
-  const stat = (quick: QuickView, value: number, label: string, tone = "") => <button type="button" className={"cw-stat" + (tone ? " " + tone : "")} aria-pressed={filters.quick === quick} onClick={() => model.setQuick(filters.quick === quick ? "all" : quick)}><strong>{value}</strong><span>{label}</span></button>;
+  const stat = (quick: QuickView, value: number, label: string, tone = "") => <button type="button" className={"cw-stat" + (tone ? " " + tone : "")} aria-pressed={filters.quick === quick} onClick={() => model.setQuick(filters.quick === quick ? "all" : quick)}><strong><Count value={value}/></strong><span>{label}</span></button>;
   return <>
     <div className="coursework-overview" role="group" aria-label="Coursework overview">
       {stat("all", summary.total, filters.range === "history" ? "Earlier work" : filters.range === "all" ? "All work" : "In view")}

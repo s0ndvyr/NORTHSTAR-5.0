@@ -193,7 +193,7 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-border-
 .practice-question h2{font:500 clamp(17px,2vw,23px)/1.4 var(--display);color:var(--ink-strong);margin:10px 0}
 
 /* Four learning modes and timed practice */
-.study-tabs{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.study-tabs{width:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .study-tabs button{justify-content:center;min-height:36px}
 .study-tabs button:focus-visible{outline:2px solid rgb(var(--ns-border-subtle));outline-offset:2px}
 
@@ -210,7 +210,7 @@ a.course-card:hover{transform:translateY(-2px);border-color:rgb(var(--ns-border-
 .learn-resource p,.learn-resource-content{font-size:10px;line-height:1.7;color:var(--ink-2)}
 .learn-resource-content{margin-top:10px;padding:11px;border-radius:6px;background:rgb(var(--ns-surface-raised));white-space:pre-wrap}
 .learn-resource a{display:inline-flex;align-items:center;gap:6px;margin-top:12px;color:var(--ink);font-size:9px;text-decoration:none}
-@media(max-width:740px){.study-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.study-learn-grid{grid-template-columns:1fr}.answer-review-row{grid-template-columns:1fr}.answer-review-row>span{grid-row:2}.answer-review-row small{grid-column:1}}
+@media(max-width:740px){.study-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.study-learn-grid{grid-template-columns:1fr}.answer-review-row{grid-template-columns:1fr}.answer-review-row>span{grid-row:2}.answer-review-row small{grid-column:1}}
 
 /* Global command palette and academic notification center */
 .command-trigger{display:inline-flex;align-items:center;gap:8px;cursor:pointer}

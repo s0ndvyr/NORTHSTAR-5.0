@@ -1,3 +1,4 @@
+import { Count } from "../../motion/Count";
 import { Component, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { ArrowUpRight, Check } from "lucide-react";
@@ -95,19 +96,19 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
   "coursework-status": ({ ctx }) => {
     const status = courseworkStatus(ctx);
     return <div className="dash-stats">
-      <div className="stat"><span>SUBMITTED / GRADED</span><b>{status.providerDone}</b><small>{status.completedByYou ? status.completedByYou + " more completed by you · not confirmed as submitted" : "Of " + status.total + " tracked items"}</small></div>
-      {status.missing === null ? <div className="stat"><span>NEEDS ATTENTION</span><b>{status.attention}</b><small>Overdue or missing</small></div>
-        : <><div className="stat"><span>MISSING</span><b>{status.missing}</b><small>Flagged by Canvas or marked by you</small></div><div className="stat"><span>OVERDUE</span><b>{status.overdue}</b><small>Past due · not confirmed missing</small></div></>}
-      <div className="stat"><span>UPCOMING WORK</span><b>{status.upcoming}</b><small>Still on your list</small></div>
+      <div className="stat"><span>SUBMITTED / GRADED</span><b><Count value={status.providerDone}/></b><small>{status.completedByYou ? status.completedByYou + " more completed by you · not confirmed as submitted" : "Of " + status.total + " tracked items"}</small></div>
+      {status.missing === null ? <div className="stat"><span>NEEDS ATTENTION</span><b><Count value={status.attention}/></b><small>Overdue or missing</small></div>
+        : <><div className="stat"><span>MISSING</span><b><Count value={status.missing}/></b><small>Flagged by Canvas or marked by you</small></div><div className="stat"><span>OVERDUE</span><b><Count value={status.overdue ?? 0}/></b><small>Past due · not confirmed missing</small></div></>}
+      <div className="stat"><span>UPCOMING WORK</span><b><Count value={status.upcoming}/></b><small>Still on your list</small></div>
     </div>;
   },
   "missing-work": ({ ctx, config, showSources }) => {
     const data = missingWork(ctx, str(config.scope, "period"), str(config.course, "all"), num(config.limit, 5));
     return <>
       <div className="dash-stats dash-stats-tight">
-        <div className="stat"><span>MISSING</span><b>{data.missing}</b><small>{data.confirmedByCanvas} flagged by Canvas</small></div>
-        <div className="stat"><span>OVERDUE</span><b>{data.overdue}</b><small>Not confirmed missing</small></div>
-        <div className="stat"><span>AWAITING GRADE</span><b>{data.awaitingGrade}</b><small>Submitted · not missing</small></div>
+        <div className="stat"><span>MISSING</span><b><Count value={data.missing}/></b><small>{data.confirmedByCanvas} flagged by Canvas</small></div>
+        <div className="stat"><span>OVERDUE</span><b><Count value={data.overdue}/></b><small>Not confirmed missing</small></div>
+        <div className="stat"><span>AWAITING GRADE</span><b><Count value={data.awaitingGrade}/></b><small>Submitted · not missing</small></div>
       </div>
       <p className="dash-fine">{data.label}{data.courses.length ? " · " + data.courses.map(row => (row.course?.code ?? "Course") + " " + row.total).join(" · ") : ""}</p>
       {data.items.length ? <ul className="dash-list">{data.items.map(item => <li key={item.assignment.id} className={"dash-row" + (item.status === "missing" ? " is-attention" : "")}><i aria-hidden="true"/>

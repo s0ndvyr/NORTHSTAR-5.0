@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { routeKey, routeTransition } from "./domain/route-transition";
+import { useSegmentIndicator } from "./motion/motion-hooks";
 import { Bell, BookOpen, CalendarDays, ClipboardCheck, CheckCircle2, ChevronRight, FileText, GraduationCap, LayoutDashboard, Library, Search, Settings2, Sparkles, Target, X } from "lucide-react";
 import type { AcademicSnapshot, PersonalAssignmentStatus, StudyRating } from "./domain/academic";
 import { isFinishedForPlanning } from "./domain/academic";
@@ -62,10 +63,13 @@ function Sidebar({ snapshot }: { snapshot: AcademicSnapshot }) {
   const termStart = new Date(snapshot.term.startsAt).getTime();
   const termEnd = new Date(snapshot.term.endsAt).getTime();
   const semesterProgress = Number.isFinite(termStart) && Number.isFinite(termEnd) && termEnd > termStart ? Math.max(0,Math.min(100,Math.round((Date.now()-termStart)/(termEnd-termStart)*100))) : 0;
+  // 5.0.6.6: one selection mark glides between navigation items (shared-layout motion; instant under reduced motion).
+  const nav = useRef<HTMLElement>(null);
+  useSegmentIndicator(nav, useLocation().pathname);
   return <aside className="sidebar">
     <NavLink to="/" className="brand"><span className="brand-mark"><i /></span><b>NORTHSTAR</b><small>{BUILD_INFO.version} • Preview</small></NavLink>
     <div className="side-label">WORKSPACE</div>
-    <nav aria-label="Primary navigation">{links.filter(({ to }) => to !== "/settings").map(({ label, to, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}><Icon size={17}/><span>{label}</span>{label === "Assignments" && <small className="count">{outstanding}</small>}</NavLink>)}</nav>
+    <nav ref={nav} aria-label="Primary navigation">{links.filter(({ to }) => to !== "/settings").map(({ label, to, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}><Icon size={17}/><span>{label}</span>{label === "Assignments" && <small className="count">{outstanding}</small>}</NavLink>)}</nav>
     <div className="side-bottom">
       <div className="semester"><span className="side-label">CURRENT TERM</span><strong>{snapshot.term.name}</strong><div className="progress"><i style={{width:`${semesterProgress}%`}}/></div><small><span>Semester progress</span><b>{semesterProgress}%</b></small></div>
       <NavLink to="/settings" className="nav-link"><Settings2 size={17}/><span>Settings</span></NavLink>
