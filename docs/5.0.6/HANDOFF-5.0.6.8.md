@@ -13,7 +13,17 @@ Not changed:
 
 ## Qualification
 
-QUALIFICATION_TABLE
+| Run | Commit | Result |
+| --- | --- | --- |
+| Local `qualify.sh` | `adeb4ee` | **Failed, 1 journey**. Steps 1–26 passed, including the default and CSP browser passes (178/2 and 179/1). In the third pass (O-2 gate closed), J110 (scheduled sync) timed out waiting for its second automatic refresh after a 31-minute mocked-clock jump. It passed in the other two passes. It also passed 12/12 alone and 16/16 under parallel load on the same build. Not reproducible; J110 had rare timeouts under load before (5.0.6.5 §7.1). Recorded as an observed flake, not waived: qualification was re-run in full |
+| Local `qualify.sh` | `adeb4ee` | Aborted before testing: port 4173 was still held by a preview server left from my own J110 load run. Environment, not code. The stray server was stopped |
+| Local `qualify.sh` (28 steps) | **`adeb4ee`** | **ALL STEPS PASSED**, exit 0. Vitest 756/756; Worker 114/114 and journeys 12/12; browser default 178 passed / 2 skipped, CSP 179 / 1, gate closed 176 / 4 |
+
+Bundle (D-5068-02):
+- JavaScript: 975.16 / 990 KiB raw, 288.77 / 294 KiB gzip.
+- CSS first load (base 124.48 + Nebula 4.95): 129.43 / 140 KiB raw, 24.42 / 30 KiB gzip.
+- Total gzip: 313.19 / 320 KiB.
+- Largest world: 4.95 / 12 KiB.
 
 ## Preview
 
