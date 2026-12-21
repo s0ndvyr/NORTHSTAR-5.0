@@ -41,7 +41,9 @@ export function SchedulePage() {
   const [tab, setTab] = useState<Tab>("overview");
   const [message, setMessage] = useState("");
   const today = dateKeyOf(Date.now(), saved.document.timeZone || localTimeZone());
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved.document);
+  // Content only: a save gives the stored copy a new revision and time, which must not make the page look unsaved.
+  const content = (doc: SchoolSchedule) => JSON.stringify({ ...doc, revision: 0, updatedAt: "" });
+  const dirty = content(draft) !== content(saved.document);
   const problems = useMemo(() => scheduleProblems(draft), [draft]);
   const change = (next: (current: SchoolSchedule) => SchoolSchedule) => setDraft(current => next(current));
   const save = () => {

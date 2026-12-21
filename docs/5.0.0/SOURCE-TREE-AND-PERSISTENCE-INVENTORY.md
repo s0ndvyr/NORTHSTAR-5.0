@@ -572,5 +572,5 @@ Keys are declared in `src/domain/personal-stores.ts`.
 | `northstar-5-planner-unreadable-v1` | An unreadable saved planner, kept aside once | text |
 
 Study sessions, reminders and personal events are calendar events in the academic workspace (§1), not planner records.
-Both documents are included in the full backup since 5.0.7 (see BACKUP in docs/5.0.7).
+Both documents are exported and restored together with Settings › Backup and Recovery › Schedule & planner (`src/domain/personal-backup.ts`: one JSON file, read and checked in full before anything is replaced; never Canvas data or tokens). The academic workspace backup and archive are unchanged and do not contain them.
 

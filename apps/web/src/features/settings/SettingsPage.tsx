@@ -14,6 +14,7 @@ import { WorkspaceKindPanel } from "../../workspaces/WorkspaceKindPanel";
 import { useAcademic } from "../academic-context";
 import { useAppearance } from "../appearance/AppearanceProvider";
 import { AcademicCalendarPanel } from "./AcademicCalendarPanel";
+import { PersonalBackupPanel } from "./PersonalBackupPanel";
 
 /**
  * Settings (5.0.6.1 regrouping, D-2): the same panels as 5.0.5.7, now in five groups; 5.0.6.3 adds the Academic Calendar group. No capability was removed or
@@ -84,6 +85,7 @@ export function SettingsPage() {
       <section className="panel settings-panel"><div><span className="eyebrow">BACKUP & RECOVERY</span><b>Export your academic workspace</b><small>Download courses, assignments, calendar events, grade records, resources, flashcards and saved writing drafts as a validated JSON backup. Binary file attachments are excluded and must be downloaded separately from their assignment pages.</small></div><button className="primary-action" onClick={m.exportBackup}><Download size={14}/> Export backup</button></section>
       <section className="panel settings-panel"><div><span className="eyebrow">RESTORE</span><b>Restore from a NORTHSTAR backup</b><small>Import a previously exported backup. This replaces the current local workspace after confirmation.</small></div><label className="primary-action import-backup"><Upload size={14}/> Choose backup<input type="file" accept="application/json,.json" onChange={m.importBackup}/></label></section>
       {m.isDemo&&<section className="panel settings-panel"><div><span className="eyebrow">DEMO DATA</span><b>Reset local demo data</b><small>Restore the original illustrative courses, assignments, calendar events, grade records, resources and study cards. Saved writing drafts are cleared.</small></div><button className="quiet-action" onClick={m.resetDemo}><RotateCcw size={14}/> Reset demo workspace</button></section>}
+      <PersonalBackupPanel/>
       <WorkspaceArchivePanel onRestored={m.restored}/>
       <StorageHealthPanel/>
     </Group>
