@@ -121,9 +121,9 @@ test("J175 a world's stylesheet is fetched only when chosen, every world is list
 
 test("J171 Settings previews draw each world's own materials, and choosing one reveals it from the card and persists", async ({ page }) => {
   await page.goto("/settings");
-  const previews = await page.locator(".world-preview").evaluateAll(nodes => nodes.map(node => ({ theme: node.dataset.theme, background: getComputedStyle(node).backgroundImage })));
-  expect(previews).toHaveLength(7);
-  expect(new Set(previews.map(item => item.background)).size, "a preview never shows the page's world").toBe(7);
+  // Settings and the world stylesheets load on demand (D-507-02, D-5068-02): wait for the gallery to be drawn.
+  await expect(page.locator(".world-preview")).toHaveCount(7);
+  await expect.poll(async () => new Set(await page.locator(".world-preview").evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage))).size, { message: "a preview never shows the page's world" }).toBe(7);
   const reveal = page.evaluate(() => new Promise(resolve => {
     const seen = new MutationObserver(() => { if (document.documentElement.classList.contains("world-reveal")) { seen.disconnect(); resolve(getComputedStyle(document.documentElement).getPropertyValue("--vt-r")); } });
     seen.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });

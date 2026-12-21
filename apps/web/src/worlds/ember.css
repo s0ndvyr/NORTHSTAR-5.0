@@ -66,7 +66,7 @@
 /* Components: ruled card titles, small-caps badges, a thin amber progress line, a rule for an empty card. */
 [data-theme="ember"] :where(.dash-card-head){padding-bottom:9px;border-bottom:1px solid rgb(var(--ns-accent) / .2)}
 [data-theme="ember"] :where(.dash-card,.panel){box-shadow:var(--ns-mat-card-rim)}
-[data-theme="ember"] :where(.cw-status){border-radius:3px;letter-spacing:.02em}
+[data-theme="ember"] .cw-status.cw-status{border-radius:3px;letter-spacing:.02em}
 [data-theme="ember"] :where(.bar,.dash-bar){height:3px}
 [data-theme="ember"] :where(.bar i,.dash-bar i,.progress i){background:rgb(var(--ns-accent))}
 [data-theme="ember"] :where(.glance-chip){box-shadow:inset 3px 0 0 rgb(var(--tone,var(--ns-border-subtle)) / .7)}

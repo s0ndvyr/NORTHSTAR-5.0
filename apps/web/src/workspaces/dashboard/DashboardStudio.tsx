@@ -22,7 +22,7 @@ import { DisplaySheet, WidgetSettingsSheet } from "./CustomizePanel";
 import { CardPicker, cardName } from "./CardPicker";
 import { LayoutLibrary } from "./LayoutLibrary";
 import { MenuButton, type MenuEntry } from "./MenuButton";
-import { DiagnosticsShortcut } from "../../diagnostics/DeveloperConsole";
+import { DiagnosticsShortcut } from "../../diagnostics/DiagnosticsShortcut";
 
 /**
  * Dashboard Studio (Phase 5.0.4; layout management 5.0.4.2). The dashboard is a library of saved layouts (three modes,

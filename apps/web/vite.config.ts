@@ -44,18 +44,30 @@ function northstarCsp(): Plugin {
  * file is listed in index.html with an inert rel, so browsers never fetch it until it is chosen, while the service
  * worker (public/sw.js), which precaches and pins every stylesheet index.html names, keeps all worlds available offline.
  */
-function northstarWorldAssets(): Plugin {
+function northstarOnDemandAssets(): Plugin {
   const worldFile = new RegExp("^assets/(" + WORLD_IDS.join("|") + ")-[A-Za-z0-9_-]+\\.css$");
   return {
-    name: "northstar-world-assets",
+    name: "northstar-on-demand-assets",
     apply: "build",
     transformIndexHtml: {
       order: "post",
       handler: (html, context) => {
-        const links = Object.keys(context.bundle ?? {}).sort().flatMap(fileName => {
+        const bundle = context.bundle ?? {};
+        const links = Object.keys(bundle).sort().flatMap(fileName => {
           const world = worldFile.exec(fileName)?.[1];
           return world ? [`<link rel="x-northstar-world" data-world="${world}" href="/${fileName}">`] : [];
         });
+        // 5.0.7 (D-507-02): screens loaded on demand. Every JavaScript chunk the entry does not load statically is listed
+        // the same way, so the service worker precaches it and every screen opens offline.
+        const firstLoad = new Set<string>();
+        const visit = (fileName: string) => {
+          const chunk = bundle[fileName];
+          if (!chunk || chunk.type !== "chunk" || firstLoad.has(fileName)) return;
+          firstLoad.add(fileName);
+          for (const imported of chunk.imports) visit(imported);
+        };
+        for (const [fileName, chunk] of Object.entries(bundle)) if (chunk.type === "chunk" && chunk.isEntry) visit(fileName);
+        for (const [fileName, chunk] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) if (chunk.type === "chunk" && !firstLoad.has(fileName)) links.push(`<link rel="x-northstar-chunk" href="/${fileName}">`);
         return links.length ? html.replace("</head>", "    " + links.join("\n    ") + "\n  </head>") : html;
       },
     },
@@ -95,7 +107,7 @@ function northstarDevBackend(): Plugin {
 
 export default defineConfig({
   // The BFF is mounted on dev/preview only when NORTHSTAR_BFF is set (server/vite-plugin.ts); builds never contain it.
-  plugins: [react(), northstarCsp(), northstarWorldAssets(), northstarBffPlugin(process.env), northstarDevBackend()],
+  plugins: [react(), northstarCsp(), northstarOnDemandAssets(), northstarBffPlugin(process.env), northstarDevBackend()],
   // Root base: BrowserRouter routes are absolute, so a relative base never supported sub-path hosting, and it made the
   // built index.html request ./assets/... from deep links such as /assignments/:id (blank page; SW registered at the wrong path).
   base: "/",

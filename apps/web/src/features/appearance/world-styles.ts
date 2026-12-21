@@ -11,7 +11,7 @@ import light from "../../worlds/light.css?url";
  *
  * Midnight is the base design, so it ships with the app. Each other world is one stylesheet holding its tokens and its
  * own shell. A world is fetched only when it is chosen, or when Settings shows the world gallery. The build lists every
- * world file in index.html with an inert rel (vite.config.ts, northstarWorldAssets), so the service worker precaches and
+ * world file in index.html with an inert rel (vite.config.ts, northstarOnDemandAssets), so the service worker precaches and
  * pins them, and switching world works offline. A loaded world stays loaded: every rule in it is scoped to its own
  * [data-theme], so it never affects another world.
  */

@@ -38,14 +38,27 @@ async function measure(paths) {
   return { rawKiB: raw / 1024, gzipKiB: gzip / 1024 };
 }
 
-const js = await measure(javascript);
+// D-507-02: first-load JavaScript is what index.html loads (module script and modulepreload); every other JavaScript
+// file is an on-demand screen, which must be listed in index.html for the service worker (x-northstar-chunk). Without an
+// index.html next to the assets (the checker's own tests) every JavaScript file counts as first load.
+const indexHtml = await readFile(new URL("../index.html", assetsDirectory), "utf8").catch(() => null);
+const referenced = rel => indexHtml ? new Set([...indexHtml.matchAll(new RegExp(`<(?:script|link)\\b[^>]*${rel}[^>]*\\b(?:src|href)="/assets/([^"]+\\.js)"`, "g"))].map(match => match[1])) : null;
+const firstLoadNames = referenced('(?:type="module"|rel="modulepreload")');
+const listedNames = referenced('rel="x-northstar-chunk"');
+const firstLoadJs = firstLoadNames ? javascript.filter(file => firstLoadNames.has(basename(file))) : javascript;
+const screens = await Promise.all(javascript.filter(file => !firstLoadJs.includes(file)).map(async file => ({ name: basename(file), listed: listedNames?.has(basename(file)) ?? false, ...await measure([file]) })));
+const unlisted = screens.filter(screen => !screen.listed);
+if (unlisted.length) { console.error("JavaScript files neither loaded first nor listed for offline use (x-northstar-chunk): " + unlisted.map(screen => screen.name).join(", ")); process.exit(1); }
+const largestScreen = screens.reduce((max, screen) => (screen.rawKiB > max.rawKiB ? screen : max), { name: "none", rawKiB: 0 });
+const js = await measure(firstLoadJs);
+console.log("JavaScript first load: " + firstLoadJs.map(file => basename(file)).join(", ") + "; on-demand screens: " + screens.length + " (largest " + largestScreen.name + " " + largestScreen.rawKiB.toFixed(2) + " KiB)");
 // D-5068-02: the base stylesheet(s) load with the app; a world stylesheet loads only when that world is chosen. First
 // load = base + the largest world (by raw size; its gzip is used with it).
 const worldFiles = stylesheets.filter(file => WORLD_STYLESHEET.test(basename(file)));
 const base = await measure(stylesheets.filter(file => !worldFiles.includes(file)));
 const worlds = await Promise.all(worldFiles.map(async file => ({ name: basename(file), ...await measure([file]) })));
 const largest = worlds.reduce((max, world) => (world.rawKiB > max.rawKiB ? world : max), { name: "none", rawKiB: 0, gzipKiB: 0 });
-const { rows, failures } = evaluateBundleBudget({ javascriptRawKiB: js.rawKiB, javascriptGzipKiB: js.gzipKiB, cssRawKiB: base.rawKiB + largest.rawKiB, cssGzipKiB: base.gzipKiB + largest.gzipKiB, worldCssRawKiB: largest.rawKiB });
+const { rows, failures } = evaluateBundleBudget({ javascriptRawKiB: js.rawKiB, javascriptGzipKiB: js.gzipKiB, cssRawKiB: base.rawKiB + largest.rawKiB, cssGzipKiB: base.gzipKiB + largest.gzipKiB, worldCssRawKiB: largest.rawKiB, screenJsRawKiB: largestScreen.rawKiB });
 console.log("CSS first load = base " + base.rawKiB.toFixed(2) + " KiB + largest world (" + largest.name + ") " + largest.rawKiB.toFixed(2) + " KiB");
 for (const world of worlds.sort((a, b) => a.name.localeCompare(b.name))) console.log("  world " + world.name + ": " + world.rawKiB.toFixed(2) + " KiB raw, " + world.gzipKiB.toFixed(2) + " KiB gzip");
 

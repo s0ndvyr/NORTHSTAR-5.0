@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { routeKey, routeTransition } from "./domain/route-transition";
 import { useSegmentIndicator } from "./motion/motion-hooks";
@@ -8,7 +8,6 @@ import { isFinishedForPlanning } from "./domain/academic";
 import { WorkspaceCapabilitiesContext } from "./AssignmentState";
 import { BUILD_INFO, buildBadgeLabel } from "./domain/build-info";
 import { searchWorkspaceResults, selectAcademicNotifications } from "./domain/workspace-intelligence";
-import { AIWorkspace } from "./workspaces/AIWorkspace";
 import { workspaceKind, type WorkspaceKind } from "./domain/workspace-kind";
 import { deleteAssignmentArtifactFile, readAssignmentArtifactFile, saveAssignmentArtifactFile } from "./domain/assignment-artifact-storage";
 import { projectWorkspace } from "./domain/academic-projection";
@@ -21,14 +20,12 @@ import { ACADEMIC_EVENT_CHANNEL, createAcademicEventConsumer, createSnapshotSave
 import { StorageRecoveryBanner } from "./StorageRecoveryBanner";
 import { upgradeGate } from "./domain/data-upgrade-gate";
 import { downloadText } from "./DataUpgradePanel";
-import { DeveloperConsole } from "./diagnostics/DeveloperConsole";
 import { DiagnosticErrorBoundary } from "./diagnostics/DiagnosticErrorBoundary";
 import { recordDiagnosticEvent } from "./domain/diagnostic-hub";
 import { classifyInterruptedRestore, isRestoreJournal, type RestoreJournal } from "./domain/workspace-archive";
 import { isQuotaError } from "./domain/assignment-artifact-storage";
-import { CalendarWorkspace } from "./workspaces/CalendarWorkspace";
 import { DashboardStudio } from "./workspaces/dashboard/DashboardStudio";
-import { ResourceLibraryWorkspace } from "./workspaces/ResourceLibraryWorkspace";
+import { AIWorkspace, CalendarWorkspace, CourseWorkspaceRoute, DeveloperConsole, GradebookPage, ResourceLibraryWorkspace, ReviewCenterPage, ScreenLoading, SettingsPage, StudyLabPage } from "./lazy-screens";
 import { usePrefersReducedMotion, type LocalWorkspace } from "./workspaces/shared";
 import { scopeToActiveCourses } from "./domain/course-lifecycle";
 import { scopeToCurrentWork } from "./domain/coursework";
@@ -40,11 +37,6 @@ import { AcademicContext, useAcademic, type AcademicContextValue, type Assignmen
 import { AppearanceProvider, useAppearance } from "./features/appearance/AppearanceProvider";
 import { AssignmentDetailPage, AssignmentsPage } from "./features/assignments/AssignmentsView";
 import { CoursesPage } from "./features/courses/CoursesPage";
-import { CourseWorkspaceRoute } from "./features/courses/CourseWorkspace";
-import { GradebookPage } from "./features/grades/Gradebook";
-import { ReviewCenterPage } from "./features/review/ReviewCenter";
-import { SettingsPage } from "./features/settings/SettingsPage";
-import { StudyLabPage } from "./features/study/StudyLabView";
 
 const links = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -170,7 +162,7 @@ function Routed({ local }: { local: AcademicSnapshot }) {
     return ()=>dialog.removeEventListener("keydown",trapFocus);
   },[paletteOpen,notificationsOpen]);
   const go=(path:string)=>navigate(path);
-  return <><Topbar kind={workspaceKind(local)} pathname={location.pathname} onOpenPalette={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setPaletteOpen(true);setNotificationsOpen(false);}} onToggleNotifications={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setNotificationsOpen(value=>!value);setPaletteOpen(false);}} notificationCount={notificationCount}/>{paletteOpen&&<CommandPalette snapshot={snapshot} onClose={()=>setPaletteOpen(false)} onNavigate={go}/ >}{notificationsOpen&&<NotificationCenter snapshot={activePlanning} onNavigate={go} onClose={()=>setNotificationsOpen(false)}/>}<main id="main-content" tabIndex={-1} key={routeKey(location.pathname)} className="scroll route-enter" style={{"--route-from-y":(pageMotion.initial.y??0)+"px","--route-duration":pageMotion.transition.duration+"s"} as CSSProperties}><DiagnosticErrorBoundary area="screen" resetKey={location.pathname}><Routes><Route path="/" element={<DashboardStudio view={activePlanning} fullView={snapshot}/>}/><Route path="/assignments/:assignmentId" element={<AssignmentDetailPage/>}/><Route path="/assignments" element={<AssignmentsPage/>}/><Route path="/courses" element={<CoursesPage/>}/><Route path="/courses/:courseId" element={<CourseRedirect/>}/><Route path="/courses/:courseId/:tab" element={<CourseWorkspaceRoute/>}/><Route path="/calendar" element={<CalendarWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/study" element={<StudyLabPage/>}/><Route path="/gradebook" element={<GradebookPage/>}/><Route path="/resources" element={<ResourceLibraryWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/review" element={<ReviewCenterPage/>}/><Route path="/settings" element={<SettingsPage/>}/><Route path="/settings/developer" element={<DeveloperConsole/>}/><Route path="/integrations/canvas" element={<CanvasConnectionPage index={useProjectionIndex()}/>}/><Route path="/ai" element={<AIWorkspace snapshot={activePlanning}/>}/><Route path="*" element={<Placeholder/>}/></Routes></DiagnosticErrorBoundary></main></>;
+  return <><Topbar kind={workspaceKind(local)} pathname={location.pathname} onOpenPalette={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setPaletteOpen(true);setNotificationsOpen(false);}} onToggleNotifications={()=>{dialogTriggerRef.current=document.activeElement as HTMLElement|null;setNotificationsOpen(value=>!value);setPaletteOpen(false);}} notificationCount={notificationCount}/>{paletteOpen&&<CommandPalette snapshot={snapshot} onClose={()=>setPaletteOpen(false)} onNavigate={go}/ >}{notificationsOpen&&<NotificationCenter snapshot={activePlanning} onNavigate={go} onClose={()=>setNotificationsOpen(false)}/>}<main id="main-content" tabIndex={-1} key={routeKey(location.pathname)} className="scroll route-enter" style={{"--route-from-y":(pageMotion.initial.y??0)+"px","--route-duration":pageMotion.transition.duration+"s"} as CSSProperties}><DiagnosticErrorBoundary area="screen" resetKey={location.pathname}><Suspense fallback={<ScreenLoading/>}><Routes><Route path="/" element={<DashboardStudio view={activePlanning} fullView={snapshot}/>}/><Route path="/assignments/:assignmentId" element={<AssignmentDetailPage/>}/><Route path="/assignments" element={<AssignmentsPage/>}/><Route path="/courses" element={<CoursesPage/>}/><Route path="/courses/:courseId" element={<CourseRedirect/>}/><Route path="/courses/:courseId/:tab" element={<CourseWorkspaceRoute/>}/><Route path="/calendar" element={<CalendarWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/study" element={<StudyLabPage/>}/><Route path="/gradebook" element={<GradebookPage/>}/><Route path="/resources" element={<ResourceLibraryWorkspace view={snapshot} workspace={workspace}/>}/><Route path="/review" element={<ReviewCenterPage/>}/><Route path="/settings" element={<SettingsPage/>}/><Route path="/settings/developer" element={<DeveloperConsole/>}/><Route path="/integrations/canvas" element={<CanvasConnectionPage index={useProjectionIndex()}/>}/><Route path="/ai" element={<AIWorkspace snapshot={activePlanning}/>}/><Route path="*" element={<Placeholder/>}/></Routes></Suspense></DiagnosticErrorBoundary></main></>;
 }
 /** /courses/:id (5.0.5.7 links, bookmarks) resolves to the course workspace's Overview. */
 function CourseRedirect() {

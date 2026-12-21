@@ -21,6 +21,10 @@
 // stylesheet, fetched only when chosen. CSS is now measured as a FIRST LOAD: the base stylesheet(s) plus the LARGEST
 // world (the worst case of a first visit in that world); every world file also has its own limit (12 KiB raw). Total
 // gzip is JavaScript plus that first-load CSS. All other limits are unchanged.
+// 2026-12-21 (5.0.7, D-507-02, resolves audit D-4): large screens are separate JavaScript files loaded when opened and
+// precached by the service worker. JavaScript is measured as the FIRST LOAD (what index.html loads); every on-demand
+// screen file has its own limit (80 KiB raw), and every JavaScript file must be either first-load or listed for offline
+// use. All other limits are unchanged.
 export const BUNDLE_BUDGETS = Object.freeze({
   javascriptRawKiB: 990,
   javascriptGzipKiB: 294,
@@ -28,6 +32,7 @@ export const BUNDLE_BUDGETS = Object.freeze({
   cssGzipKiB: 30,
   totalGzipKiB: 320,
   worldCssRawKiB: 12,
+  screenJsRawKiB: 80,
 });
 
 /** A Theme World stylesheet as Vite names it (src/worlds/<id>.css; Midnight is the base design and has none). */
@@ -48,6 +53,7 @@ export function evaluateBundleBudget(measured, budgets = BUNDLE_BUDGETS) {
     ["CSS gzip", measured.cssGzipKiB, budgets.cssGzipKiB],
     ["Total gzip", measured.javascriptGzipKiB + measured.cssGzipKiB, budgets.totalGzipKiB],
     ["Largest world CSS raw", measured.worldCssRawKiB ?? 0, budgets.worldCssRawKiB],
+    ["Largest screen JavaScript raw", measured.screenJsRawKiB ?? 0, budgets.screenJsRawKiB],
   ];
   const failures = rows.filter(([, actual, budget]) => !Number.isFinite(actual) || actual < 0 || actual > budget).map(([label]) => label);
   return { rows, failures, passed: failures.length === 0 };

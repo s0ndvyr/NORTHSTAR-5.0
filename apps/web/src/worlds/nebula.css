@@ -69,7 +69,7 @@
 /* Components: glowing panels, constellation markers on card titles, luminous badges and bars. */
 [data-theme="nebula"] :where(.dash-card,.panel){box-shadow:var(--ns-mat-card-rim),inset 0 0 0 1px rgb(var(--ns-accent) / .05),0 0 44px -24px rgb(var(--ns-accent) / .6)}
 [data-theme="nebula"] :where(.dash-card-head h2)::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-radius:50%;background:rgb(var(--ns-accent));box-shadow:0 0 9px rgb(var(--ns-accent));vertical-align:middle}
-[data-theme="nebula"] :where(.cw-status){box-shadow:0 0 14px -5px rgb(var(--st) / .8)}
+[data-theme="nebula"] .cw-status.cw-status{box-shadow:0 0 14px -5px rgb(var(--st) / .8)}
 [data-theme="nebula"] :where(.bar i,.dash-bar i,.progress i){background:linear-gradient(90deg,rgb(var(--ns-accent)),rgb(238 150 214));box-shadow:0 0 10px rgb(var(--ns-accent) / .55)}
 [data-theme="nebula"] :where(.glance-chip){border-radius:999px;box-shadow:0 0 18px -8px rgb(var(--ns-accent) / .6)}
 [data-theme="nebula"] .dash-body>.dash-empty:only-child::before{background:radial-gradient(circle,rgb(255 255 255 / .9) 0 1.5px,rgb(var(--ns-accent) / .35) 2px,transparent 68%);box-shadow:0 0 22px rgb(var(--ns-accent) / .45)}

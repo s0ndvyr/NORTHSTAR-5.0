@@ -501,9 +501,3 @@ function ExportView({ report, reportRef, selectedCount, onCopy, onDownload }: {
 }
 
 /** The dashboard quick-access entry: compact, with the active error count. */
-export function DiagnosticsShortcut() {
-  const snapshot = useSyncExternalStore(subscribe, read, read);
-  const active = snapshot.state.errors.filter(group => errorViewOf(group) === "active").length;
-  return <NavLink className={"dc-shortcut" + (active ? " has-errors" : "")} to="/settings/developer?from=dashboard" data-testid="dashboard-diagnostics" aria-label={"Developer Console" + (active ? ", " + active + " active error" + (active > 1 ? "s" : "") : "")}>
-    <Gauge size={13} aria-hidden="true"/>Diagnostics{active > 0 && <em>{active}</em>}</NavLink>;
-}
