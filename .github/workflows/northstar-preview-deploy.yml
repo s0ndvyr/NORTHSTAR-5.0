@@ -26,6 +26,7 @@ on:
       - development/5.0.6.4.1-functionality-qol
       - development/5.0.6.5-theme-worlds-motion
       - development/5.0.6.8-unique-theme-worlds
+      - development/5.0.7-academic-life
     paths:
       - "apps/web/**"
       - "apps/worker/**"
