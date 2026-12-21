@@ -33,7 +33,24 @@ No AI and no paid inference were added.
 
 ## Qualification
 
-(Filled from the real runs below.)
+| Run | Commit | Result |
+| --- | --- | --- |
+| Local `qualify.sh` | `b9e61e9` | **Failed.** 3 journeys failed in each browser pass: J79, J94 and J167 still described the 32-card library, and the new cards made one button name ambiguous. Not app defects; fixed in `51d3d5d`. The final clean-tree check also failed because I wrote this handoff during the run (environment, not code) |
+| Local `qualify.sh` (28 steps) | **`51d3d5d`** | **ALL STEPS PASSED**, exit 0. Vitest 798/798; Worker 114/114, Worker journeys 12/12; browser default 188 passed / 2 skipped, CSP 189 / 1, gate closed 186 / 4 |
+| GitHub preview workflow | freeze commit | Recorded after the push (see the final report); deployment waits for the owner's approval in `northstar-preview` |
+
+Bundle (D-507-02; no limit raised):
+- JavaScript first load: 823.70 / 990 KiB raw, 248.73 / 294 KiB gzip; 12 on-demand screens, the largest 53.92 / 80 KiB.
+- CSS first load: 135.51 / 140 KiB raw, 25.44 / 30 KiB gzip.
+- Total gzip: 274.17 / 320 KiB.
+- Largest world: 4.95 / 12 KiB.
+
+Defects found and fixed during 5.0.7 (all with a journey or test that now covers them):
+- The schedule page showed "Unsaved changes" after a successful save (J177).
+- Planner links, the done toggle and the date fields were under 24 px; heat-strip text was under 4.5:1. Found by adding `/planner` and `/schedule` to the accessibility routes.
+- Detail-page "Plan study time" link and the what-if slider were under 24 px.
+- The course homepage labelled demo grades as Canvas.
+- The month view was flooded by repeating class periods.
 
 ## What still needs the owner
 
