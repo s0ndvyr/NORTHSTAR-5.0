@@ -8,6 +8,7 @@ import { SourceNote } from "../../provider/ProviderViews";
 import { useProjectionIndex } from "../../provider/useProviderStore";
 import { originLabel } from "../../workspaces/shared";
 import { useAcademic } from "../academic-context";
+import { GradeGoalsSection } from "./GradeGoals";
 
 /**
  * Gradebook behaviour (5.0.6.1 extraction). `courseId` scopes it to one course (the course workspace's Grades tab).
@@ -52,6 +53,7 @@ export function GradebookPage() {
   const m = useGradebookModel();
   return <div className="content workspace-page">
     <div className="page-intro page-intro-row"><div><div className="eyebrow"><i/> PERFORMANCE OVERVIEW</div><h1>Gradebook<em>.</em></h1><p>Explicit score records only. Assignment status never implies a grade.</p></div><button className="primary-action" onClick={m.openNew}><Plus size={15}/> Add grade record</button></div>
+    <GradeGoalsSection/>
     <GradebookBody model={m}/>
   </div>;
 }

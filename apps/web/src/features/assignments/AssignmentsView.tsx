@@ -1,3 +1,4 @@
+import { AssignmentRelations } from "./AssignmentRelations";
 import { Count } from "../../motion/Count";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { NavLink, useParams } from "react-router-dom";
@@ -180,6 +181,7 @@ export function AssignmentDetailPage() {
         </section>
       </div>
       <aside className="assignment-detail-aside">
+        <AssignmentRelations assignment={assignment}/>
         <section className="detail-section"><span className="eyebrow">COURSE</span><h3>{course?.code??"Course"}</h3><p>{course?.name??"This assignment is not linked to an available course."}</p>{course&&<NavLink className="text-link" to={`/courses/${course.id}/work`}>All work in this course <ArrowUpRight size={12}/></NavLink>}</section>
         <section className="detail-section"><span className="eyebrow">CONNECTED WORK</span><div className="detail-related"><b>{draft?"Saved writing draft":"No linked draft"}</b><small>{draft?`Last saved ${dateLabel(draft.savedAt)}`:"Writing drafts can be linked from the writing workspace."}</small></div><div className="detail-related"><b>{linkedEvents.length} calendar item{linkedEvents.length===1?"":"s"}</b><small>Personal events linked to this assignment</small></div>{grade&&<div className="detail-related"><b>{grade.status==="graded"?`${grade.score} / ${grade.pointsPossible} points`:"Grade pending"}</b><small>{grade.feedback||"Gradebook record"}</small></div>}<NavLink className="text-link" to="/calendar">Open calendar <ArrowUpRight size={12}/></NavLink></section>
       </aside>

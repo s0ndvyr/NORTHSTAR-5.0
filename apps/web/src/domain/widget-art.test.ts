@@ -6,7 +6,7 @@ import { WidgetArt, hasArt } from "../workspaces/dashboard/WidgetArt";
 
 describe("5.0.6.5 card library artwork", () => {
   it("every card in the library has its own drawing, and no two drawings are the same", () => {
-    expect(WIDGET_DEFINITIONS.length).toBe(32); // the 29 cards of 5.0.6.2, Missing Work and Marking Period (5.0.6.3), This Device (5.0.6.5)
+    expect(WIDGET_DEFINITIONS.length).toBe(44); // the 29 cards of 5.0.6.2, Missing Work and Marking Period (5.0.6.3), This Device (5.0.6.5), 12 of 5.0.7
     const drawings = WIDGET_DEFINITIONS.map(definition => {
       expect(hasArt(definition.type), definition.type).toBe(true);
       return renderToStaticMarkup(createElement(WidgetArt, { type: definition.type, name: "X" }));

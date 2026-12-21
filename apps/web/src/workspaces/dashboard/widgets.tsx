@@ -13,6 +13,7 @@ import type { ListItem } from "../../domain/dashboard-widgets";
 import { safeExternalUrl } from "../../domain/external-links";
 import { ServicesCard } from "./ServicesCard";
 import { DeviceCard } from "./DeviceCard";
+import { AbDayCard, ClassNowCard, DailyPlanCard, FocusCard, GradeGoalsCard, SchoolCountdownCard, SchoolProgressCard, SchoolTodayCard, TasksCard, TimetableCard, WorkloadForecastCard } from "./widgets-507";
 import { formatLocalDate } from "../../domain/coursework";
 import { StatusBadge } from "../../features/StatusBadge";
 
@@ -241,6 +242,18 @@ const bodies: Record<string, (props: WidgetBodyProps) => ReactNode> = {
   },
   services: ({ ctx }) => <ServicesCard ctx={ctx}/>,
   device: () => <DeviceCard/>,
+  "class-now": ({ config }) => <ClassNowCard config={config}/>,
+  "class-next": ({ config }) => <ClassNowCard config={config} nextOnly/>,
+  "school-today": ({ ctx, config }) => <SchoolTodayCard ctx={ctx} config={config}/>,
+  timetable: ({ config }) => <TimetableCard config={config}/>,
+  "ab-day": () => <AbDayCard/>,
+  "school-countdown": ({ config }) => <SchoolCountdownCard config={config}/>,
+  "school-progress": () => <SchoolProgressCard/>,
+  "daily-plan": ({ ctx }) => <DailyPlanCard ctx={ctx}/>,
+  "planner-tasks": ({ config }) => <TasksCard config={config}/>,
+  "focus-today": () => <FocusCard/>,
+  "workload-forecast": ({ ctx, config }) => <WorkloadForecastCard ctx={ctx} config={config}/>,
+  "grade-goals": ({ ctx }) => <GradeGoalsCard ctx={ctx}/>,
   "exam-prep": ({ ctx, config, showSources }) => {
     const exams = examReadiness(ctx, num(config.limit, 3));
     if (!exams.length) return <Empty>No upcoming exams. In the calendar, set an event's type to Exam to track it here.</Empty>;

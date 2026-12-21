@@ -1,0 +1,14 @@
+/* 5.0.7 grade goals (D-507-02): ships with the on-demand Gradebook screen. */
+.grade-goal-list{display:grid;gap:10px;margin:10px 0 0;padding:0;list-style:none}
+.grade-goal-list>li{display:grid;gap:8px;padding:12px;border-radius:var(--ns-radius-md);background:rgb(var(--ns-surface-raised) / .4)}
+.grade-goal-head{display:grid;grid-template-columns:minmax(0,1.5fr) 1fr auto;gap:12px;align-items:center}
+.grade-goal-head>span,.grade-goal-target{display:grid;gap:2px}
+.grade-goal-target>span{display:flex;align-items:center;white-space:nowrap}
+.grade-goal-head small{font-size:10px;color:var(--muted)}
+.grade-goal-head b{color:var(--ink-strong)}
+.grade-goal-target input{width:64px;min-height:36px;margin-right:4px;padding:0 8px;border:1px solid rgb(var(--ns-border-subtle) / .16);border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-app) / .55);color:var(--ink);font:600 14px var(--mono)}
+.grade-goal-scenario p{margin:2px 0;font-size:12px;color:var(--ink-2)}
+.grade-goal-tag{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:4px;background:rgb(var(--ns-state-info) / .16);color:var(--ink-strong);font:600 9px var(--mono);letter-spacing:.06em}
+.grade-goal-whatif{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+.grade-goal-whatif input{flex:1;min-width:120px}
+.grade-goal-limits{display:block;font-size:10px;color:var(--muted)}

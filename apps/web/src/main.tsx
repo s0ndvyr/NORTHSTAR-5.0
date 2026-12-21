@@ -15,6 +15,7 @@ import "./workspaces-503.css";
 import "./dashboard-504.css";
 import "./developer-console.css";
 import "./academic-563.css";
+import "./dashboard-507.css";
 import "./design.css";
 
 // 5.0.5.7 Developer Console: start-up, error, connectivity and service-worker observations (sanitized, device-local).
