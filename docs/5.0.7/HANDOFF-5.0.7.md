@@ -37,7 +37,7 @@ No AI and no paid inference were added.
 | --- | --- | --- |
 | Local `qualify.sh` | `b9e61e9` | **Failed.** 3 journeys failed in each browser pass: J79, J94 and J167 still described the 32-card library, and the new cards made one button name ambiguous. Not app defects; fixed in `51d3d5d`. The final clean-tree check also failed because I wrote this handoff during the run (environment, not code) |
 | Local `qualify.sh` (28 steps) | **`51d3d5d`** | **ALL STEPS PASSED**, exit 0. Vitest 798/798; Worker 114/114, Worker journeys 12/12; browser default 188 passed / 2 skipped, CSP 189 / 1, gate closed 186 / 4 |
-| GitHub preview workflow | freeze commit | Recorded after the push (see the final report); deployment waits for the owner's approval in `northstar-preview` |
+| GitHub run [50760636125](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/50760636125) | **`935c07b` (5.0.7, frozen)** | **Qualification passed** (35/35 steps): Vitest 798/798; browser default 188 passed / 2 skipped, CSP 189 / 1, gate closed 186 / 4; Worker 114/114, journeys 12/12. Approval check passed. **Deploy to northstar-preview is waiting for the owner's approval** (not deployed) |
 
 Bundle (D-507-02; no limit raised):
 - JavaScript first load: 823.70 / 990 KiB raw, 248.73 / 294 KiB gzip; 12 on-demand screens, the largest 53.92 / 80 KiB.
