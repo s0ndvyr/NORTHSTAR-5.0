@@ -557,3 +557,20 @@ Owner directive 5.0.6.4.1 §4 (favorites and recently used cards in the card lib
 | Backup | Not needed: losing the key loses only the two shortcut lists; layouts and their cards are in `northstar-5-dashboard-v1`, unchanged |
 | Rollback | 5.0.6.4 and older ignore the key |
 | Authorization | Owner directive 5.0.6.4.1 (2026-12-18) |
+
+## 20. 5.0.7 school schedule and personal planner (NORTHSTAR-owned, never sent to Canvas)
+
+Persistence owner: `src/domain/owned-store.ts` (one implementation of the calendar store's guarantees: revision + 1 with
+read-back, another tab's newer save adopted, a newer NORTHSTAR's document never overwritten, unreadable text kept aside).
+Keys are declared in `src/domain/personal-stores.ts`.
+
+| Key | Content | Schema |
+| --- | --- | --- |
+| `northstar-5-school-schedule-v1` | Rotation (day names, anchors, school weekdays, optional weekday rule), bell schedules and periods, the bell schedule of each rotation day, and date exceptions (closures, holidays, special schedules, set-day) | `school-schedule.ts`, schemaVersion 1 |
+| `northstar-5-school-schedule-unreadable-v1` | An unreadable saved schedule, kept aside once | text |
+| `northstar-5-planner-v1` | Personal tasks and quick notes, effort estimates per assignment, grade targets per course, the focus-session log | `planner.ts`, schemaVersion 1 |
+| `northstar-5-planner-unreadable-v1` | An unreadable saved planner, kept aside once | text |
+
+Study sessions, reminders and personal events are calendar events in the academic workspace (§1), not planner records.
+Both documents are included in the full backup since 5.0.7 (see BACKUP in docs/5.0.7).
+

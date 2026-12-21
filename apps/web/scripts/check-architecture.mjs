@@ -47,6 +47,7 @@ const PERSISTENCE_OWNERS = new Map([
   ["src/domain/diagnostic-storage.ts", /localStorage|indexedDB/], // 5.0.5.7 Developer Console: history in its own IndexedDB, settings in localStorage (inventory section 16)
   ["src/domain/appearance-store.ts", /localStorage/], // 5.0.6.1 personal appearance preferences and the northstar-theme key (inventory section 17)
   ["src/domain/academic-calendar-store.ts", /localStorage/], // 5.0.6.3 owner-entered marking periods (inventory section 18)
+  ["src/domain/owned-store.ts", /localStorage/], // 5.0.7 NORTHSTAR-owned documents: school schedule and planner (inventory section 20)
   ["src/App.tsx", /localStorage/], // theme preference only (northstar-theme); since 5.0.6.1 unused (appearance-store.ts owns the theme)
 ]);
 const PERSISTENCE_API = /\b(localStorage|sessionStorage|indexedDB|caches\.(open|keys|match|delete)|document\.cookie)\b/;
