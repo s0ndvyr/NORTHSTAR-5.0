@@ -1,0 +1,17 @@
+/* 5.0.7 unified calendar (D-507-02): ships with the on-demand Calendar screen. School-layer kinds, category chips and search. */
+.kind-period{--kind:var(--ns-chart-3)}
+.kind-school{--kind:var(--ns-chart-1)}
+.kind-day{--kind:var(--ns-accent-bright)}
+.kind-boundary{--kind:var(--ns-chart-2)}
+.cal-chip.kind-period{opacity:.82;border-style:dashed}
+.cal-chip.kind-day b,.cal-chip.kind-boundary b{font-weight:700;letter-spacing:.01em}
+.cal-search{min-height:34px;width:min(220px,100%);padding:0 10px;border:1px solid var(--line);border-radius:8px;background:rgb(var(--ns-surface-app) / .5);color:var(--ink);font:inherit;font-size:12px}
+.cal-categories{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%}
+.cal-category{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 11px;border:1px solid var(--line);border-radius:var(--ns-radius-pill);background:transparent;color:var(--muted);font-size:11px;cursor:pointer}
+.cal-category i{width:8px;height:8px;border-radius:50%;background:rgb(var(--cat) / .35)}
+.cal-category.is-on{color:var(--ink);background:rgb(var(--cat) / .12);border-color:rgb(var(--cat) / .4)}
+.cal-category.is-on i{background:rgb(var(--cat))}
+.cat-assignments{--cat:var(--ns-state-danger)}.cat-classes{--cat:var(--ns-state-info)}.cat-tests{--cat:var(--ns-state-warning)}.cat-canvas{--cat:var(--ns-accent)}
+.cat-study{--cat:var(--ns-state-success)}.cat-reminders{--cat:var(--ns-text-muted)}.cat-personal{--cat:var(--ns-state-neutral)}.cat-school{--cat:var(--ns-chart-3)}.cat-periods{--cat:var(--ns-chart-2)}
+.cal-school-hint{margin:-4px 0 10px}
+.cal-categories .link-button{font-size:11px;min-height:32px}

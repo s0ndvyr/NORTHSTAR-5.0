@@ -12,6 +12,10 @@ import { addDays, dateKeyOf, localTimeZone, parseDateKey, startOfDay, wallTime, 
 import { courseState } from "../domain/course-lifecycle";
 import { Sheet, originLabel, useSwipe, type LocalWorkspace } from "./shared";
 import { useProvider } from "../provider/useProviderStore";
+import { CALENDAR_CATEGORIES, categoryOf, matchesSearch, mergeSchoolItems, schoolCalendarItems, type SchoolLayer } from "../domain/calendar-school";
+import { useSchedule } from "../features/personal/PersonalProvider";
+import { useAcademicPeriod } from "../features/academic-period";
+import "./calendar-507.css";
 
 /**
  * Calendar (Phase 5.0.3; CALENDAR-DATA-AND-INTERACTION-SPECIFICATION.md). Five views over one item model
@@ -34,6 +38,11 @@ type EditorState =
   | { mode: "adjust"; event: AcademicEvent };
 const REMINDER_OPTIONS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080];
 const reminderLabel = (minutes: number) => minutes === 0 ? "At the start" : minutes < 60 ? minutes + " minutes before" : minutes < 1440 ? minutes / 60 + (minutes === 60 ? " hour" : " hours") + " before" : minutes / 1440 + (minutes === 1440 ? " day" : " days") + " before";
+/** Where an item comes from, in words (5.0.7: school-layer items name the schedule or the marking periods they come from). */
+const sourceText = (item: CalendarItem) => item.editPath === "schedule" ? "SCHOOL SCHEDULE" : item.editPath === "periods" ? "YOUR MARKING PERIODS" : originLabel(item.source);
+const SCHOOL_EDIT: Partial<Record<CalendarItem["editPath"], { to: string; label: string }>> = {
+  schedule: { to: "/schedule", label: "Edit in Schedule" }, periods: { to: "/settings#academic-calendar", label: "Edit marking periods" },
+};
 /** Who may delete: only your own events. Demo and Canvas events are edited (or adjusted), never deleted here. */
 const canDelete = (item: CalendarItem) => item.editPath === "direct" && item.source === "northstar";
 
@@ -80,7 +89,11 @@ export function CalendarWorkspace({ view, workspace, courseId }: { view: Academi
   const courseFilter = courseId ?? params.get("course") ?? "";
   // Local state mirrors the URL so the control responds at once (the URL update is applied in a router transition).
   const [includeArchived, setIncludeArchived] = useState(Boolean(courseId) || params.get("archived") === "1");
-  const [sources, setSources] = useState<Set<"personal" | "provider" | "deadline">>(new Set(["personal", "provider", "deadline"]));
+  // 5.0.7: categories replace the three source checkboxes (hidden ones are kept in the URL), plus a search.
+  const hidden = useMemo(() => new Set((params.get("hide") ?? "").split(",").filter(Boolean)), [params]);
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  const schedule = useSchedule().document;
+  const markingPeriods = useAcademicPeriod().calendar.periods;
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [inspect, setInspect] = useState<{ date: string } | { itemKey: string } | null>(null);
   const [message, setMessage] = useState("");
@@ -89,15 +102,23 @@ export function CalendarWorkspace({ view, workspace, courseId }: { view: Academi
     for (const [key, value] of Object.entries(patch)) { if (value === null || value === "") next.delete(key); else next.set(key, value); }
     setParams(next, { replace: true });
   };
-  const items = useMemo(() => buildCalendarItems(view, { viewerTimeZone, includeArchived, courseIds: courseFilter ? new Set([courseFilter]) : undefined, sources }),
-    [view, viewerTimeZone, includeArchived, courseFilter, sources]);
   const range = viewRange(calendarView, anchor, view.term, viewerTimeZone);
+  const courseCode = (id?: string) => view.courses.find(course => course.id === id)?.code ?? "PERSONAL";
+  const schoolDays = useMemo(() => calendarView === "agenda" ? Array.from({ length: 14 }, (_, index) => addDays(today, index)) : range.days, [calendarView, today, range.days.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => {
+    const own = buildCalendarItems(view, { viewerTimeZone, includeArchived, courseIds: courseFilter ? new Set([courseFilter]) : undefined });
+    // Month and semester are overviews: they get the school-day banners, boundaries, tests and school events, not every
+    // repeating class period (those are in the day and week views and the agenda).
+    const layers = new Set<SchoolLayer>(calendarView === "semester" ? ["days", "periods"] : ["schedule", "days", "periods"]);
+    const school = schoolCalendarItems({ schedule, markingPeriods, days: schoolDays, viewerTimeZone, layers, courseIds: courseFilter ? new Set([courseFilter]) : undefined,
+      courseName: id => view.courses.find(course => course.id === id)?.name }).filter(item => calendarView !== "month" || (item.kind !== "class" && item.kind !== "period"));
+    return mergeSchoolItems(own, school).filter(item => !hidden.has(categoryOf(item.kind)) && matchesSearch(item, query, courseCode));
+  }, [view, viewerTimeZone, includeArchived, courseFilter, schedule, markingPeriods, schoolDays, calendarView, hidden, query]); // eslint-disable-line react-hooks/exhaustive-deps
   const rangeItems = useMemo(() => {
     if (calendarView === "agenda") return items;
     const start = startOfDay(range.start, viewerTimeZone), end = startOfDay(addDays(range.end, 1), viewerTimeZone);
     return items.filter(item => item.allDay && item.startDate && item.endDate ? item.endDate >= range.start && item.startDate <= range.end : item.start < end && (item.point ? item.start >= start : item.end > start));
   }, [items, calendarView, range.start, range.end, viewerTimeZone]);
-  const courseCode = (id?: string) => view.courses.find(course => course.id === id)?.code ?? "PERSONAL";
   const eventOf = (item: CalendarItem) => (view.events ?? []).find(event => event.id === item.sourceId);
   const swipe = useSwipe(direction => update({ date: shiftAnchor(calendarView, anchor, direction) }));
 
@@ -136,7 +157,7 @@ export function CalendarWorkspace({ view, workspace, courseId }: { view: Academi
   const archivedCount = view.courses.filter(course => !courseState(course).inActivePlanning).length;
 
   const itemCard = (item: CalendarItem, compact = false) => <button type="button" key={item.key} className={"cal-chip kind-" + item.kind + (item.finished ? " is-finished" : "") + (item.attention ? " is-attention" : "")}
-    onClick={() => setInspect({ itemKey: item.key })} aria-label={KIND_LABELS[item.kind] + ": " + item.title + ", " + itemTime(item, viewerTimeZone) + ", " + courseCode(item.courseId)}>
+    onClick={() => setInspect({ itemKey: item.key })} aria-label={KIND_LABELS[item.kind] + ": " + item.title + ", " + itemTime(item, viewerTimeZone) + ", " + (item.courseId ? courseCode(item.courseId) : sourceText(item).toLowerCase())}>
     <i aria-hidden="true"/>{!compact && <span className="cal-chip-time">{item.allDay ? "All day" : formatTime(item.start, viewerTimeZone)}</span>}<b>{item.title}</b>{item.series && <Repeat size={10} aria-hidden="true"/>}
   </button>;
   const moreButton = (date: string, count: number) => <button type="button" className="cal-more" onClick={() => setInspect({ date })} aria-label={"Show all " + count + " more items on " + formatDate(date)}>+{count} more</button>;
@@ -162,11 +183,17 @@ export function CalendarWorkspace({ view, workspace, courseId }: { view: Academi
       <h2 className="cal-title" aria-live="polite">{title}</h2>
       <div className="cal-filters">
         {!courseId && <label className="filter-control"><select aria-label="Filter calendar by course" value={courseFilter} onChange={event => update({ course: event.target.value })}><option value="">All courses</option>{view.courses.filter(course => includeArchived || courseState(course).inActivePlanning).map(course => <option key={course.id} value={course.id}>{course.code}</option>)}</select></label>}
-        {(["deadline", "provider", "personal"] as const).map(source => <label className="cal-check" key={source}><input type="checkbox" checked={sources.has(source)} onChange={event => setSources(current => { const next = new Set(current); if (event.target.checked) next.add(source); else next.delete(source); return next; })}/>{source === "deadline" ? "Deadlines" : source === "provider" ? "Canvas events" : "Your events"}</label>)}
+        <input type="search" className="cal-search" aria-label="Search the calendar" placeholder="Search" value={query} onChange={event => { setQuery(event.target.value); update({ q: event.target.value }); }}/>
         {archivedCount > 0 && !courseId && <label className="cal-check"><input type="checkbox" checked={includeArchived} onChange={event => { setIncludeArchived(event.target.checked); update({ archived: event.target.checked ? "1" : null }); }}/>Include archived and concluded courses ({archivedCount})</label>}
       </div>
+      <div className="cal-categories" role="group" aria-label="Show categories">{CALENDAR_CATEGORIES.filter(category => !courseId || (category.id !== "school" && category.id !== "periods")).map(category => {
+        const shown = !hidden.has(category.id);
+        return <button key={category.id} type="button" className={"cal-category cat-" + category.id + (shown ? " is-on" : "")} aria-pressed={shown}
+          onClick={() => { const next = new Set(hidden); if (shown) next.add(category.id); else next.delete(category.id); update({ hide: [...next].join(",") }); }}><i aria-hidden="true"/>{category.label}</button>;
+      })}{hidden.size > 0 && <button type="button" className="link-button" onClick={() => update({ hide: null })}>Show all</button>}</div>
     </div>
     {message && <p className="editor-hint" role="status">{message}</p>}
+    {schedule.rotation === null && !courseId && <p className="editor-hint cal-school-hint">Your classes, A/B days and days off appear here once your school schedule is set up. <NavLink to="/schedule">Set up your schedule</NavLink></p>}
     <div className="calendar-layout">
       <section className={"panel cal-surface cal-" + calendarView} aria-label={VIEWS.find(item => item.id === calendarView)!.label + " view"} {...swipe}>
         {calendarView === "agenda" ? <AgendaView items={items} today={today} timeZone={viewerTimeZone} courseCode={courseCode} onEdit={item => editItem(item, item.series ? "occurrence" : "series")} onDelete={deleteItem} onOpen={item => setInspect({ itemKey: item.key })}/>
@@ -202,10 +229,11 @@ function AgendaView({ items, today, timeZone, courseCode, onEdit, onDelete, onOp
     <div className="calendar-date">{formatDate(day)}{day === today ? " · Today" : ""}</div>
     {grouped.get(day)!.map(item => <div className={"calendar-item" + (item.finished ? " calendar-item-finished" : "")} key={item.key}>
       <i className={dotClass(item)}/>
-      <span><b><button type="button" className="link-button" onClick={() => onOpen(item)}>{item.title}</button></b><small>{KIND_LABELS[item.kind].toUpperCase()} · {courseCode(item.courseId)} · <span className="origin-label">{originLabel(item.source)}</span>{item.kind === "deadline" ? " · " + item.stateText + (item.finished ? " ✓" : "") : ""}{item.series ? " · Repeats" + (item.overridden ? " (changed for this date)" : "") : ""}{item.invalidRange ? " · ends before it starts in Canvas" : ""}{item.adjusted ? " · your adjustment" + (item.adjustmentOutdated ? " (Canvas changed since)" : "") : ""}</small>{item.notes && <small>{item.notes}</small>}</span>
+      <span><b><button type="button" className="link-button" onClick={() => onOpen(item)}>{item.title}</button></b><small>{KIND_LABELS[item.kind].toUpperCase()}{item.courseId || item.editPath !== "schedule" && item.editPath !== "periods" ? " · " + courseCode(item.courseId) : ""} · <span className="origin-label">{sourceText(item)}</span>{item.kind === "deadline" ? " · " + item.stateText + (item.finished ? " ✓" : "") : ""}{item.series ? " · Repeats" + (item.overridden ? " (changed for this date)" : "") : ""}{item.invalidRange ? " · ends before it starts in Canvas" : ""}{item.adjusted ? " · your adjustment" + (item.adjustmentOutdated ? " (Canvas changed since)" : "") : ""}</small>{item.notes && <small>{item.notes}</small>}</span>
       {item.kind === "deadline" && <StatusFor id={item.assignmentId} compact/>}<span className="calendar-time">{itemTime(item, timeZone)}</span>
       {item.editPath === "assignment" && item.assignmentId && <NavLink className="icon-action" aria-label={"Edit " + item.title + " through its assignment"} to={"/assignments/" + item.assignmentId}><Pencil size={13}/></NavLink>}
-      {item.editPath !== "assignment" && <button className="icon-action" aria-label={(item.editPath === "adjust" ? "Adjust " : "Edit ") + item.title} onClick={() => onEdit(item)}><Pencil size={13}/></button>}
+      {SCHOOL_EDIT[item.editPath] && <NavLink className="icon-action" aria-label={SCHOOL_EDIT[item.editPath]!.label + ": " + item.title} to={SCHOOL_EDIT[item.editPath]!.to}><Pencil size={13}/></NavLink>}
+      {(item.editPath === "direct" || item.editPath === "adjust") && <button className="icon-action" aria-label={(item.editPath === "adjust" ? "Adjust " : "Edit ") + item.title} onClick={() => onEdit(item)}><Pencil size={13}/></button>}
       {(canDelete(item) || (item.series && item.editPath === "direct")) && <button className="icon-action" aria-label={(item.series ? "Skip " : "Delete ") + item.title} onClick={() => onDelete(item)}><Trash2 size={13}/></button>}
     </div>)}
   </div>)}{!items.length && <div className="empty-state">No calendar items yet.</div>}</div>;
@@ -292,11 +320,13 @@ function ItemDetail({ item, timeZone, view, onEdit, onDelete, expanded = false }
   const event = (view.events ?? []).find(entry => entry.id === item.sourceId);
   const eventZone = event?.timeZone && event.timeZone !== timeZone ? event.timeZone : null;
   return <article className={"cal-detail kind-" + item.kind + (item.finished ? " is-finished" : "")}>
-    <div className="cal-detail-head"><i aria-hidden="true"/><div><b>{item.title}</b><small>{KIND_LABELS[item.kind]} · {course?.code ?? "Personal"} · <span className="origin-label">{originLabel(item.source)}</span>{item.source === "canvas" ? (item.adjusted ? " · adjusted for you" : " · read-only in Canvas") : ""}</small></div></div>
+    <div className="cal-detail-head"><i aria-hidden="true"/><div><b>{item.title}</b><small>{KIND_LABELS[item.kind]} · {course?.code ?? (SCHOOL_EDIT[item.editPath] ? item.stateText : "Personal")} · <span className="origin-label">{sourceText(item)}</span>{item.source === "canvas" ? (item.adjusted ? " · adjusted for you" : " · read-only in Canvas") : ""}</small></div></div>
     <p className="cal-detail-time">{itemTime(item, timeZone)}{!item.allDay && !item.point && dateKeyOf(item.start, timeZone) !== dateKeyOf(item.end - 1, timeZone) ? " (ends the next day or later)" : ""}{eventZone && !item.allDay ? " · " + formatTime(item.start, eventZone) + " in " + eventZone : ""}</p>
     {item.kind === "deadline" && <StatusFor id={item.assignmentId}/>}
     {item.kind === "deadline" && <p className="editor-hint">Official due date from the assignment · {item.stateText}{item.finished ? " ✓" : ""}. A personal target, if any, is shown separately as “Your target”. {item.source === "canvas" ? "Canvas sets the official due date; open the assignment to set your own target date and notes." : "Open the assignment to change its due date, target and notes."}</p>}
     {item.kind === "target" && <p className="editor-hint">Your own planning target. The official due date is unchanged.</p>}
+    {item.editPath === "schedule" && <p className="editor-hint">From your school schedule{course ? " · " + course.name : ""}. Change periods, rotation days and days off in Schedule; nothing here is sent to Canvas.</p>}
+    {item.editPath === "periods" && <p className="editor-hint">A marking-period date you set in Settings.</p>}
     {item.series && <p className="editor-hint"><Repeat size={11}/> Part of a repeating series{item.overridden ? "; this date was changed on its own" : ""}.</p>}
     {item.invalidRange && <p className="editor-hint">Canvas lists an end time before the start; it is shown at its start time and not corrected.</p>}
     {event?.location && <p className="editor-hint">Location: {event.location}</p>}
@@ -305,6 +335,7 @@ function ItemDetail({ item, timeZone, view, onEdit, onDelete, expanded = false }
     {(expanded || item.notes) && item.notes && <p className="cal-detail-notes">{item.notes}</p>}
     <div className="editor-actions">
       {item.assignmentId && <NavLink className="text-link" to={"/assignments/" + item.assignmentId}>{item.editPath === "assignment" ? "Edit through the assignment" : "Open assignment"} <ArrowUpRight size={12}/></NavLink>}
+      {SCHOOL_EDIT[item.editPath] && <NavLink className="text-link" to={SCHOOL_EDIT[item.editPath]!.to}>{SCHOOL_EDIT[item.editPath]!.label} <ArrowUpRight size={12}/></NavLink>}
       {item.editPath === "adjust" && <button type="button" className="quiet-action" onClick={() => onEdit(item, "series")} aria-label={"Adjust " + item.title}><Pencil size={13}/> {item.adjusted ? "Change your adjustment" : "Adjust for me"}</button>}
       {item.editPath === "direct" && !item.series && <button type="button" className="quiet-action" onClick={() => onEdit(item, "series")} aria-label={"Edit " + item.title}><Pencil size={13}/> Edit</button>}
       {item.editPath === "direct" && item.series && <><button type="button" className="quiet-action" onClick={() => onEdit(item, "occurrence")}>Edit this date</button><button type="button" className="quiet-action" onClick={() => onEdit(item, "series")}>Edit series</button></>}

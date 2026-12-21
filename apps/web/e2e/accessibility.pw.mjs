@@ -29,6 +29,7 @@ for (const theme of ["midnight", "nebula", "ember", "glass", "frost", "aurora", 
     for (const route of await allRoutes(page)) {
       await page.goto(route);
       await expect(page.locator("main#main-content")).toBeVisible();
+      await expect(page.locator(".screen-loading")).toHaveCount(0); // D-507-02: an on-demand screen has loaded
       await page.waitForTimeout(200);
       const unnamed = (await page.locator("body").ariaSnapshot()).split("\n").filter(line => INTERACTIVE.test(line));
       if (unnamed.length) problems.push(`${route}: unnamed controls ${unnamed.join(" | ")}`);
@@ -85,6 +86,7 @@ for (const viewport of VIEWPORTS) {
     for (const route of await allRoutes(page)) {
       await page.goto(route);
       await expect(page.locator("main#main-content")).toBeVisible();
+      await expect(page.locator(".screen-loading")).toHaveCount(0); // D-507-02: an on-demand screen has loaded
       const overflow = await page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 1) problems.push(`${route}: horizontal overflow ${overflow}px`);
       for (const target of await page.evaluate(findSmallTargets)) problems.push(`${route}: small target ${target}`);

@@ -37,6 +37,6 @@ export function AssignmentRelations({ assignment }: { assignment: AcademicAssign
     </dl>
     <label className="effort-picker"><span>Your effort estimate <small>(yours; used by the workload forecast)</small></span>
       <span className="segmented" role="group" aria-label="Your effort estimate">{EFFORTS.map(value => <button key={value} type="button" className={effort === value ? "active" : ""} aria-pressed={effort === value} onClick={() => setEffort(effort === value ? "" : value)}>{EFFORT_LABELS[value]}</button>)}</span></label>
-    <NavLink className="dash-more" to="/planner">Plan study time</NavLink>
+    <NavLink className="text-link" to="/planner">Plan study time</NavLink>
   </section>;
 }

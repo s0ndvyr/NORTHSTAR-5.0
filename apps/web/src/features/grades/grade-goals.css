@@ -10,5 +10,5 @@
 .grade-goal-scenario p{margin:2px 0;font-size:12px;color:var(--ink-2)}
 .grade-goal-tag{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:4px;background:rgb(var(--ns-state-info) / .16);color:var(--ink-strong);font:600 9px var(--mono);letter-spacing:.06em}
 .grade-goal-whatif{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
-.grade-goal-whatif input{flex:1;min-width:120px}
+.grade-goal-whatif input{flex:1;min-width:120px;min-height:28px}
 .grade-goal-limits{display:block;font-size:10px;color:var(--muted)}

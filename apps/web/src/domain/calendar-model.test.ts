@@ -5,7 +5,7 @@ import {
   setCourseVisibility, skipEventOccurrence, updateAcademicEvent, updateAssignment, updateAssignmentStatus, type AcademicEventInput,
 } from "./academic-repository";
 import {
-  buildCalendarItems, compactDay, deadlinePressure, detectConflicts, eventOccurrences, itemsOnDate, layoutTimed, shiftAnchor, suggestSlot, viewRange,
+  buildCalendarItems, compactDay, itemPriority, deadlinePressure, detectConflicts, eventOccurrences, itemsOnDate, layoutTimed, shiftAnchor, suggestSlot, viewRange,
   type CalendarItem,
 } from "./calendar-model";
 import { addMonths, dateKeyOf, wallTime, wallTimeToInstant } from "./timezone";
@@ -170,7 +170,7 @@ describe("assignment deadlines are projections (never copies)", () => {
 
 const item = (key: string, kind: CalendarItem["kind"], start: string, end: string, extra: Partial<CalendarItem> = {}): CalendarItem => ({
   key, sourceId: key, series: false, overridden: false, kind, title: key, start: Date.parse(start), end: Date.parse(end), allDay: false,
-  point: kind === "deadline" || kind === "target", source: "northstar", readOnly: false, editPath: "direct", adjusted: false, adjustmentOutdated: false, priority: { deadline: 2, exam: 1, class: 3, institution: 4, "office-hours": 5, study: 6, personal: 7, reminder: 8, target: 9 }[kind],
+  point: kind === "deadline" || kind === "target", source: "northstar", readOnly: false, editPath: "direct", adjusted: false, adjustmentOutdated: false, priority: itemPriority(kind, false, false),
   stateText: kind, finished: false, attention: false, notes: "", invalidRange: false, ...extra,
 });
 

@@ -13,7 +13,9 @@ import { addDays, addMonths, dateKeyOf, daysBetween, startOfDay, wallTime, wallT
  * - All-day events use calendar dates only (never shifted by a time zone).
  * - Nothing here moves, deletes or rewrites an event: conflict suggestions are proposals the user applies.
  */
-export type CalendarItemKind = "deadline" | "target" | "class" | "study" | "office-hours" | "exam" | "reminder" | "personal" | "institution";
+export type CalendarItemKind = "deadline" | "target" | "class" | "study" | "office-hours" | "exam" | "reminder" | "personal" | "institution"
+  /** 5.0.7 school layers (calendar-school.ts): a non-class school period, a fixed school event, a school-day banner, a marking-period boundary. */
+  | "period" | "school" | "day" | "boundary";
 
 export interface CalendarItem {
   /** Unique per occurrence. */
@@ -43,7 +45,7 @@ export interface CalendarItem {
    * "direct" (a NORTHSTAR or demo event: edited in place), "adjust" (a Canvas event: a personal adjustment, Canvas
    * unchanged), "assignment" (a deadline or target: the assignment's own editor and your target date).
    */
-  editPath: "direct" | "adjust" | "assignment";
+  editPath: "direct" | "adjust" | "assignment" | "schedule" | "periods";
   /** A Canvas event shown with your adjustment (and whether Canvas changed an adjusted field since). */
   adjusted: boolean;
   adjustmentOutdated: boolean;
@@ -60,13 +62,14 @@ export interface CalendarItem {
 export const KIND_LABELS: Record<CalendarItemKind, string> = {
   deadline: "Assignment deadline", target: "Your target", class: "Class", study: "Study session", "office-hours": "Office hours",
   exam: "Exam", reminder: "Reminder", personal: "Personal", institution: "Canvas event",
+  period: "School period", school: "School event", day: "School day", boundary: "Marking period",
 };
 
 /** Stacking priority (lower first): what must not be missed comes first; nothing is ever dropped. */
 export function itemPriority(kind: CalendarItemKind, attention: boolean, finished: boolean): number {
   if (finished) return 10;
   if (kind === "deadline") return attention ? 0 : 2;
-  return { exam: 1, class: 3, institution: 4, "office-hours": 5, study: 6, personal: 7, reminder: 8, target: 9 }[kind] ?? 9;
+  return ({ exam: 1, class: 3, institution: 4, school: 4, "office-hours": 5, boundary: 5, study: 6, personal: 7, reminder: 8, period: 8, day: 4, target: 9 } as Partial<Record<CalendarItemKind, number>>)[kind] ?? 9;
 }
 
 function eventKind(event: AcademicEvent): CalendarItemKind {
@@ -262,16 +265,18 @@ export function layoutTimed(items: CalendarItem[], windowStart: number, windowEn
 
 export type ConflictKind = "commitment-overlap" | "study-over-fixed" | "personal-vs-provider" | "invalid-range";
 export interface CalendarConflict { kind: ConflictKind; items: CalendarItem[]; message: string }
-const FIXED: CalendarItemKind[] = ["class", "exam", "office-hours", "institution", "personal"];
+const FIXED: CalendarItemKind[] = ["class", "exam", "office-hours", "institution", "personal", "school"];
 
 /** Overlaps between timed commitments (reminders, deadlines and targets are instants and never "overlap"). */
 export function detectConflicts(items: CalendarItem[]): CalendarConflict[] {
   const conflicts: CalendarConflict[] = items.filter(item => item.invalidRange).map(item => ({ kind: "invalid-range" as const, items: [item], message: "“" + item.title + "” ends before it starts in its source; it is shown at its start time." }));
-  const timed = items.filter(item => !item.point && !item.allDay && item.kind !== "reminder" && item.end > item.start).sort(compareItems);
+  const timed = items.filter(item => !item.point && !item.allDay && item.kind !== "reminder" && item.kind !== "period" && item.end > item.start).sort(compareItems);
   for (let i = 0; i < timed.length; i += 1) {
     for (let j = i + 1; j < timed.length && timed[j].start < timed[i].end; j += 1) {
       const [a, b] = [timed[i], timed[j]];
       if (!(a.start < b.end && b.start < a.end)) continue;
+      // Two periods of the school's own schedule never conflict with each other (the schedule is checked when it is saved).
+      if (a.editPath === "schedule" && b.editPath === "schedule") continue;
       const study = a.kind === "study" ? a : b.kind === "study" ? b : null;
       const other = study === a ? b : a;
       const kind: ConflictKind = study && FIXED.includes(other.kind) ? "study-over-fixed"

@@ -265,6 +265,7 @@ test("J55 accessibility of the connected provider surfaces: names, WCAG AA contr
     for (const route of ["/integrations/canvas", assignment, course]) {
       await page.goto(route);
       await expect(page.locator("main#main-content")).toBeVisible();
+      await expect(page.locator(".screen-loading")).toHaveCount(0); // D-507-02: an on-demand screen has loaded
       await page.waitForTimeout(200);
       const { failing, uncertain } = await page.evaluate(measureContrast);
       for (const item of failing) problems.push(`${theme} ${route}: contrast ${item.ratio}:1 < ${item.need}:1 for "${item.text}" (${item.color})`);
