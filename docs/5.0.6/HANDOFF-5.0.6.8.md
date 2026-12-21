@@ -18,6 +18,7 @@ Not changed:
 | Local `qualify.sh` | `adeb4ee` | **Failed, 1 journey**. Steps 1–26 passed, including the default and CSP browser passes (178/2 and 179/1). In the third pass (O-2 gate closed), J110 (scheduled sync) timed out waiting for its second automatic refresh after a 31-minute mocked-clock jump. It passed in the other two passes. It also passed 12/12 alone and 16/16 under parallel load on the same build. Not reproducible; J110 had rare timeouts under load before (5.0.6.5 §7.1). Recorded as an observed flake, not waived: qualification was re-run in full |
 | Local `qualify.sh` | `adeb4ee` | Aborted before testing: port 4173 was still held by a preview server left from my own J110 load run. Environment, not code. The stray server was stopped |
 | Local `qualify.sh` (28 steps) | **`adeb4ee`** | **ALL STEPS PASSED**, exit 0. Vitest 756/756; Worker 114/114 and journeys 12/12; browser default 178 passed / 2 skipped, CSP 179 / 1, gate closed 176 / 4 |
+| GitHub run [50703195615](https://github.com/s0ndvyr/NORTHSTAR-5.0/actions/runs/50703195615) | **`b878933` (5.0.6.8, frozen)** | **Qualification passed**: 26/26; browser 178 passed / 2 skipped, CSP 179 / 1, gate closed 176 / 4; Worker journeys 12/12. Approval check passed. **Deploy to northstar-preview is waiting for the owner's approval** |
 
 Bundle (D-5068-02):
 - JavaScript: 975.16 / 990 KiB raw, 288.77 / 294 KiB gzip.
@@ -29,7 +30,7 @@ Bundle (D-5068-02):
 
 The freeze commit starts the "NORTHSTAR preview deploy" workflow. GitHub qualification runs first. The deploy then waits in
 the `northstar-preview` environment for the owner's approval, and deploys only `northstar-preview` and its own D1
-database. Production (`northstar-505`, 5.0.5.6) is never touched.
+database. Production (`northstar-505`, 5.0.5.6) is never touched. Before approval, on 2026-12-21: production reports 5.0.5.6 and the preview reports 5.0.6.7.
 
 ## Physical iPad checklist (not yet performed)
 
