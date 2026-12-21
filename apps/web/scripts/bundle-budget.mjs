@@ -53,7 +53,7 @@ export function evaluateBundleBudget(measured, budgets = BUNDLE_BUDGETS) {
     ["CSS gzip", measured.cssGzipKiB, budgets.cssGzipKiB],
     ["Total gzip", measured.javascriptGzipKiB + measured.cssGzipKiB, budgets.totalGzipKiB],
     ["Largest world CSS raw", measured.worldCssRawKiB ?? 0, budgets.worldCssRawKiB],
-    ["Largest screen JavaScript raw", measured.screenJsRawKiB ?? 0, budgets.screenJsRawKiB],
+    ["Largest screen file raw", measured.screenJsRawKiB ?? 0, budgets.screenJsRawKiB],
   ];
   const failures = rows.filter(([, actual, budget]) => !Number.isFinite(actual) || actual < 0 || actual > budget).map(([label]) => label);
   return { rows, failures, passed: failures.length === 0 };

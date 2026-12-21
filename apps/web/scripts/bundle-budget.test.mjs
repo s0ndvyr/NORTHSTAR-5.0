@@ -27,7 +27,7 @@ describe("bundle budget (qualification step)", () => {
     ["CSS raw", { cssRawKiB: 140.01 }],
     ["CSS gzip", { cssGzipKiB: 30.01 }],
     ["Largest world CSS raw", { worldCssRawKiB: 12.01 }],
-    ["Largest screen JavaScript raw", { screenJsRawKiB: 80.01 }],
+    ["Largest screen file raw", { screenJsRawKiB: 80.01 }],
   ])("fails when %s exceeds its limit", (label, change) => {
     const result = evaluateBundleBudget({ ...within, ...change });
     expect(result.passed).toBe(false);
@@ -83,7 +83,7 @@ describe("bundle budget (qualification step)", () => {
       const assets = join(dir, "assets"); mkdirSync(assets);
       for (const name of ["app.css", "app.js", "nebula-AbC123.css"]) writeFileSync(join(assets, name), readFileSync(join(dir, name)));
       writeFileSync(join(assets, "Screen-AbC123.js"), "y".repeat(2048));
-      const html = listed => `<script type="module" src="/assets/app.js"></script>${listed ? '<link rel="x-northstar-chunk" href="/assets/Screen-AbC123.js">' : ""}`;
+      const html = listed => `<link rel="stylesheet" href="/assets/app.css"><script type="module" src="/assets/app.js"></script>${listed ? '<link rel="x-northstar-chunk" href="/assets/Screen-AbC123.js">' : ""}`;
       const runIn = () => { try { execFileSync(process.execPath, [script], { env: { ...process.env, NORTHSTAR_BUNDLE_DIR: assets }, stdio: "pipe" }); return 0; } catch (error) { return error.status; } };
       writeFileSync(join(dir, "index.html"), html(false));
       expect(runIn(), "an unlisted screen would not open offline").toBe(1);

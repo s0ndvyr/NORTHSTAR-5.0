@@ -1,0 +1,55 @@
+/* 5.0.7 school schedule screen (loaded with the screen, D-507-02). Shared primitives (panel, segmented, actions) come from
+   design.css; Theme Worlds restyle them. */
+.schedule-tabs{margin:0 0 16px;max-width:100%;overflow-x:auto}
+.schedule-savebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border-color:rgb(var(--ns-state-warning) / .4)}
+.schedule-problems{margin:6px 0 0;padding-left:18px;color:rgb(var(--ns-state-warning));font-size:12px;line-height:1.5}
+.schedule-overview,.schedule-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.schedule-week{grid-column:1/-1}
+.schedule-empty{display:grid;gap:12px;justify-items:start;max-width:620px}
+.schedule-empty p{margin:0;color:var(--ink-2);line-height:1.55}
+.ab-badge{display:inline-grid;place-items:center;min-width:40px;height:40px;padding:0 8px;border-radius:var(--ns-radius-md);background:var(--ns-mat-accent-fill);color:rgb(var(--ns-text-on-accent));font:700 18px var(--display)}
+.schedule-periods{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.schedule-periods li{display:grid;grid-template-columns:150px 1fr;gap:2px 12px;padding:9px 12px;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-raised) / .5);border-left:3px solid rgb(var(--ns-accent) / .55)}
+.schedule-periods li.kind-lunch,.schedule-periods li.kind-free,.schedule-periods li.kind-study-hall{border-left-color:rgb(var(--ns-state-success) / .6)}
+.schedule-periods li.kind-win,.schedule-periods li.kind-assembly,.schedule-periods li.kind-activity{border-left-color:rgb(var(--ns-state-info) / .6)}
+.schedule-periods time{grid-row:span 2;font:12px var(--mono);color:var(--ink-2);align-self:center}
+.schedule-periods b{font-size:14px;color:var(--ink-strong)}
+.schedule-periods small,.schedule-strip small,.schedule-exceptions small{color:var(--muted);font-size:11px}
+.schedule-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.schedule-strip li{display:grid;gap:3px;padding:10px;border-radius:var(--ns-radius-md);background:rgb(var(--ns-surface-raised) / .55);text-align:center}
+.schedule-strip b{font:700 22px var(--display);color:var(--ink-strong)}
+.schedule-strip span{font-size:11px;color:var(--ink-2)}
+.schedule-strip li.is-off{opacity:.62}
+.schedule-row{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-bottom:10px}
+.schedule-row label,.schedule-form label,.schedule-zone,.schedule-template-name,.schedule-mapping label{display:grid;gap:4px;font-size:11px;color:var(--ink-2)}
+.schedule-page input,.schedule-page select{min-height:40px;padding:0 10px;border:1px solid rgb(var(--ns-border-subtle) / .16);border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-app) / .55);color:var(--ink);font:13px 'DM Sans',sans-serif}
+.schedule-page input[type=checkbox]{min-height:0;width:20px;height:20px}
+.schedule-weekdays,.schedule-mapping,.schedule-closures{display:flex;flex-wrap:wrap;gap:8px 14px;margin:14px 0;padding:0;border:0}
+.schedule-weekdays legend,.schedule-mapping legend,.schedule-closures legend{margin-bottom:6px;font-size:11px;color:var(--muted)}
+.schedule-weekdays label,.schedule-closures label,.schedule-check{display:flex;align-items:center;gap:6px;min-height:32px;font-size:13px;color:var(--ink)}
+.schedule-zone small{color:var(--muted)}
+.schedule-bells{display:grid;gap:16px}
+.schedule-template-name input{min-width:240px;font-weight:600}
+.schedule-period-list{display:grid;gap:8px;margin:8px 0 12px}
+.schedule-period-row{display:grid;grid-template-columns:140px minmax(120px,1.4fr) 104px 104px minmax(120px,1fr) minmax(90px,.8fr) minmax(70px,.6fr) auto;gap:6px;align-items:center;padding:6px;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-raised) / .4)}
+.schedule-period-row:not(:has(select[aria-label=Course])){grid-template-columns:140px minmax(120px,1.4fr) 104px 104px minmax(90px,.8fr) minmax(70px,.6fr) auto}
+.schedule-row-tools{display:flex;gap:4px}
+.schedule-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.schedule-exceptions{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.schedule-exceptions li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-raised) / .45)}
+.schedule-exceptions li span{display:grid;gap:2px}
+.schedule-preview{margin-top:16px}
+.schedule-diff{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.schedule-diff li{display:grid;grid-template-columns:110px 1fr 16px 1.3fr;gap:10px;padding:7px 10px;border-radius:var(--ns-radius-sm);font-size:12px;color:var(--ink-2)}
+.schedule-diff li.is-changed{background:rgb(var(--ns-state-warning) / .1);color:var(--ink)}
+.schedule-file{position:relative;cursor:pointer}
+.schedule-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.schedule-import-day{padding:12px 0;border-top:1px solid var(--line)}
+.schedule-import-preview{display:grid;gap:5px;margin:8px 0 0;padding:0;list-style:none}
+.schedule-import-preview li{display:grid;grid-template-columns:110px 1fr 150px 1.2fr;gap:8px;align-items:center;padding:6px 8px;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-raised) / .4);font-size:12px}
+.schedule-import-preview li.is-duplicate{opacity:.6}
+.schedule-import-preview li.is-conflict small{color:rgb(var(--ns-state-warning))}
+.schedule-closures label.is-duplicate{opacity:.6}
+.schedule-import-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:1100px){.schedule-period-row,.schedule-period-row:not(:has(select[aria-label=Course])){grid-template-columns:1fr 1fr 1fr 1fr}.schedule-row-tools{grid-column:1/-1;justify-content:flex-end}.schedule-import-preview li{grid-template-columns:1fr 1fr}}
+.schedule-page .page-intro-row>a.quiet-action{text-decoration:none;white-space:nowrap}

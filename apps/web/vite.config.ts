@@ -67,7 +67,13 @@ function northstarOnDemandAssets(): Plugin {
           for (const imported of chunk.imports) visit(imported);
         };
         for (const [fileName, chunk] of Object.entries(bundle)) if (chunk.type === "chunk" && chunk.isEntry) visit(fileName);
-        for (const [fileName, chunk] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) if (chunk.type === "chunk" && !firstLoad.has(fileName)) links.push(`<link rel="x-northstar-chunk" href="/${fileName}">`);
+        const firstLoadCss = new Set([...firstLoad].flatMap(fileName => { const chunk = bundle[fileName]; return chunk.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : []; }));
+        for (const [fileName, chunk] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) {
+          if (chunk.type !== "chunk" || firstLoad.has(fileName)) continue;
+          links.push(`<link rel="x-northstar-chunk" href="/${fileName}">`);
+          // A screen's own stylesheet (loaded with it) is precached the same way.
+          for (const css of chunk.viteMetadata?.importedCss ?? []) if (!firstLoadCss.has(css)) links.push(`<link rel="x-northstar-chunk" href="/${css}">`);
+        }
         return links.length ? html.replace("</head>", "    " + links.join("\n    ") + "\n  </head>") : html;
       },
     },

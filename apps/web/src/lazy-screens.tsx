@@ -14,6 +14,8 @@ export const ReviewCenterPage = lazy(() => import("./features/review/ReviewCente
 export const SettingsPage = lazy(() => import("./features/settings/SettingsPage").then(module => ({ default: module.SettingsPage })));
 export const DeveloperConsole = lazy(() => import("./diagnostics/DeveloperConsole").then(module => ({ default: module.DeveloperConsole })));
 export const AIWorkspace = lazy(() => import("./workspaces/AIWorkspace").then(module => ({ default: module.AIWorkspace })));
+export const PlannerPage = lazy(() => import("./features/planner/PlannerPage").then(module => ({ default: module.PlannerPage })));
+export const SchedulePage = lazy(() => import("./features/schedule/SchedulePage").then(module => ({ default: module.SchedulePage })));
 export const CourseWorkspaceRoute = lazy(() => import("./features/courses/CourseWorkspace").then(module => ({ default: module.CourseWorkspaceRoute })));
 
 /** Shown for the moment a screen's file is loading (from the service worker cache, usually a few milliseconds). */

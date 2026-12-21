@@ -55,10 +55,19 @@ console.log("JavaScript first load: " + firstLoadJs.map(file => basename(file)).
 // D-5068-02: the base stylesheet(s) load with the app; a world stylesheet loads only when that world is chosen. First
 // load = base + the largest world (by raw size; its gzip is used with it).
 const worldFiles = stylesheets.filter(file => WORLD_STYLESHEET.test(basename(file)));
-const base = await measure(stylesheets.filter(file => !worldFiles.includes(file)));
+// D-507-02: a screen's own stylesheet (listed for offline use) loads with the screen, so it is not first-load CSS; it is
+// measured with the screens below. Without index.html every non-world stylesheet counts as first load.
+const listedCss = indexHtml ? new Set([...indexHtml.matchAll(/<link\b[^>]*rel="x-northstar-chunk"[^>]*\bhref="\/assets\/([^"]+\.css)"/g)].map(match => match[1])) : new Set();
+const screenCssFiles = stylesheets.filter(file => !worldFiles.includes(file) && listedCss.has(basename(file)));
+const firstLoadCssNames = indexHtml ? new Set([...indexHtml.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*\bhref="\/assets\/([^"]+\.css)"/g)].map(match => match[1])) : null;
+const strayCss = firstLoadCssNames ? stylesheets.filter(file => !worldFiles.includes(file) && !screenCssFiles.includes(file) && !firstLoadCssNames.has(basename(file))) : [];
+if (strayCss.length) { console.error("Stylesheets neither loaded first nor listed for offline use: " + strayCss.map(file => basename(file)).join(", ")); process.exit(1); }
+const base = await measure(stylesheets.filter(file => !worldFiles.includes(file) && !screenCssFiles.includes(file)));
+const screenCss = await Promise.all(screenCssFiles.map(async file => ({ name: basename(file), ...await measure([file]) })));
+const largestScreenFile = [...screens, ...screenCss].reduce((max, file) => (file.rawKiB > max.rawKiB ? file : max), { name: "none", rawKiB: 0 });
 const worlds = await Promise.all(worldFiles.map(async file => ({ name: basename(file), ...await measure([file]) })));
 const largest = worlds.reduce((max, world) => (world.rawKiB > max.rawKiB ? world : max), { name: "none", rawKiB: 0, gzipKiB: 0 });
-const { rows, failures } = evaluateBundleBudget({ javascriptRawKiB: js.rawKiB, javascriptGzipKiB: js.gzipKiB, cssRawKiB: base.rawKiB + largest.rawKiB, cssGzipKiB: base.gzipKiB + largest.gzipKiB, worldCssRawKiB: largest.rawKiB, screenJsRawKiB: largestScreen.rawKiB });
+const { rows, failures } = evaluateBundleBudget({ javascriptRawKiB: js.rawKiB, javascriptGzipKiB: js.gzipKiB, cssRawKiB: base.rawKiB + largest.rawKiB, cssGzipKiB: base.gzipKiB + largest.gzipKiB, worldCssRawKiB: largest.rawKiB, screenJsRawKiB: largestScreenFile.rawKiB });
 console.log("CSS first load = base " + base.rawKiB.toFixed(2) + " KiB + largest world (" + largest.name + ") " + largest.rawKiB.toFixed(2) + " KiB");
 for (const world of worlds.sort((a, b) => a.name.localeCompare(b.name))) console.log("  world " + world.name + ": " + world.rawKiB.toFixed(2) + " KiB raw, " + world.gzipKiB.toFixed(2) + " KiB gzip");
 
