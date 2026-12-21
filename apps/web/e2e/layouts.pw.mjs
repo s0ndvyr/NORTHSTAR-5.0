@@ -335,7 +335,7 @@ test("J94 replacing a card keeps its place and size, adapts when it must, change
   await expect(page.getByRole("button", { name: "Replace with Upcoming Schedule" })).toBeDisabled();
   await expect(libraryCard(page, "Upcoming Schedule")).toContainText("This is the current card");
   await page.getByLabel("Search cards").fill("today");
-  await expect(page.getByRole("button", { name: "Replace with Today" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Replace with Today", exact: true })).toBeDisabled(); // 5.0.7: "Today’s Schedule" also matches without exact
   await expect(libraryCard(page, "Today")).toContainText("Already on this layout (one per layout)");
   await page.getByLabel("Search cards").fill("deadlines");
   await expect(libraryCard(page, "Deadlines")).toContainText("Keeps the medium size");

@@ -57,7 +57,7 @@ test("J167 card library: every card has its own drawing; favorites and recent ca
   const library = page.locator(".dash-library");
   const cards = library.locator(".dash-lib-card");
   await expect(library.getByRole("img", { name: /card illustration$/ })).toHaveCount(await cards.count());
-  expect(await cards.count()).toBe(32);
+  expect(await cards.count()).toBe(44); // 5.0.7 adds 12 cards (DASHBOARD-5.0.7.md §1)
   await library.getByRole("button", { name: "Favorite: Missing Work" }).click();
   await expect(library.getByRole("button", { name: "Favorite: Missing Work" })).toHaveAttribute("aria-pressed", "true");
   await library.getByRole("button", { name: "★ Favorites", exact: true }).click();

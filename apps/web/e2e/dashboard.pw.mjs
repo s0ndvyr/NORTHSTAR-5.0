@@ -66,7 +66,7 @@ test("J79 card library: search, categories, previews, sizes and data sources; se
   await expect(dialog(page)).toHaveAttribute("aria-label", "Add a card");
   const library = page.locator(".dash-library");
   await library.getByRole("button", { name: "Time", exact: true }).click();
-  await expect(library.locator(".dash-lib-card b")).toHaveText(["Marking Period", "Countdown", "Milestones", "Today"]);
+  await expect(library.locator(".dash-lib-card b")).toHaveText(["Marking Period", "Countdown", "Milestones", "Today", "Current Class", "Next Class", "A/B Day", "School Countdown", "School Day Progress"]); // 5.0.7 adds five school-time cards
   await library.getByRole("button", { name: "All", exact: true }).click();
   await page.getByLabel("Search cards").fill("exam");
   await expect(library.locator(".dash-lib-card", { hasText: "Exam Readiness" })).toContainText("Data: Calendar exams");
