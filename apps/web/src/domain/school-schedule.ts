@@ -341,3 +341,17 @@ export function parseSchoolSchedule(raw: unknown): { schedule: SchoolSchedule; p
     problems: [...new Set(problems)], future,
   };
 }
+
+/** 5.0.7 course homepage: each rotation day's meetings of a course (its ordinary bell schedules) and the next meeting from now. */
+export function courseMeetings(schedule: SchoolSchedule, courseId: string, today: string, now: number, zone: string) {
+  const byDay = (schedule.rotation?.dayLabels ?? []).map((label, day) => ({ label, periods: (schedule.templates.find(t => t.id === schedule.dayTemplates[day])?.periods ?? []).filter(p => p.courseId === courseId) }))
+    .filter(entry => entry.periods.length > 0);
+  let next: { date: string; start: number; name: string; room?: string; label: string | null } | null = null;
+  if (schedule.rotation) for (let i = 0; i < 28 && !next; i++) {
+    const date = addDays(today, i);
+    const day = resolveDay(schedule, date);
+    const hit = day.periods.find(p => p.courseId === courseId && periodInstant(schedule, date, p.start, zone) > now);
+    if (hit) next = { date, start: periodInstant(schedule, date, hit.start, zone), name: hit.name, room: hit.room, label: day.label };
+  }
+  return { byDay, next };
+}

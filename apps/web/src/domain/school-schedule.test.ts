@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  emptySchedule, isSchoolDay, momentAt, parseSchoolSchedule, periodInstant, resolveDay, rotationDayOf, scheduleProblems, starterRotation, templateProblems,
+  courseMeetings, emptySchedule, isSchoolDay, momentAt, parseSchoolSchedule, periodInstant, resolveDay, rotationDayOf, scheduleProblems, starterRotation, templateProblems,
   type SchedulePeriod, type SchoolSchedule,
 } from "./school-schedule";
 
@@ -160,5 +160,17 @@ describe("validation and stored data", () => {
     expect(damaged?.problems.length).toBeGreaterThan(0);
     expect(parseSchoolSchedule({ ...s, schemaVersion: 2 })?.future).toBe(true);
     expect(parseSchoolSchedule({ format: "other" })).toBeNull();
+  });
+});
+
+describe("course meetings (5.0.7 course homepage)", () => {
+  it("lists each rotation day's periods for the course and finds the next meeting after now", () => {
+    const s = school();
+    s.templates[0].periods[0].courseId = "bio";
+    const now = Date.parse("2026-01-05T14:30:00Z"); // Monday 9:30 New York: Monday's 8:00 Biology has passed
+    const { byDay, next } = courseMeetings(s, "bio", "2026-01-05", now, "America/New_York");
+    expect(byDay.map(entry => [entry.label, entry.periods.map(p => p.name)])).toEqual([["A", ["Biology"]]]);
+    expect(next).toMatchObject({ date: "2026-01-07", label: "A", room: "S-104" }); // Tuesday is B, Wednesday is A
+    expect(courseMeetings(s, "nothing", "2026-01-05", now, "America/New_York")).toEqual({ byDay: [], next: null });
   });
 });

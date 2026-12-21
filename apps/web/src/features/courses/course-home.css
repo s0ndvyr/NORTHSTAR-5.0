@@ -1,0 +1,24 @@
+/* 5.0.7 course homepage (§12, D-507-02): ships with the on-demand course screen. */
+.course-home{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin:16px 0}
+.course-home-activity{grid-column:1/-1}
+.course-meetings{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.course-meetings li{display:grid;grid-template-columns:56px auto 1fr;align-items:baseline;gap:10px;padding:8px 10px;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-raised) / .4);font-size:12px}
+.course-meetings b{color:var(--ink-strong)}
+.course-meetings span{font:12px var(--mono);color:var(--ink)}
+.course-meetings small{color:var(--ink-2);font-size:11px;min-width:0}
+.course-next-meeting{margin:10px 0 0;font-size:12px;color:var(--ink-2)}
+.course-next-meeting b{color:var(--ink-strong)}
+.course-grade-row{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:8px}
+.course-grade-row span{display:grid;gap:2px}
+.course-grade-row small{font-size:10px;color:var(--ink-2)}
+.course-grade-row b{font:600 20px var(--display);color:var(--ink-strong)}
+.course-home .grade-goal-tag{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:4px;background:rgb(var(--ns-state-info) / .16);color:var(--ink-strong);font:600 9px var(--mono);font-style:normal;letter-spacing:.06em}
+.course-home-activity .panel-head{flex-wrap:wrap;gap:10px}
+.course-activity-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.course-activity{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.course-activity li{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:10px;min-height:32px;padding:4px 10px;border-left:3px solid rgb(var(--ns-border-subtle) / .2);font-size:12px;color:var(--ink)}
+.course-activity li.by-canvas,.course-activity li.by-demo{border-left-color:rgb(var(--ns-accent) / .6)}
+.course-activity li.by-northstar{border-left-color:rgb(var(--ns-state-success) / .6)}
+.course-activity time{font:11px var(--mono);color:var(--ink-2)}
+.course-activity a{display:inline-flex;align-items:center;min-height:24px;color:var(--ink-strong)}
+.course-activity small{font:600 9px var(--mono);letter-spacing:.06em;color:var(--ink-2)}

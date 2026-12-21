@@ -22,6 +22,7 @@ import { useAssignmentsModel } from "../assignments/useAssignmentsModel";
 import { GradebookBody, useGradebookModel } from "../grades/Gradebook";
 import { useSegmentIndicator } from "../../motion/motion-hooks";
 import { CourseGlyph, CoursePlanPanel, ICON_LABELS, VisibilityDialog, usePersonalCourseSave } from "./course-parts";
+import { CourseHome } from "./CourseHome";
 
 /**
  * The course workspace (5.0.6.1, D-2): one course, six destinations. Every tab reuses the existing academic component
@@ -110,6 +111,7 @@ function OverviewTab({ course }: { course: AcademicCourse }) {
       <div className="cw-stat cw-period"><strong>{period.resolved.current?.name ?? "—"}</strong><span>{period.resolved.current ? period.resolved.daysRemaining + " days left in the period" : period.resolved.configured ? "Between marking periods" : "Marking periods not set up"}</span></div>
     </div>
     <section className="course-detail-progress panel"><div><span className="eyebrow">COURSE PROGRESS</span><strong>{progress}%</strong></div><div className="bar"><i style={{ width: `${progress}%` }}/></div><small className="editor-hint">Calculated from this course’s assignments (finished for planning ÷ all). Not a grade.</small></section>
+    <CourseHome course={course}/>
     <div className="course-detail-grid">
       <section className="panel"><div className="panel-head"><div><span className="eyebrow">COURSEWORK</span><h3>Open work</h3></div><NavLink to={base + "/work"}>All work <ArrowUpRight size={13}/></NavLink></div>{open.map(entry => { const { assignment: item, status, dueDate } = entry; return <div className="priority" key={item.id}><i className={status === "missing" || status === "overdue" ? "urgent" : "next"}/><span><b><NavLink className="course-assignment-link" to={`/assignments/${item.id}`}>{item.title}</NavLink></b><small>{dueDate === null ? "No official due date" : "Due " + formatLocalDate(dueDate, "short")} · {assignmentStateText(item)}</small></span><StatusBadge item={entry} compact/></div>; })}{!open.length && <p className="empty-inline">No open current work in this course.</p>}
         {updated.length > 0 && <><span className="eyebrow course-updated-head">RECENTLY UPDATED IN CANVAS</span>{updated.map(({ assignment: item, facts }) => <div className="priority" key={"u" + item.id}><i className="today"/><span><b><NavLink className="course-assignment-link" to={`/assignments/${item.id}`}>{item.title}</NavLink></b><small>Changed {facts.updatedAt ? new Date(facts.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""}</small></span></div>)}</>}</section>
