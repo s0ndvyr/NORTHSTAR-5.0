@@ -8,7 +8,7 @@ import { newId } from "../../features/personal/ids";
 import { PERIOD_KIND_LABELS, resolveDay, type ResolvedDay, type ResolvedPeriod } from "../../domain/school-schedule";
 import { addDays } from "../../domain/marking-periods";
 import { minuteLabel } from "../../domain/day-plan";
-import { forecast } from "../../domain/workload-forecast";
+import { useWorkload } from "../../features/personal/useWorkload";
 import { coursePicture } from "../../domain/grade-inputs";
 import { orderTasks } from "../../domain/planner";
 import { isOpen } from "../../domain/coursework";
@@ -138,11 +138,8 @@ export function FocusCard() {
   return <div className="w507-focus"><span className="w507-count">{today}<small>min today</small></span><small>{week} min in the last 7 days</small><NavLink className="dash-more" to="/planner">Start a focus session</NavLink></div>;
 }
 
-export function WorkloadForecastCard({ ctx, config }: { ctx: WidgetContext; config: Record<string, unknown> }) {
-  const { document } = usePlanner();
-  const today = ctx.period?.today ?? new Date().toLocaleDateString("en-CA");
-  const exams = (ctx.view.events ?? []).filter(e => e.activity === "exam").map(e => ({ date: e.startDate ?? new Date(e.startsAt).toLocaleDateString("en-CA"), title: e.title, courseId: e.courseId }));
-  const f = useMemo(() => forecast(ctx.coursework ?? [], exams, document.effort, today, ctx.period?.current?.endsOn ?? null), [ctx.coursework, exams.length, document.effort, today, ctx.period]); // eslint-disable-line react-hooks/exhaustive-deps
+export function WorkloadForecastCard({ config }: { ctx: WidgetContext; config: Record<string, unknown> }) {
+  const f = useWorkload();
   const range = f.ranges.find(r => r.id === config.range) ?? f.ranges.find(r => r.id === "14")!;
   const days = f.days.filter(d => d.date <= range.to);
   return <div className="w507-forecast">

@@ -1,5 +1,5 @@
 // Shared WCAG 2.x contrast measurement for the accessibility journey (NSX-021, NS-UX-003). Runs inside the page.
-export const ROUTES = ["/", "/assignments", "/courses", "/calendar", "/study", "/gradebook", "/review", "/resources", "/ai", "/settings", "/integrations/canvas"];
+export const ROUTES = ["/", "/assignments", "/courses", "/calendar", "/planner", "/schedule", "/study", "/gradebook", "/review", "/resources", "/ai", "/settings", "/integrations/canvas"];
 
 /** Returns failing and uncertain text elements. Each failing element gets data-contrast-id for CDP lookups. */
 export function measureContrast() {

@@ -13,6 +13,7 @@ import { orderTasks, taskProblems, type PlannerTask } from "../../domain/planner
 import { resolveDay, PERIOD_KIND_LABELS, type SchoolSchedule } from "../../domain/school-schedule";
 import { dateKeyOf, localTimeZone, wallTime, wallTimeToInstant } from "../../domain/timezone";
 import { isOpen } from "../../domain/coursework";
+import { WorkloadSection } from "./WorkloadSection";
 
 /**
  * 5.0.7 Planner (docs/5.0.7/PRODUCTIVITY-5.0.7.md): today's school day, due work, events and personal tasks in one
@@ -71,6 +72,7 @@ export function PlannerPage() {
           : <p className="dash-empty">No open block of 25 minutes or more is left today.</p>}
         <p className="editor-hint">Found between your classes, events and commitments (from now until 10 PM). Nothing is booked until you choose.</p>
       </section>
+      <WorkloadSection/>
       <QuickCapture today={today} zone={zone}/>
       <TaskList tasks={tasks} today={today}/>
       <FocusTimer upcoming={upcoming.map(item => ({ id: item.assignment.id, title: item.assignment.title, courseId: item.assignment.courseId }))}/>

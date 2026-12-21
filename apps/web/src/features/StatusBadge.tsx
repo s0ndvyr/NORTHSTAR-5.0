@@ -10,9 +10,16 @@ import { useAcademicPeriod } from "./academic-period";
  * (`status-pill status-submitted|graded` with its provenance), so a row shows that status once.
  */
 const PROVENANCE = { Canvas: "FROM CANVAS", Demo: "DEMO DATA", Yours: "YOURS", "Due date": "" } as const;
+/** Whole days since the official due time (5.0.7 §6), or null when not yet a full day past due. */
+export function daysPastDue(item: CourseworkItem, now = Date.now()): number | null {
+  const due = item.assignment.dueAt ? Date.parse(item.assignment.dueAt) : NaN;
+  const days = Math.floor((now - due) / 86_400_000);
+  return Number.isFinite(days) && days >= 1 ? days : null;
+}
+const pastDue = (item: CourseworkItem) => { const days = daysPastDue(item); return days ? " · " + days + (days === 1 ? " day" : " days") + " past due" : ""; };
 const NOTES: Partial<Record<CourseworkItem["status"], (item: CourseworkItem) => string>> = {
-  missing: item => item.certainty === "canvas" ? "Canvas marks this missing" : "You marked this missing",
-  overdue: () => "Past due · Canvas has not marked it missing",
+  missing: item => (item.certainty === "canvas" ? "Canvas marks this missing" : "You marked this missing") + pastDue(item),
+  overdue: item => "Past due" + pastDue(item).replace(" · ", " ").replace(" past due", "") + " · Canvas has not marked it missing",
   submitted: () => "Awaiting grade · not missing",
 };
 

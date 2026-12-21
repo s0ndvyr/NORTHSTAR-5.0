@@ -31,8 +31,38 @@
 .planner-note-dot{flex:none;width:8px;height:8px;margin:0 9px;border-radius:50%;background:rgb(var(--ns-state-info))}
 .planner-task-list li.is-done b{text-decoration:line-through;color:var(--muted)}
 .planner-task-list li.is-late small{color:rgb(var(--ns-state-warning))}
-.planner-done-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
+.planner-done-toggle{display:flex;align-items:center;gap:6px;min-height:32px;font-size:12px;color:var(--ink-2)}
 .planner-focus{display:grid;gap:12px}
 .planner-focus-clock{font:600 52px var(--mono);letter-spacing:-.02em;color:var(--ink-strong);text-align:center;font-variant-numeric:tabular-nums}
 .planner-focus .editor-hint a{display:inline-flex;align-items:center;gap:4px;color:var(--ink-accent)}
 .planner-page .page-intro-row>a.quiet-action{text-decoration:none;white-space:nowrap}
+/* 5.0.7 workload forecast (§7) */
+.planner-workload{grid-column:1/-1}
+.planner-workload .panel-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px}
+.planner-workload-sum{margin:4px 0 12px;font-size:13px;color:var(--ink-2)}
+.planner-workload-sum b{color:var(--ink-strong)}
+.planner-heat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.planner-heat.is-long{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}
+.planner-heat button{position:relative;display:grid;justify-items:center;gap:1px;min-height:52px;padding:6px 2px;border:1px solid transparent;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-border-subtle) / .08);color:var(--ink-2);cursor:pointer}
+.planner-heat button small{font:10px var(--mono);color:var(--ink)}
+.planner-heat button b{font:600 14px var(--mono);color:var(--ink-strong)}
+.planner-heat button i{position:absolute;top:4px;right:5px;font:600 9px var(--mono);font-style:normal;color:var(--ink-strong)}
+.planner-heat .lvl-light{background:rgb(var(--ns-state-success) / .24)}
+.planner-heat .lvl-busy{background:rgb(var(--ns-state-warning) / .3)}
+.planner-heat .lvl-heavy{background:rgb(var(--ns-state-danger) / .36)}
+.planner-heat .is-picked{border-color:rgb(var(--ns-accent) / .8);box-shadow:0 0 0 2px rgb(var(--ns-accent) / .25)}
+.planner-workload-day h4{margin:0 0 8px;font-size:13px;color:var(--ink-strong)}
+.planner-workload-day ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.planner-workload-day li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--ns-radius-sm);background:rgb(var(--ns-surface-raised) / .4)}
+.planner-workload-day li>span:first-child{display:grid;gap:2px;min-width:0}
+.planner-workload-day li small{font-size:11px;color:var(--muted)}
+.planner-workload-exam{margin:0 0 6px;font-size:12px;color:var(--ink-2)}
+.planner-workload-exam b{margin-right:6px;padding:1px 6px;border-radius:4px;background:rgb(var(--ns-state-warning) / .2);color:var(--ink-strong);font:600 10px var(--mono)}
+.effort-mini button{min-height:30px;padding:0 10px;font-size:11px}
+.planner-workload-courses{display:grid;gap:6px;margin:14px 0 4px;padding:0;list-style:none}
+.planner-workload-courses li{display:grid;grid-template-columns:minmax(0,1.2fr) 2fr auto;align-items:center;gap:10px;font-size:12px;color:var(--ink-2)}
+.planner-workload-courses i{height:6px;border-radius:3px;background:rgb(var(--ns-accent) / .7)}
+.planner-workload-courses small{color:var(--muted);font:11px var(--mono)}
+/* 24px minimum targets (WCAG 2.5.8) for links and inputs on the Planner */
+.planner-timeline a,.planner-workload-day li a{display:inline-flex;align-items:center;min-height:24px}
+.planner-when input{min-height:36px}
